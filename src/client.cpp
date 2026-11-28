@@ -18,6 +18,7 @@
 
 #include "compat.h"
 #include "fux.h"
+#include "callinfo.h"
 #include "ipc.h"
 #include "mib.h"
 #include "misc.h"
@@ -327,6 +328,7 @@ int client::tpacall_queue(queue_entry target, const char *svc, char *data,
   }
 
   rq.set_data(data, len);
+  fux::callinfo::stash(rq, data);
   rq->mtype = target.mtype;
   rq->caller = getpid();
   checked_copy(svc, rq->servicename);
@@ -537,6 +539,7 @@ int client::tpgetrply(int *cd, char **data, long *len, long flags) {
         }
       }
       res.get_data(data);
+      fux::callinfo::fetch(res, *data);
     }
     // an empty reply (tpreturn with NULL data) leaves the caller's
     // buffer pointer alone and reports len 0, like the platform
@@ -660,6 +663,7 @@ int client::tpconnect(const char *svc, char *data, long len, long flags) {
     m->replyq = rpid;
     checked_copy(svc, m->servicename);
     m.set_data(data, len);
+    fux::callinfo::stash(m, data);
     if (!fux::ipc::qsend(target.msqid, m, next_blocktime(), to_flags(flags))) {
       convs_.erase(cd);
       if (flags & TPNOBLOCK) {
@@ -706,6 +710,7 @@ int client::tpsend(int cd, char *data, long len, long flags, long *revent) {
   m->cd = cd;
   m->revent = (flags & TPRECVONLY) ? TPEV_SENDONLY : 0;
   m.set_data(data, len);
+  fux::callinfo::stash(m, data);
   if (!fux::ipc::qsend(it->second.msqid, m, next_blocktime(), to_flags(flags))) {
     if (flags & TPNOBLOCK) {
       TPERROR(TPEBLOCK, "Request queue is full");
@@ -1247,6 +1252,56 @@ int tpsetctxt(TPCONTEXT_T context, long /*flags*/) {
   if (context != 0) {
     TPERROR(TPEPROTO, "only the initial context is supported");
     return -1;
+  }
+  fux::atmi::reset_tperrno();
+  return 0;
+}
+
+// Call info: out-of-band FML32 data attached to a message buffer, the
+// hook the platform's call path monitoring (and the tracing agents
+// built on it) uses to carry metadata across calls. Semantics pinned
+// against Oracle 12.2.2: the attachment is per buffer instance, it
+// rides the request/reply envelope, and a server dispatching a tagged
+// request passes the tag on to every call it makes.
+int tpgetcallinfo(char *msg, FBFR32 **obuf, long /*flags*/) {
+  if (obuf == nullptr || *obuf == nullptr) {
+    TPERROR(TPEINVAL, "obuf must point at an allocated FML32 buffer");
+    return -1;
+  }
+  std::vector<char> ci;
+  if (msg == nullptr || !fux::callinfo::get(msg, ci)) {
+    TPERROR(TPEINVAL, "no call info attached to the message");
+    return -1;
+  }
+  if (Fsizeof32(*obuf) < static_cast<long>(ci.size())) {
+    *obuf = reinterpret_cast<FBFR32 *>(
+        tprealloc(reinterpret_cast<char *>(*obuf),
+                  static_cast<long>(ci.size())));
+    if (*obuf == nullptr) {
+      return -1;
+    }
+  }
+  memcpy(*obuf, ci.data(), ci.size());
+  fux::atmi::reset_tperrno();
+  return 0;
+}
+
+int tpsetcallinfo(char *msg, FBFR32 *ibuf, long /*flags*/) {
+  if (msg == nullptr) {
+    TPERROR(TPEINVAL, "msg is NULL");
+    return -1;
+  }
+  if (ibuf == nullptr) {
+    fux::callinfo::erase(msg);
+    fux::atmi::reset_tperrno();
+    return 0;
+  }
+  // the platform accepts the call on any typed buffer but only FML32
+  // messages carry the info (pinned against Oracle 12.2.2)
+  char type[8] = {};
+  if (tptypes(msg, type, nullptr) != -1 &&
+      strncmp(type, "FML32", sizeof(type)) == 0) {
+    fux::callinfo::set(msg, ibuf);
   }
   fux::atmi::reset_tperrno();
   return 0;

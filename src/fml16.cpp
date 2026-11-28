@@ -20,6 +20,13 @@
 
 static thread_local int f16_error = 0;
 int Ferror;  // ABI-visible; the TLS copy is authoritative
+
+// ABI aliases for code compiled against the platform's fml.h
+extern "C" int *_Fget_Ferror_addr(void) { return &f16_error; }
+extern "C" void setFerror(int err) {
+  f16_error = err;
+  Ferror = err;
+}
 #define F16ERROR(e, msg)                        \
   do {                                        \
     f16_error = e;                            \

@@ -40,6 +40,7 @@ src_libfuxedo_la_SOURCES = src/xatmi.cpp src/mem.cpp \
                            src/userlog.cpp \
                            src/ipc.cpp \
                            src/qmxa.cpp src/nonexa.cpp src/tx.cpp src/trx.cpp \
+                           src/callinfo.cpp \
                            src/trace.cpp src/dmcfg.cpp src/dmlink.cpp \
                            src/misc.cpp src/base64.cpp \
                            src/routing.cpp \
@@ -184,13 +185,13 @@ src_tmipcrm_SOURCES = src/tmipcrm.cpp
 src_tmipcrm_LDADD = src/libfuxedo.la
 src_tmipcrm_DEPENDENCIES = src/libfuxedo.la
 
-udataobjdir = @prefix@/udataobj
+udataobjdir = $(prefix)/udataobj
 udataobj_DATA = RM include/tpadm
 
 fux.env: $(srcdir)/fux.env.in
 	sed 's,[@]prefix[@],$(prefix),g' $(srcdir)/fux.env.in > $@
 
-fuxenvdir = @prefix@
+fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env
 

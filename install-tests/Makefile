@@ -25,6 +25,7 @@ check:
 	make -C bbl
 	make -C flags
 	make -C xafail
+	make -C callinfo
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx
@@ -37,7 +38,7 @@ check:
 # wedges the no-recv tpreturn path there - see the version-differences
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
-              tpadvertise tpforward blocktime bbl eventbr flags
+              tpadvertise tpforward blocktime bbl eventbr flags callinfo
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
 # run without an attached bulletin board, which wedges the boot-oriented

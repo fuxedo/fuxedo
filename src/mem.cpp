@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstring>
 
+#include "callinfo.h"
 #include "compat.h"
 #include "fbfr32.h"
 #include "misc.h"
@@ -158,6 +159,7 @@ char *tprealloc(char *ptr, long size) {
   if (mem->owner != nullptr && *(mem->owner) == ptr) {
     *(mem->owner) = mem->data;
   }
+  fux::callinfo::move(ptr, mem->data);
   fux::atmi::reset_tperrno();
   return mem->data;
 }
@@ -175,6 +177,7 @@ void tpfree(char *ptr) {
     if (mem->owner != nullptr && *(mem->owner) == ptr) {
       *(mem->owner) = nullptr;
     }
+    fux::callinfo::erase(ptr);
     free(mem);
   }
   fux::atmi::reset_tperrno();

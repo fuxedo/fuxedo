@@ -27,6 +27,11 @@ void reset_Ferror32() {
 
 int *_tls_Ferror32() { return &fux::fml32::Ferror32_; }
 
+// ABI aliases for code compiled against the platform's fml32.h, which
+// reaches the error word through these accessors
+extern "C" int *_Fget_Ferror_addr32(void) { return _tls_Ferror32(); }
+extern "C" void setFerror32(int err) { *_tls_Ferror32() = err; }
+
 static const char *Fstrerror32_(int err) {
   switch (err) {
     case FALIGNERR:
