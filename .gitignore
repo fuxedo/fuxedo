@@ -168,3 +168,4 @@ tests/compat/hardening
 fux.env
 /fuxedo-*/
 /fuxedo-*.tgz
+/tests/impl/dmlink
