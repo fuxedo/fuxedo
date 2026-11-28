@@ -444,7 +444,7 @@ BUNDLE = fuxedo-$(BUNDLE_VERSION)-$(host)
 
 bundle: all
 	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
-	$(MAKE) $(AM_MAKEFLAGS) install DESTDIR=$(abs_top_builddir)/$(BUNDLE)-root prefix=/$(BUNDLE)
+	$(MAKE) $(AM_MAKEFLAGS) install-strip DESTDIR=$(abs_top_builddir)/$(BUNDLE)-root prefix=/$(BUNDLE)
 	mv $(BUNDLE)-root/$(BUNDLE) $(BUNDLE)
 	rm -rf $(BUNDLE)-root
 	rm -f $(BUNDLE)/lib/*.la
