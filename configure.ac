@@ -159,10 +159,12 @@ AC_SUBST([STATIC_CXX_LIBS])
 host_linux=no
 AS_CASE([$host_os], [linux*], [host_linux=yes])
 AM_CONDITIONAL([HOST_LINUX], [test "x$host_linux" = xyes])
-# drop shared libraries that resolve nothing (libtool appends its own
-# dynamic -lstdc++ after our static archives); Debian-family linkers
-# default to this, RHEL-family do not
-AS_IF([test "x$host_linux" = xyes], [CXX="$CXX -Wl,--as-needed"])
+# libtool appends its own dynamic -lstdc++/-lgcc_s after our static
+# archives and reorders any flag meant to stop it; strip the two from
+# its postdeps instead so the embedded runtime stays the only one
+AC_CONFIG_COMMANDS([libtool-postdeps], [
+  sed -i -e '/^postdeps_CXX=/s/ -lstdc++//g' -e '/^postdeps_CXX=/s/ -lgcc_s//g' libtool
+])
 
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
