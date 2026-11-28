@@ -7,6 +7,17 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ### Added
 
+- `make bundle` produces a relocatable binary tgz
+  (fuxedo-<version>-<host>.tgz) with the minimal-SDK layout
+  (bin/lib/include/udataobj plus fux.env and the license): untar
+  anywhere, export TUXDIR, or source $TUXDIR/fux.env.
+- Hardening coverage for the newer entry points: tpgetcallinfo/
+  tpsetcallinfo argument validation (null msg/ibuf/obuf, unattached
+  buffers, overwrite semantics, non-FML32 carriers) and FML32
+  re-typed-field behavior (Fname32 by field number, cross-type
+  presence, CFchg32 conversion into a re-typed field). All cases run
+  in the compat suite against Oracle 12.2.2 as well.
+
 - `tpgetcallinfo`/`tpsetcallinfo`: out-of-band FML32 data attached to a
   message buffer, carried in the request/reply envelope and inherited by
   every call a tagged server dispatch makes (the platform's call path
