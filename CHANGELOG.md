@@ -3,6 +3,14 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- The bundle ships stripped (`make bundle` uses install-strip): the
+  tgz is about 4 MB, the library 10 MB; unstripped binaries stay in
+  the build tree for development.
+
 ## [1.0.9] - 2026-11-29
 
 ### Added
