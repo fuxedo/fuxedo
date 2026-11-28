@@ -7,14 +7,14 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ### Added
 
+- The reported version follows git: configure takes `git describe` for
+  PACKAGE_VERSION/VERSION (a generated src/version.h carries it into
+  `tmadmin -v`), so banners and bundle names track the tags instead of
+  a stale AC_INIT value.
+
 - The bundle ships stripped (`make bundle` uses install-strip): the
   tgz is about 4 MB, the library 10 MB; unstripped binaries stay in
   the build tree for development.
-
-## [1.0.9] - 2026-11-29
-
-### Added
-
 - libfuxedo is self-contained: the C++ runtime and OpenSSL are linked
   in statically and their symbols stay local, so applications link and
   run like against a plain C library - no matching libstdc++ on the

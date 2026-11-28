@@ -121,6 +121,10 @@ src_libfuxedo_internal_la_SOURCES = $(fuxedo_sources)
 src_libfuxedo_internal_la_LDFLAGS = -lpthread
 src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
 
+
+src/version.h: Makefile
+	printf '#define FUX_VERSION "%s"\n' '$(VERSION)' > $@
+
 bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 src/ud32 src/ud \
                src/crdl src/crlog src/dmloadcf src/dmunloadcf src/dmadmin \
                src/fux \
@@ -303,7 +307,7 @@ fux.env: $(srcdir)/fux.env.in
 
 fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
-CLEANFILES = fux.env
+CLEANFILES = fux.env src/version.h
 
 TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/compat/fml16 tests/compat/view16
 check_PROGRAMS = $(TESTS)
@@ -313,7 +317,7 @@ AM_TESTS_ENVIRONMENT = FLDTBLDIR32=.:src:tests FIELDTBLS32=dummy,fields \
                        VIEWDIR32=tests/compat VIEWFILES32=view32test.V \
                        VIEWDIR=tests/compat VIEWFILES=view16test.V
 
-BUILT_SOURCES = tests/compat/view32test.h tests/compat/view32test.V \
+BUILT_SOURCES = tests/compat/view32test.h tests/compat/view32test.V src/version.h \
                 tests/compat/view16test.h tests/compat/view16test.V
 CLEANFILES = tests/compat/view32test.h tests/compat/view32test.V \
              tests/compat/view16test.h tests/compat/view16test.V

@@ -18,6 +18,17 @@ AC_DEFINE_UNQUOTED([FUXEDO_TUX_COMPAT], [$tuxedo_compat_num],
   [Oracle Tuxedo generation emulated by this build: 121 or 221])
 
 AM_INIT_AUTOMAKE([-Wall subdir-objects foreign nostdinc])
+# the version follows the git tag in a checkout; the AC_INIT value is
+# only the fallback for builds without git metadata
+AC_CHECK_PROG([GIT], [git], [git])
+AS_IF([test -n "$GIT"], [
+  fux_git_version=`$GIT describe --tags --always --dirty 2>/dev/null`
+  AS_IF([test -n "$fux_git_version"], [
+    PACKAGE_VERSION=$fux_git_version
+    PACKAGE_STRING="$PACKAGE_NAME $fux_git_version"
+    VERSION=$fux_git_version
+  ])
+])
 AM_SILENT_RULES([yes])
 
 AC_PROG_CXX
