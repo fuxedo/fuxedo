@@ -29,6 +29,7 @@ namespace fs = std::experimental::filesystem;
 
 #include "fux.h"
 #include "config.h"
+#include "version.h"
 #include "ipc.h"
 
 #include "mib.h"
@@ -734,7 +735,7 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
 
   try {
     if (version) {
-      std::cout << "INFO: " << PACKAGE_NAME << " " << VERSION << std::endl;
+      std::cout << "INFO: " << PACKAGE_NAME << " " << FUX_VERSION << std::endl;
       return 0;
     }
 
