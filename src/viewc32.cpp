@@ -225,12 +225,8 @@ static int process_file(const std::string &file, bool no_fml,
   return 0;
 }
 
-int main(int argc, char *argv[]) {
+static int viewc(int argc, char *argv[], bool no_fml) {
   bool show_help = false;
-  bool no_fml = false;
-#ifdef VIEWC16_DEFAULTS
-  no_fml = true;
-#endif
 
   std::string output_directory = ".";
   std::vector<std::string> files;
@@ -256,4 +252,12 @@ int main(int argc, char *argv[]) {
     rc |= process_file(file, no_fml, output_directory);
   }
   return rc;
+}
+
+extern "C" int _viewc32_main(int argc, char **argv) {
+  return viewc(argc, argv, false);
+}
+
+extern "C" int _viewc_main(int argc, char **argv) {
+  return viewc(argc, argv, true);
 }

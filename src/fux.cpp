@@ -8,7 +8,7 @@
 
 #include "mib.h"
 
-int main(int argc, char *argv[]) {
+extern "C" int _fux_main(int argc, char *argv[]) {
   bool show_help = false;
   std::string file;
 

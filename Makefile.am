@@ -32,22 +32,127 @@ lib_LTLIBRARIES = src/libfuxedo.la
 
 noinst_HEADERS = src/compat.h
 
-src_libfuxedo_la_SOURCES = src/xatmi.cpp src/mem.cpp \
-                           src/fml32.cpp src/fml16.cpp src/getopt.cpp src/expr.cpp \
-                           src/view32.cpp src/fv32.cpp src/buftypes.cpp \
-                           src/server.cpp src/client.cpp src/ws.cpp src/xml.cpp \
-                           src/mib.cpp src/ubb2mib.cpp src/cfg.cpp \
-                           src/userlog.cpp \
-                           src/ipc.cpp \
-                           src/qmxa.cpp src/nonexa.cpp src/tx.cpp src/trx.cpp \
-                           src/callinfo.cpp \
-                           src/trace.cpp src/dmcfg.cpp src/dmlink.cpp \
-                           src/misc.cpp src/base64.cpp \
-                           src/routing.cpp \
-                           src/tpadmcall.cpp src/tmq.cpp src/qm.cpp \
-                           src/tlog.cpp src/events.cpp src/evsrv.cpp
+fuxedo_sources = \
+	src/BBL.cpp \
+	src/GWADM.cpp \
+	src/GWTDOMAIN.cpp \
+	src/TMQFORWARD.cpp \
+	src/TMQUEUE.cpp \
+	src/TMS.cpp \
+	src/TMSYSEVT.cpp \
+	src/TMUSREVT.cpp \
+	src/WSL.cpp \
+	src/base64.cpp \
+	src/buftypes.cpp \
+	src/buildclient.cpp \
+	src/buildserver.cpp \
+	src/buildtms.cpp \
+	src/callinfo.cpp \
+	src/cfg.cpp \
+	src/client.cpp \
+	src/crdl.cpp \
+	src/crlog.cpp \
+	src/dmadmin.cpp \
+	src/dmcfg.cpp \
+	src/dmlink.cpp \
+	src/dmloadcf.cpp \
+	src/dmunloadcf.cpp \
+	src/events.cpp \
+	src/evsrv.cpp \
+	src/expr.cpp \
+	src/fml16.cpp \
+	src/fml32.cpp \
+	src/fux.cpp \
+	src/fv32.cpp \
+	src/getopt.cpp \
+	src/ipc.cpp \
+	src/mem.cpp \
+	src/mib.cpp \
+	src/misc.cpp \
+	src/mkfldhdr.cpp \
+	src/mkfldhdr32.cpp \
+	src/nonexa.cpp \
+	src/qm.cpp \
+	src/qmadmin.cpp \
+	src/qmxa.cpp \
+	src/routing.cpp \
+	src/server.cpp \
+	src/tlog.cpp \
+	src/tmadmin.cpp \
+	src/tmboot.cpp \
+	src/tmipcrm.cpp \
+	src/tmloadcf.cpp \
+	src/tmq.cpp \
+	src/tmshutdown.cpp \
+	src/tmunloadcf.cpp \
+	src/tpadmcall.cpp \
+	src/trace.cpp \
+	src/trx.cpp \
+	src/tx.cpp \
+	src/ubb2mib.cpp \
+	src/ud16.cpp \
+	src/ud32.cpp \
+	src/userlog.cpp \
+	src/view32.cpp \
+	src/viewc32.cpp \
+	src/viewdis32.cpp \
+	src/ws.cpp \
+	src/xatmi.cpp \
+	src/xml.cpp
 
-src_libfuxedo_la_LDFLAGS = -lpthread
+src_libfuxedo_la_SOURCES = $(fuxedo_sources)
+
+if HOST_LINUX
+fuxedo_export_map = -Wl,--version-script=$(top_srcdir)/src/fuxedo.map
+endif
+
+src_libfuxedo_la_SOURCES += \
+                           src/BBL.cpp \
+                           src/GWADM.cpp \
+                           src/GWTDOMAIN.cpp \
+                           src/TMQFORWARD.cpp \
+                           src/TMQUEUE.cpp \
+                           src/TMS.cpp \
+                           src/TMSYSEVT.cpp \
+                           src/TMUSREVT.cpp \
+                           src/WSL.cpp \
+                           src/buildclient.cpp \
+                           src/buildserver.cpp \
+                           src/buildtms.cpp \
+                           src/crdl.cpp \
+                           src/crlog.cpp \
+                           src/dmadmin.cpp \
+                           src/dmloadcf.cpp \
+                           src/dmunloadcf.cpp \
+                           src/fux.cpp \
+                           src/mkfldhdr.cpp \
+                           src/mkfldhdr32.cpp \
+                           src/qmadmin.cpp \
+                           src/tmadmin.cpp \
+                           src/tmboot.cpp \
+                           src/tmipcrm.cpp \
+                           src/tmloadcf.cpp \
+                           src/tmshutdown.cpp \
+                           src/tmunloadcf.cpp \
+                           src/ud16.cpp \
+                           src/ud32.cpp \
+                           src/viewc32.cpp \
+                           src/viewdis32.cpp
+
+src_libfuxedo_la_LDFLAGS = -lpthread $(fuxedo_export_map)
+src_libfuxedo_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
+src_libfuxedo_la_DEPENDENCIES = src/fuxedo.map
+
+# the tools embed the C++ runtime too: a deployed fuxedo needs no
+# libstdc++ on the target system (per-target LDADDs below append it)
+
+
+# the unit tests exercise library internals; they link the same code
+# without the export map
+noinst_LTLIBRARIES = src/libfuxedo_internal.la
+src_libfuxedo_internal_la_SOURCES = $(fuxedo_sources)
+src_libfuxedo_internal_la_LDFLAGS = -lpthread
+src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
 
 bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 src/ud32 src/ud \
                src/crdl src/crlog src/dmloadcf src/dmunloadcf src/dmadmin \
@@ -61,88 +166,117 @@ bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 s
                src/BBL src/TMS src/TMS_QM src/TMQUEUE src/TMQFORWARD src/GWADM \
                src/GWTDOMAIN src/WSL src/TMUSREVT src/TMSYSEVT
 
-src_qmadmin_SOURCES = src/qmadmin.cpp
+src_qmadmin_SOURCES = src/toolwrapper.c
+src_qmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_qmadmin_main
 src_qmadmin_LDADD = src/libfuxedo.la
 src_qmadmin_DEPENDENCIES = src/libfuxedo.la
 
-src_buildtms_SOURCES = src/buildtms.cpp
-src_buildserver_SOURCES = src/buildserver.cpp
-src_buildclient_SOURCES = src/buildclient.cpp
+src_buildtms_SOURCES = src/toolwrapper.c
+src_buildtms_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildtms_main
+src_buildtms_LDADD = src/libfuxedo.la
+src_buildtms_DEPENDENCIES = src/libfuxedo.la
+src_buildserver_SOURCES = src/toolwrapper.c
+src_buildserver_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildserver_main
+src_buildserver_LDADD = src/libfuxedo.la
+src_buildserver_DEPENDENCIES = src/libfuxedo.la
+src_buildclient_SOURCES = src/toolwrapper.c
+src_buildclient_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildclient_main
+src_buildclient_LDADD = src/libfuxedo.la
+src_buildclient_DEPENDENCIES = src/libfuxedo.la
 
-src_tmboot_SOURCES = src/tmboot.cpp
+src_tmboot_SOURCES = src/toolwrapper.c
+src_tmboot_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmboot_main
 src_tmboot_LDADD = src/libfuxedo.la
 src_tmboot_DEPENDENCIES = src/libfuxedo.la
 
-src_TMS_SOURCES = src/TMS.cpp
+src_TMS_SOURCES = src/toolwrapper.c
+src_TMS_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_main
 src_TMS_LDADD = src/libfuxedo.la
 src_TMS_DEPENDENCIES = src/libfuxedo.la
 
 # queue manager resource manager; the QM two-phase effects are driven
 # inside TMQUEUE, so this runs the same transaction server as TMS
-src_TMS_QM_SOURCES = src/TMS.cpp
+src_TMS_QM_SOURCES = src/toolwrapper.c
+src_TMS_QM_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_QM_main
 src_TMS_QM_LDADD = src/libfuxedo.la
 src_TMS_QM_DEPENDENCIES = src/libfuxedo.la
 
-src_BBL_SOURCES = src/BBL.cpp
-src_BBL_LDADD = src/libfuxedo.la -lpthread
+src_BBL_SOURCES = src/toolwrapper.c
+src_BBL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_BBL_main
+src_BBL_LDADD = src/libfuxedo.la
 src_BBL_DEPENDENCIES = src/libfuxedo.la
 
-src_dmloadcf_SOURCES = src/dmloadcf.cpp
+src_dmloadcf_SOURCES = src/toolwrapper.c
+src_dmloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmloadcf_main
 src_dmloadcf_LDADD = src/libfuxedo.la
 src_dmloadcf_DEPENDENCIES = src/libfuxedo.la
 
-src_dmunloadcf_SOURCES = src/dmunloadcf.cpp
+src_dmunloadcf_SOURCES = src/toolwrapper.c
+src_dmunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmunloadcf_main
 src_dmunloadcf_LDADD = src/libfuxedo.la
 src_dmunloadcf_DEPENDENCIES = src/libfuxedo.la
 
-src_dmadmin_SOURCES = src/dmadmin.cpp
+src_dmadmin_SOURCES = src/toolwrapper.c
+src_dmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmadmin_main
 src_dmadmin_LDADD = src/libfuxedo.la
 src_dmadmin_DEPENDENCIES = src/libfuxedo.la
 
-src_TMQUEUE_SOURCES = src/TMQUEUE.cpp
+src_TMQUEUE_SOURCES = src/toolwrapper.c
+src_TMQUEUE_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMQUEUE_main
 src_TMQUEUE_LDADD = src/libfuxedo.la
 src_TMQUEUE_DEPENDENCIES = src/libfuxedo.la
 
-src_TMUSREVT_SOURCES = src/TMUSREVT.cpp
+src_TMUSREVT_SOURCES = src/toolwrapper.c
+src_TMUSREVT_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMUSREVT_main
 src_TMUSREVT_LDADD = src/libfuxedo.la
 src_TMUSREVT_DEPENDENCIES = src/libfuxedo.la
 
-src_TMSYSEVT_SOURCES = src/TMSYSEVT.cpp
+src_TMSYSEVT_SOURCES = src/toolwrapper.c
+src_TMSYSEVT_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMSYSEVT_main
 src_TMSYSEVT_LDADD = src/libfuxedo.la
 src_TMSYSEVT_DEPENDENCIES = src/libfuxedo.la
 
-src_TMQFORWARD_SOURCES = src/TMQFORWARD.cpp
-src_TMQFORWARD_LDADD = src/libfuxedo.la -lpthread
+src_TMQFORWARD_SOURCES = src/toolwrapper.c
+src_TMQFORWARD_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMQFORWARD_main
+src_TMQFORWARD_LDADD = src/libfuxedo.la
 src_TMQFORWARD_DEPENDENCIES = src/libfuxedo.la
 
-src_GWADM_SOURCES = src/GWADM.cpp
+src_GWADM_SOURCES = src/toolwrapper.c
+src_GWADM_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWADM_main
 src_GWADM_LDADD = src/libfuxedo.la
 src_GWADM_DEPENDENCIES = src/libfuxedo.la
 
-src_GWTDOMAIN_SOURCES = src/GWTDOMAIN.cpp
+src_GWTDOMAIN_SOURCES = src/toolwrapper.c
+src_GWTDOMAIN_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWTDOMAIN_main
 src_GWTDOMAIN_LDADD = src/libfuxedo.la
 src_GWTDOMAIN_DEPENDENCIES = src/libfuxedo.la
 
-src_WSL_SOURCES = src/WSL.cpp
+src_WSL_SOURCES = src/toolwrapper.c
+src_WSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_WSL_main
 src_WSL_LDADD = src/libfuxedo.la
 src_WSL_DEPENDENCIES = src/libfuxedo.la
 
-src_tmadmin_SOURCES = src/tmadmin.cpp
+src_tmadmin_SOURCES = src/toolwrapper.c
+src_tmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmadmin_main
 src_tmadmin_LDADD = src/libfuxedo.la
 src_tmadmin_DEPENDENCIES = src/libfuxedo.la
 
-src_tmshutdown_SOURCES = src/tmshutdown.cpp
+src_tmshutdown_SOURCES = src/toolwrapper.c
+src_tmshutdown_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmshutdown_main
 src_tmshutdown_LDADD = src/libfuxedo.la
 src_tmshutdown_DEPENDENCIES = src/libfuxedo.la
 
-src_mkfldhdr32_SOURCES = src/mkfldhdr32.cpp
-src_mkfldhdr_SOURCES = src/mkfldhdr.cpp
-src_viewc_SOURCES = src/viewc32.cpp
-src_viewc_CPPFLAGS = -DVIEWC16_DEFAULTS
+src_mkfldhdr32_SOURCES = src/toolwrapper.c
+src_mkfldhdr32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_mkfldhdr32_main
+src_mkfldhdr_SOURCES = src/toolwrapper.c
+src_mkfldhdr_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_mkfldhdr_main
+src_viewc_SOURCES = src/toolwrapper.c
+src_viewc_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewc_main
 src_mkfldhdr32_LDADD = src/libfuxedo.la
 src_mkfldhdr32_DEPENDENCIES = src/libfuxedo.la
 
-src_viewc32_SOURCES = src/viewc32.cpp
+src_viewc32_SOURCES = src/toolwrapper.c
+src_viewc32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewc32_main
 src_viewc32_LDADD = src/libfuxedo.la
 src_viewc32_DEPENDENCIES = src/libfuxedo.la
 src_viewc_LDADD = src/libfuxedo.la
@@ -150,38 +284,47 @@ src_viewc_DEPENDENCIES = src/libfuxedo.la
 src_mkfldhdr_LDADD = src/libfuxedo.la
 src_mkfldhdr_DEPENDENCIES = src/libfuxedo.la
 
-src_viewdis32_SOURCES = src/viewdis32.cpp
+src_viewdis32_SOURCES = src/toolwrapper.c
+src_viewdis32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewdis32_main
 src_viewdis32_LDADD = src/libfuxedo.la
 src_viewdis32_DEPENDENCIES = src/libfuxedo.la
 
-src_ud32_SOURCES = src/ud32.cpp
-src_ud_SOURCES = src/ud16.cpp
+src_ud32_SOURCES = src/toolwrapper.c
+src_ud32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_ud32_main
+src_ud_SOURCES = src/toolwrapper.c
+src_ud_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_ud_main
 src_ud_LDADD = src/libfuxedo.la
 src_ud_DEPENDENCIES = src/libfuxedo.la
 src_ud32_LDADD = src/libfuxedo.la
 src_ud32_DEPENDENCIES = src/libfuxedo.la
 
-src_crdl_SOURCES = src/crdl.cpp
+src_crdl_SOURCES = src/toolwrapper.c
+src_crdl_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_crdl_main
 src_crdl_LDADD = src/libfuxedo.la
 src_crdl_DEPENDENCIES = src/libfuxedo.la
 
-src_crlog_SOURCES = src/crlog.cpp
+src_crlog_SOURCES = src/toolwrapper.c
+src_crlog_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_crlog_main
 src_crlog_LDADD = src/libfuxedo.la
 src_crlog_DEPENDENCIES = src/libfuxedo.la
 
-src_tmloadcf_SOURCES = src/tmloadcf.cpp
+src_tmloadcf_SOURCES = src/toolwrapper.c
+src_tmloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmloadcf_main
 src_tmloadcf_LDADD = src/libfuxedo.la
 src_tmloadcf_DEPENDENCIES = src/libfuxedo.la
 
-src_tmunloadcf_SOURCES = src/tmunloadcf.cpp
+src_tmunloadcf_SOURCES = src/toolwrapper.c
+src_tmunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmunloadcf_main
 src_tmunloadcf_LDADD = src/libfuxedo.la
 src_tmunloadcf_DEPENDENCIES = src/libfuxedo.la
 
-src_fux_SOURCES = src/fux.cpp
+src_fux_SOURCES = src/toolwrapper.c
+src_fux_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_fux_main
 src_fux_LDADD = src/libfuxedo.la
 src_fux_DEPENDENCIES = src/libfuxedo.la
 
-src_tmipcrm_SOURCES = src/tmipcrm.cpp
+src_tmipcrm_SOURCES = src/toolwrapper.c
+src_tmipcrm_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmipcrm_main
 src_tmipcrm_LDADD = src/libfuxedo.la
 src_tmipcrm_DEPENDENCIES = src/libfuxedo.la
 
@@ -215,87 +358,87 @@ tests/compat/view16test.h tests/compat/view16test.V: $(top_srcdir)/tests/compat/
 	cd tests/compat && $(abs_top_builddir)/src/viewc $(abs_top_srcdir)/tests/compat/view16test.v
 
 tests_impl_userlog_SOURCES = tests/impl/userlog.cpp tests/tests-main.cpp
-tests_impl_userlog_LDADD = src/libfuxedo.la
-tests_impl_userlog_DEPENDENCIES = src/libfuxedo.la
+tests_impl_userlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_userlog_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_base64_SOURCES = tests/compat/base64.cpp tests/tests-main.cpp
-tests_compat_base64_LDADD = src/libfuxedo.la
-tests_compat_base64_DEPENDENCIES = src/libfuxedo.la
+tests_compat_base64_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_base64_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_ipcq_SOURCES = tests/impl/ipcq.cpp tests/tests-main.cpp
-tests_impl_ipcq_LDADD = src/libfuxedo.la
-tests_impl_ipcq_DEPENDENCIES = src/libfuxedo.la
+tests_impl_ipcq_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_ipcq_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_xatmi_SOURCES = tests/compat/xatmi.cpp tests/tests-main.cpp
-tests_compat_xatmi_LDADD = src/libfuxedo.la
-tests_compat_xatmi_DEPENDENCIES = src/libfuxedo.la
+tests_compat_xatmi_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_xatmi_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_fml32_SOURCES = tests/compat/fml32.cpp tests/tests-main.cpp
-tests_compat_fml32_LDADD = src/libfuxedo.la
-tests_compat_fml32_DEPENDENCIES = src/libfuxedo.la
+tests_compat_fml32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_fml32_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_expr_SOURCES = tests/compat/expr.cpp tests/tests-main.cpp
-tests_compat_expr_LDADD = src/libfuxedo.la
-tests_compat_expr_DEPENDENCIES = src/libfuxedo.la
+tests_compat_expr_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_expr_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_hardening_SOURCES = tests/compat/hardening.cpp tests/tests-main.cpp
-tests_compat_hardening_LDADD = src/libfuxedo.la
-tests_compat_hardening_DEPENDENCIES = src/libfuxedo.la
+tests_compat_hardening_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_hardening_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_flags_SOURCES = tests/compat/flags.cpp tests/tests-main.cpp
-tests_compat_flags_LDADD = src/libfuxedo.la
-tests_compat_flags_DEPENDENCIES = src/libfuxedo.la
+tests_compat_flags_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_flags_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_view32_SOURCES = tests/compat/view32.cpp tests/tests-main.cpp
 
 tests_compat_xmlfml_SOURCES = tests/compat/xmlfml.cpp tests/tests-main.cpp
-tests_compat_xmlfml_LDADD = src/libfuxedo.la
-tests_compat_xmlfml_DEPENDENCIES = src/libfuxedo.la
-tests_compat_view32_LDADD = src/libfuxedo.la
-tests_compat_view32_DEPENDENCIES = src/libfuxedo.la
+tests_compat_xmlfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_xmlfml_DEPENDENCIES = src/libfuxedo_internal.la
+tests_compat_view32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_view32_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_view32_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_compat_fml16_SOURCES = tests/compat/fml16.cpp tests/tests-main.cpp
-tests_compat_fml16_LDADD = src/libfuxedo.la
-tests_compat_fml16_DEPENDENCIES = src/libfuxedo.la
+tests_compat_fml16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_fml16_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_view16_SOURCES = tests/compat/view16.cpp tests/tests-main.cpp
-tests_compat_view16_LDADD = src/libfuxedo.la
-tests_compat_view16_DEPENDENCIES = src/libfuxedo.la
+tests_compat_view16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_view16_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_view16_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_impl_mib_SOURCES = tests/impl/mib.cpp tests/tests-main.cpp
 tests_impl_dmlink_SOURCES = tests/impl/dmlink.cpp tests/tests-main.cpp
-tests_impl_dmlink_LDADD = src/libfuxedo.la
-tests_impl_dmlink_DEPENDENCIES = src/libfuxedo.la
-tests_impl_mib_LDADD = src/libfuxedo.la
-tests_impl_mib_DEPENDENCIES = src/libfuxedo.la
+tests_impl_dmlink_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_dmlink_DEPENDENCIES = src/libfuxedo_internal.la
+tests_impl_mib_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_mib_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_trx_SOURCES = tests/impl/trx.cpp tests/tests-main.cpp
-tests_impl_trx_LDADD = src/libfuxedo.la
-tests_impl_trx_DEPENDENCIES = src/libfuxedo.la
+tests_impl_trx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_trx_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_qm_SOURCES = tests/impl/qm.cpp tests/tests-main.cpp
 
 tests_impl_routing_SOURCES = tests/impl/routing.cpp tests/tests-main.cpp
-tests_impl_routing_LDADD = src/libfuxedo.la
-tests_impl_routing_DEPENDENCIES = src/libfuxedo.la
+tests_impl_routing_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_routing_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_cfg_SOURCES = tests/impl/cfg.cpp tests/tests-main.cpp
-tests_impl_cfg_LDADD = src/libfuxedo.la
-tests_impl_cfg_DEPENDENCIES = src/libfuxedo.la
+tests_impl_cfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_cfg_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_tlog_SOURCES = tests/impl/tlog.cpp tests/tests-main.cpp
-tests_impl_tlog_LDADD = src/libfuxedo.la
-tests_impl_tlog_DEPENDENCIES = src/libfuxedo.la
+tests_impl_tlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_tlog_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_tlog_CPPFLAGS = -I$(top_srcdir)/src
 
 tests_impl_qmtx_SOURCES = tests/impl/qmtx.cpp tests/tests-main.cpp
-tests_impl_qmtx_LDADD = src/libfuxedo.la
-tests_impl_qmtx_DEPENDENCIES = src/libfuxedo.la
+tests_impl_qmtx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qmtx_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_qmtx_CPPFLAGS = -I$(top_srcdir)/src
-tests_impl_qm_LDADD = src/libfuxedo.la
-tests_impl_qm_DEPENDENCIES = src/libfuxedo.la
+tests_impl_qm_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qm_DEPENDENCIES = src/libfuxedo_internal.la
 
 clang-format:
 	clang-format -style=Google -i \
@@ -314,7 +457,7 @@ check-api:
 	$(MAKE) -C docs/api/examples check TUXDIR=$(or $(FUXEDO_TUXDIR),$(CURDIR)/tmp/dest/usr/local)
 	python3 $(srcdir)/docs/api/gen.py
 
-EXTRA_DIST = docs/api/gen.py docs/api/api.css docs/api/index.html \
+EXTRA_DIST = src/fuxedo.map src/toolwrapper.c docs/api/gen.py docs/api/api.css docs/api/index.html \
 	docs/api/examples/Makefile docs/api/examples/run.sh \
 	docs/api/examples/ubbconfig.in docs/api/examples/apisvr.c \
 	docs/api/examples/advsvr.c docs/api/examples/tpcall.c \

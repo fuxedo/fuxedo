@@ -8,7 +8,7 @@
 
 #include "mib.h"
 
-int main(int argc, char *argv[]) {
+extern "C" int _tmunloadcf_main(int argc, char *argv[]) {
   bool show_help = false;
 
   auto parser = clara::Parser() | clara::Help(show_help);

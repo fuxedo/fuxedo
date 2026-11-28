@@ -29,7 +29,7 @@ AC_ARG_ENABLE([code-coverage],
 AM_CONDITIONAL([CODE_COVERAGE_ENABLED], [test "x$enable_code_coverage" = xyes])
 
 m4_ifdef([AM_PROG_AR], [AM_PROG_AR])
-LT_INIT([shared])
+LT_INIT([shared disable-static])
 AC_LANG([C++])
 AC_PROG_LN_S
 AX_CXX_COMPILE_STDCXX_17(ext, mandatory)
@@ -43,16 +43,74 @@ AC_CHECK_HEADERS([sys/sdt.h])
 # boundary is IPC-bound, the register cost is not measurable here.
 AM_CXXFLAGS="$AM_CXXFLAGS -fno-omit-frame-pointer"
 
-# TLS for domain/workstation links
+AC_ARG_VAR([OPENSSL_STATIC_LIBDIR],
+  [directory with the static OpenSSL archives when the system has none])
+# TLS for domain/workstation links. OpenSSL is linked statically into
+# libfuxedo and its symbols stay hidden (see src/fuxedo.map): database
+# client libraries ship their own OpenSSL with the same symbol names,
+# and a shared dependency interposes and crashes in mixed processes.
 PKG_CHECK_MODULES([OPENSSL], [libssl libcrypto], [
-  LIBS="$OPENSSL_LIBS $LIBS"
   AM_CXXFLAGS="$AM_CXXFLAGS $OPENSSL_CFLAGS"
+  openssl_libdir=`$PKG_CONFIG --variable=libdir libcrypto`
 ], [
-  AC_CHECK_LIB([ssl], [SSL_new], [],
-    [AC_MSG_ERROR([OpenSSL not found; install the OpenSSL development package])])
-  AC_CHECK_LIB([crypto], [EVP_PKEY_keygen_init], [],
-    [AC_MSG_ERROR([libcrypto not found; install the OpenSSL development package])])
+  AC_MSG_ERROR([OpenSSL not found; install the OpenSSL development package])
 ])
+# RHEL-family openssl-devel ships no static archives; point
+# OPENSSL_STATIC_LIBDIR at a self-built OpenSSL there
+openssl_archives=
+for name in ssl crypto; do
+  found=
+  for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir; do
+    AS_IF([test -f "$d/lib$name.a"], [found=$d/lib$name.a; break])
+  done
+  AS_IF([test -z "$found"],
+    [AC_MSG_ERROR([lib$name.a not found; install the static OpenSSL archives (libssl-dev) or set OPENSSL_STATIC_LIBDIR])])
+  openssl_archives="$openssl_archives $found"
+done
+OPENSSL_STATIC_LIBS="$openssl_archives"
+# the private dependencies of the static libcrypto (entropy, compression,
+# loader, threads): embed the archive when one is found, keep the shared
+# library otherwise; only OpenSSL itself is a symbol-clash risk
+openssl_priv=
+AS_IF([test -n "$PKG_CONFIG"],
+  [openssl_priv=`$PKG_CONFIG --static --libs libcrypto 2>/dev/null | sed -e 's/-lssl//g' -e 's/-lcrypto//g'`])
+for tok in $openssl_priv; do
+  case $tok in
+    -l:*.a)
+      f=`echo "$tok" | sed 's/^-l://'`
+      found=
+      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib /usr/lib/*-linux-gnu /usr/local/lib; do
+        AS_IF([test -f "$d/$f"], [found=$d/$f; break])
+      done
+      AS_IF([test -n "$found"],
+        [OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $found"],
+        [AC_MSG_ERROR([$f not found; install its -dev/-static package or set OPENSSL_STATIC_LIBDIR])])
+      ;;
+    -lpthread|-pthread|-ldl|-lm)
+      OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $tok"
+      ;;
+    -l*)
+      name=`echo "$tok" | sed 's/^-l//'`
+      found=
+      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib/*-linux-gnu; do
+        AS_IF([test -f "$d/lib$name.a"], [found=$d/lib$name.a; break])
+      done
+      AS_IF([test -n "$found"],
+        [OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $found"],
+        [OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $tok"])
+      ;;
+  esac
+done
+save_LIBS=$LIBS
+LIBS="$OPENSSL_STATIC_LIBS $LIBS"
+AC_MSG_CHECKING([whether static OpenSSL links])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <openssl/ssl.h>]],
+  [[SSL_CTX *ctx = SSL_CTX_new(TLS_method()); SSL_CTX_free(ctx);]])],
+  [AC_MSG_RESULT([yes])],
+  [AC_MSG_RESULT([no])
+   AC_MSG_ERROR([static OpenSSL does not link; see config.log])])
+LIBS=$save_LIBS
+AC_SUBST([OPENSSL_STATIC_LIBS])
 
 # g++-8.3 compiles the code but core dumps at runtime unless linked with -lstdc++fs
 AC_CACHE_CHECK(
@@ -82,6 +140,25 @@ AC_CACHE_CHECK(
  
 AC_SUBST([AM_CXXFLAGS])
 AC_SUBST([AM_LDFLAGS])
+
+
+# The C++ runtime is always embedded: consumers of libfuxedo link like
+# against a C library and target systems need no matching libstdc++.
+STATIC_CXX_LIBS=
+static_cxx_ok=yes
+for lib in libstdc++.a libgcc_eh.a libgcc.a; do
+  path=`$CXX -print-file-name=$lib`
+  AS_IF([test "$path" = "$lib" || test ! -f "$path"], [static_cxx_ok=no])
+  static_cxx_libs="$static_cxx_libs $path"
+done
+AS_IF([test "x$static_cxx_ok" = xno],
+  [AC_MSG_ERROR([static C++ runtime archives not found for $CXX; install the libstdc++ static package (libstdc++-devel/libstdc++-static)])])
+STATIC_CXX_LIBS="$static_cxx_libs -Wl,--exclude-libs,ALL"
+AC_SUBST([STATIC_CXX_LIBS])
+
+host_linux=no
+AS_CASE([$host_os], [linux*], [host_linux=yes])
+AM_CONDITIONAL([HOST_LINUX], [test "x$host_linux" = xyes])
 
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT

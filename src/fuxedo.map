@@ -1,0 +1,81 @@
+# libfuxedo presents a C surface; everything else stays local so the
+# statically embedded C++ runtime never leaks symbols into consumers.
+{
+  global:
+    # FML32/FML16 public API
+    F*;
+    CF*;
+    # XATMI, TX, events, queue, admin
+    tp*;
+    tx_*;
+    tuxgetenv;
+    tuxputenv;
+    tuxreadenv;
+    userlog;
+    Ustrerror;
+    Uunix_err;
+    Uunixerr_addr;
+    Uunixmsg;
+    # header-declared ABI hooks and error accessors
+    _Fget_Ferror_addr;
+    _Fget_Ferror_addr32;
+    setFerror;
+    setFerror32;
+    _tls_Ferror32;
+    _tls_tperrno;
+    _tls_tpurcode;
+    _tmget_tperrno_addr;
+    _tmget_tpurcode_addr;
+    # server framework referenced by buildserver/buildtms output
+    _tmstartserver;
+    _tmrunserver;
+    _tmbuilt_with_thread_option;
+    tmnull_switch;
+    tuxq_switch;
+    TM;
+    # weak per-process hooks applications may override
+    tpsvrinit;
+    tpsvrdone;
+    tpsvrthrinit;
+    tpsvrthrdone;
+    # interposed so applications inherit the platform getopt semantics
+    getopt;
+    # assignable process name (apps may write it)
+    proc_name;
+    # tool entry points behind the thin command wrappers
+    _mkfldhdr32_main;
+    _mkfldhdr_main;
+    _viewc32_main;
+    _viewc_main;
+    _viewdis32_main;
+    _ud32_main;
+    _ud_main;
+    _crdl_main;
+    _crlog_main;
+    _dmloadcf_main;
+    _dmunloadcf_main;
+    _dmadmin_main;
+    _fux_main;
+    _tmipcrm_main;
+    _tmadmin_main;
+    _qmadmin_main;
+    _tmloadcf_main;
+    _tmunloadcf_main;
+    _buildserver_main;
+    _buildclient_main;
+    _buildtms_main;
+    _tmboot_main;
+    _tmshutdown_main;
+    _BBL_main;
+    _TMS_main;
+    _TMS_QM_main;
+    _TMQUEUE_main;
+    _TMQFORWARD_main;
+    _GWADM_main;
+    _GWTDOMAIN_main;
+    _WSL_main;
+    _TMUSREVT_main;
+    _TMSYSEVT_main;
+  local:
+    *;
+};

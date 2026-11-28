@@ -37,7 +37,7 @@ static void print(std::vector<int> &q, std::vector<int> &m,
   std::cout << std::endl;
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _tmipcrm_main(int argc, char *argv[]) {
   bool show_help = false;
   bool yes = false;
   bool report_only = false;

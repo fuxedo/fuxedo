@@ -18,9 +18,13 @@ static struct tmdsptchtbl_t _tmdsptchtbl[] = {{".TM", "TM", TM, 0, 0, NULL},
                                               {NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
     fuxedo_server_args(&tmnull_switch, _tmdsptchtbl, true);
-struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
+static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
-int main(int argc, char **argv) {
+extern "C" int _TMS_main(int argc, char **argv) {
   _tmbuilt_with_thread_option = 0;
   return _tmstartserver(argc, argv, _tmgetsvrargs());
+}
+
+extern "C" int _TMS_QM_main(int argc, char **argv) {
+  return _TMS_main(argc, argv);
 }

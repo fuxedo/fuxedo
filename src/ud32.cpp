@@ -15,7 +15,7 @@
 #include "extreader.h"
 #include "fux.h"
 
-int main(int argc, char *argv[]) {
+extern "C" int _ud32_main(int argc, char *argv[]) {
   bool show_help = false;
   bool noreply = false;
   bool noprint = false;

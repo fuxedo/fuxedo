@@ -10,7 +10,7 @@
 
 #include "tlog.h"
 
-int main(int argc, char *argv[]) {
+extern "C" int _crdl_main(int argc, char *argv[]) {
   bool show_help = false;
   uint64_t offset = 0;
   uint64_t size = 100;

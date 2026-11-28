@@ -90,7 +90,7 @@ static auto parse_services(const std::vector<std::string> &services) {
   return result;
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _buildserver_main(int argc, char *argv[]) {
   bool show_help = false;
   bool verbose = false;
   bool keep = false;

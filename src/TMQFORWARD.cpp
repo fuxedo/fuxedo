@@ -213,7 +213,7 @@ static bool setup_qspace() {
   return false;
 }
 
-int tpsvrinit(int argc, char *argv[]) {
+static int tmqforward_svrinit(int argc, char *argv[]) {
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "-q") == 0 && i + 1 < argc) {
       g_queue = argv[++i];
@@ -240,15 +240,15 @@ int tpsvrinit(int argc, char *argv[]) {
   return 0;
 }
 
-void tpsvrdone(void) { tpclose(); }
+static void tmqforward_svrdone(void) { tpclose(); }
 
 static struct tmdsptchtbl_t _tmdsptchtbl[] = {
     {NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
-    fuxedo_server_args(&tuxq_switch, _tmdsptchtbl, true);
-struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
+    fuxedo_server_args(&tuxq_switch, _tmdsptchtbl, true, tmqforward_svrinit, tmqforward_svrdone);
+static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
-int main(int argc, char **argv) {
+extern "C" int _TMQFORWARD_main(int argc, char **argv) {
   _tmbuilt_with_thread_option = 0;
   return _tmstartserver(argc, argv, _tmgetsvrargs());
 }

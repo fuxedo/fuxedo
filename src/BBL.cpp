@@ -31,13 +31,15 @@ extern int _tmbuilt_with_thread_option;
 }
 #endif
 
+static int bbl_svrinit(int, char **);
+
 static struct tmdsptchtbl_t _tmdsptchtbl[] = {
     {".TMIB", "TMIB", TMIB, 0, 0, NULL}, {NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
-    fuxedo_server_args(&tmnull_switch, _tmdsptchtbl, true);
-struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
+    fuxedo_server_args(&tmnull_switch, _tmdsptchtbl, true, bbl_svrinit, tpsvrdone);
+static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
-int main(int argc, char **argv) {
+extern "C" int _BBL_main(int argc, char **argv) {
   _tmbuilt_with_thread_option = 0;
   return _tmstartserver(argc, argv, _tmgetsvrargs());
 }
@@ -200,7 +202,7 @@ static void run_watchdog() {
   }
 }
 
-int tpsvrinit(int, char *[]) {
+static int bbl_svrinit(int, char *[]) {
   std::thread t(run_watchdog);
   t.detach();
   return 0;
