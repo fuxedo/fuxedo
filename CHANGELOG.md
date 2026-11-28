@@ -32,7 +32,11 @@ All notable changes to Fuxedo are documented here. The format follows
 - `Fname32` resolves names by field number, ignoring the type bits of
   the field id, so a field stored under a re-typed id (e.g. a double
   under a string-typed number) still names and prints correctly
-  (pinned on Oracle 12.2.2; found by the libutilstux FmlBuf XML tests).
+  (pinned on Oracle 12.2.2).
+- `tpsetcallinfo` with a null info buffer fails with TPESYSTEM like the
+  platform (was a silent detach returning 0), and the call info
+  attaches to any typed buffer, STRING included, not only FML32
+  (pinned on Oracle 12.2.2).
 - `tx_open`/`tx_close` no longer call `xa_open`/`xa_close` for a group
   without OPENINFO: an RM-built server (XAOSW_ANY) booting in a plain
   group got TPERMERR from an out-of-bounds openinfo read.

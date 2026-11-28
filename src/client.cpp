@@ -1287,22 +1287,16 @@ int tpgetcallinfo(char *msg, FBFR32 **obuf, long /*flags*/) {
 }
 
 int tpsetcallinfo(char *msg, FBFR32 *ibuf, long /*flags*/) {
-  if (msg == nullptr) {
-    TPERROR(TPEINVAL, "msg is NULL");
+  if (msg == nullptr || ibuf == nullptr) {
+    // the platform refuses a null info buffer outright (pinned against
+    // Oracle 12.2.2: -1/TPESYSTEM); there is no detach operation
+    TPERROR(ibuf == nullptr ? TPESYSTEM : TPEINVAL,
+            "msg and ibuf must be valid buffers");
     return -1;
   }
-  if (ibuf == nullptr) {
-    fux::callinfo::erase(msg);
-    fux::atmi::reset_tperrno();
-    return 0;
-  }
-  // the platform accepts the call on any typed buffer but only FML32
-  // messages carry the info (pinned against Oracle 12.2.2)
-  char type[8] = {};
-  if (tptypes(msg, type, nullptr) != -1 &&
-      strncmp(type, "FML32", sizeof(type)) == 0) {
-    fux::callinfo::set(msg, ibuf);
-  }
+  // any typed buffer can carry the info (pinned against Oracle
+  // 12.2.2: STRING buffers attach and retrieve like FML32)
+  fux::callinfo::set(msg, ibuf);
   fux::atmi::reset_tperrno();
   return 0;
 }

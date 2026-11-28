@@ -10,6 +10,7 @@
 #include <catch.hpp>
 
 #include <fml32.h>
+#include <tpadm.h>
 #include <xatmi.h>
 #include <cstring>
 #include <string>
@@ -121,6 +122,121 @@ TEST_CASE("FML32 argument validation", "[hardening]") {
   REQUIRE(Ferror32 == FBADNAME);
 
   Ffree32(fbfr);
+}
+
+
+TEST_CASE("FML32 re-typed fields and name resolution", "[hardening]") {
+  // names resolve by field number: the type bits of the id are ignored,
+  // so a field stored under a re-typed id still names correctly (pinned
+  // against Oracle 12.2.2)
+  auto *fbfr = mkfbfr();
+  auto NAME = Fldid32(DECONST("NAME"));
+  auto NAME_AS_DOUBLE = Fmkfldid32(FLD_DOUBLE, Fldno32(NAME));
+
+  REQUIRE(std::string(Fname32(NAME)) == "NAME");
+  REQUIRE(std::string(Fname32(NAME_AS_DOUBLE)) == "NAME");
+  REQUIRE(Fname32(Fmkfldid32(FLD_STRING, 9999999)) == nullptr);
+
+  // a field stored under a re-typed id keeps its own type: lookups by
+  // the table id do not see it (pinned against Oracle 12.2.2)
+  double dval = 666.0;
+  REQUIRE(Fadd32(fbfr, NAME_AS_DOUBLE, reinterpret_cast<char *>(&dval),
+                 sizeof(dval)) == 1);
+  REQUIRE(Fpres32(fbfr, NAME, 0) == 0);
+  REQUIRE(Foccur32(fbfr, NAME) == 0);
+  REQUIRE(Fpres32(fbfr, NAME_AS_DOUBLE, 0) == 1);
+  REQUIRE(Foccur32(fbfr, NAME_AS_DOUBLE) == 1);
+
+  FLDID32 f = FIRSTFLDID;
+  FLDOCC32 oc = 0;
+  char val[64] = {};
+  FLDLEN32 len = sizeof(val);
+  REQUIRE(Fnext32(fbfr, &f, &oc, val, &len) == 1);
+  REQUIRE(f == NAME_AS_DOUBLE);
+  REQUIRE(len == static_cast<FLDLEN32>(sizeof(double)));
+  REQUIRE(*reinterpret_cast<double *>(val) == 666.0);
+
+  // typed conversion into a re-typed field: a long stored into a double
+  // field converts (pinned against Oracle 12.2.2)
+  auto *fbfr2 = mkfbfr();
+  long lval = 666;
+  REQUIRE(CFchg32(fbfr2, NAME_AS_DOUBLE, 0, reinterpret_cast<char *>(&lval),
+                  0, FLD_LONG) == 1);
+  len = sizeof(val);
+  REQUIRE(Fget32(fbfr2, NAME_AS_DOUBLE, 0, val, &len) == 1);
+  REQUIRE(*reinterpret_cast<double *>(val) == 666.0);
+
+  Ffree32(fbfr2);
+  Ffree32(fbfr);
+}
+
+TEST_CASE("callinfo argument validation", "[hardening]") {
+  // tpgetcallinfo/tpsetcallinfo attach out-of-band FML32 data to a
+  // message buffer; no application context is needed (pinned against
+  // Oracle 12.2.2, with and without tpinit)
+  auto *msg = reinterpret_cast<FBFR32 *>(
+      tpalloc(DECONST("FML32"), nullptr, 512));
+  auto *ci = reinterpret_cast<FBFR32 *>(
+      tpalloc(DECONST("FML32"), nullptr, 512));
+  REQUIRE(msg != nullptr);
+  REQUIRE(ci != nullptr);
+  REQUIRE(Fchg32(ci, TA_MSGTAG, 0, DECONST("tag-1"), 5) == 1);
+
+  REQUIRE(tpsetcallinfo(reinterpret_cast<char *>(msg), ci, 0) == 0);
+
+  auto *ob = reinterpret_cast<FBFR32 *>(
+      tpalloc(DECONST("FML32"), nullptr, 512));
+  REQUIRE(ob != nullptr);
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(msg), &ob, 0) == 0);
+  char *tag = Ffind32(ob, TA_MSGTAG, 0, nullptr);
+  REQUIRE(tag != nullptr);
+  REQUIRE(std::string(tag) == "tag-1");
+
+  // null arguments fail with TPEINVAL on both platforms
+  REQUIRE(tpsetcallinfo(nullptr, ci, 0) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(msg), nullptr, 0) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  FBFR32 *nullbuf = nullptr;
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(msg), &nullbuf, 0) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+
+  // nothing attached: -1/TPEINVAL, not an empty buffer
+  auto *fresh = reinterpret_cast<FBFR32 *>(
+      tpalloc(DECONST("FML32"), nullptr, 512));
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(fresh), &ob, 0) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+
+  // a second set overwrites with any flags (the 12.1.3 "needs FUPDATE"
+  // quirk is fixed on 12.2, pinned there)
+  REQUIRE(Fchg32(ci, TA_MSGTAG, 0, DECONST("tag-2"), 5) == 1);
+  REQUIRE(tpsetcallinfo(reinterpret_cast<char *>(msg), ci, 0) == 0);
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(msg), &ob, 0) == 0);
+  tag = Ffind32(ob, TA_MSGTAG, 0, nullptr);
+  REQUIRE(tag != nullptr);
+  REQUIRE(std::string(tag) == "tag-2");
+
+  // a null info buffer is refused (-1/TPESYSTEM on the platform,
+  // pinned against Oracle 12.2.2); the attachment stays
+  REQUIRE(tpsetcallinfo(reinterpret_cast<char *>(msg), nullptr, 0) == -1);
+  REQUIRE(tperrno == TPESYSTEM);
+  REQUIRE(tpgetcallinfo(reinterpret_cast<char *>(msg), &ob, 0) == 0);
+
+  // any typed buffer carries the info, STRING included (pinned
+  // against Oracle 12.2.2)
+  char *strbuf = tpalloc(DECONST("STRING"), nullptr, 32);
+  REQUIRE(strbuf != nullptr);
+  REQUIRE(tpsetcallinfo(strbuf, ci, 0) == 0);
+  REQUIRE(tpgetcallinfo(strbuf, &ob, 0) == 0);
+  tag = Ffind32(ob, TA_MSGTAG, 0, nullptr);
+  REQUIRE(tag != nullptr);
+  REQUIRE(std::string(tag) == "tag-2");
+  tpfree(strbuf);
+
+  tpfree(reinterpret_cast<char *>(fresh));
+  tpfree(reinterpret_cast<char *>(ob));
+  tpfree(reinterpret_cast<char *>(ci));
+  tpfree(reinterpret_cast<char *>(msg));
 }
 
 TEST_CASE("VIEW32 argument validation", "[hardening]") {

@@ -166,3 +166,5 @@ tests/compat/hardening
 /src/ud
 /src/viewc
 fux.env
+/fuxedo-*/
+/fuxedo-*.tgz

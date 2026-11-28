@@ -44,7 +44,8 @@
 modern Linux), boot a domain, place a call. No database, no container,
 no license key.</p>
 
-<p><strong>1. Build and install.</strong></p>
+<p><strong>1. Build and install.</strong> Either straight into a
+prefix:</p>
 
 <pre><code>sudo apt-get install -y build-essential autoconf automake \
                          libtool pkg-config libssl-dev  # Debian/Ubuntu names
@@ -55,7 +56,19 @@ cd fuxedo
 make -j"$(nproc)"
 make install</code></pre>
 
-<p><strong>2. Point the environment at it.</strong></p>
+<p>or as a relocatable bundle you can unpack anywhere (the layout of a
+minimal platform SDK: <code>bin lib include udataobj fux.env</code>):</p>
+
+<pre><code>make bundle          # fuxedo-&lt;version&gt;-&lt;host&gt;.tgz
+tar xzf fuxedo-*.tgz -C /opt
+export TUXDIR=/opt/fuxedo-&lt;version&gt;-&lt;host&gt;</code></pre>
+
+<p><strong>2. Point the environment at it.</strong> One source does it
+(the bundle ships the same file):</p>
+
+<pre><code>. "$TUXDIR/fux.env"</code></pre>
+
+<p>or by hand:</p>
 
 <pre><code>export TUXDIR="$HOME/fux"
 export PATH="$TUXDIR/bin:$PATH"
