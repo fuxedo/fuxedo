@@ -122,7 +122,7 @@ void ubb2mib(ubbconfig &u, mib &m) {
       continue;
     }
 
-    auto tmscount = checked_get(grpconf.second, "TMSCOUNT", 2, 10, 3);
+    auto tmscount = checked_get(grpconf.second, "TMSCOUNT", 1, 100, 3);
     for (auto n = 0; n < tmscount; n++) {
       auto &server =
           servers.at(m.make_server(30001 + n, grpno, grpconf.second["TMSNAME"],

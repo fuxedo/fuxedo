@@ -1,5 +1,8 @@
 #pragma once
 
+#ifndef XA_H
+#define XA_H
+
 #ifndef XIDDATASIZE
 /*
  * Transaction branch identification : XID and NULLXID :
@@ -143,3 +146,5 @@ struct xa_switch_t {
 #define XAER_RMFAIL -7  /* resource manager unavailable */
 #define XAER_DUPID -8   /* the XID already exists */
 #define XAER_OUTSIDE -9 /* resource manager doing work outside */
+
+#endif /* XA_H */

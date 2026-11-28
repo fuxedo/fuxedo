@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include <tx.h>
+
 #include "defs.h"
 #include "misc.h"
 

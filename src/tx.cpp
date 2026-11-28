@@ -123,13 +123,17 @@ int tx_open() {
     return TX_OK;
   }
   char *info = getctxt().grpcfg->openinfo;
+  // a group without OPENINFO has no RM session to open, even when the
+  // server was built with an RM switch
+  if (strlen(info) == 0) {
+    getctxt().state = tx_state::s1;
+    return TX_OK;
+  }
   auto len = strlen(xasw->name);
-  if (strlen(getctxt().grpcfg->openinfo) > 0) {
-    if (strncmp(xasw->name, info, len) != 0 || info[len] != ':') {
-      userlog("Resource Manager mismatch %s and open info %s", xasw->name,
-              info);
-      return TX_ERROR;
-    }
+  if (strncmp(xasw->name, info, len) != 0 || info[len] != ':') {
+    userlog("Resource Manager mismatch %s and open info %s", xasw->name,
+            info);
+    return TX_ERROR;
   }
 
   auto xarc = xasw->xa_open_entry(info + len + 1, 0, TMNOFLAGS);
@@ -160,6 +164,12 @@ int tx_close() {
   if (!(getctxt().state == tx_state::s0 || getctxt().state == tx_state::s1 ||
         getctxt().state == tx_state::s2)) {
     return TX_PROTOCOL_ERROR;
+  }
+  // no OPENINFO: tx_open never opened an RM session, nothing to close
+  if (strlen(getctxt().grpcfg->openinfo) == 0) {
+    getctxt().state = tx_state::s0;
+    getctxt().rm_closed = true;
+    return TX_OK;
   }
   auto xarc = xasw->xa_close_entry(getctxt().grpcfg->closeinfo, 0,
                                    TMNOFLAGS);

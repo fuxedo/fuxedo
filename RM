@@ -3,3 +3,6 @@ Oracle_XA:xaosw:-L${ORACLE_HOME}/lib -lclntsh
 # Dummy (default)
 NONE:tmnull_switch:
 TUXEDO/QM:tuxq_switch:
+# RM chosen at link time by the build environment (the application links
+# the real switch, e.g. Oracle's xaosw from the client library)
+XAOSW_ANY:xaosw:$LFLAGS

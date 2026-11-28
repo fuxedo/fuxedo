@@ -27,6 +27,7 @@
 #include "svcrepo.h"
 #include "compat.h"
 #include "ipc.h"
+#include "callinfo.h"
 #include "mib.h"
 #include "misc.h"
 #include "trace.h"
@@ -361,6 +362,7 @@ struct server_thread {
     // the service keeps ownership of its buffer; unlike tpreturn the
     // conversation continues after a send
     res.set_data(data, len);
+    fux::callinfo::stash_reply(res, data);
     res->mtype = cd;
     res->cat = fux::ipc::application;
     res->cd = cd;
@@ -412,6 +414,7 @@ struct server_thread {
 
     auto target = get_queue(svc);
     res.set_data(data, len);
+    fux::callinfo::stash(res, data);
 
     if (data != nullptr && data != atmibuf) {
       tpfree(data);
@@ -463,6 +466,7 @@ struct server_thread {
       conv_open = false;
       if (req->replyq != -1) {
         res.set_data(data, len);
+        fux::callinfo::stash_reply(res, data);
         if (data != nullptr && data != atmibuf) {
           tpfree(data);
         }
@@ -486,6 +490,7 @@ struct server_thread {
     }
     if (req->replyq != -1) {
       res.set_data(data, len);
+      fux::callinfo::stash_reply(res, data);
 
       if (data != nullptr && data != atmibuf) {
         tpfree(data);
@@ -614,6 +619,14 @@ static void execute(server_thread *tp) {
     tp->conv_send_mine = (tp->req->flags & TPRECVONLY) != 0;
   }
 
+  fux::callinfo::fetch(tp->req, tp->atmibuf);
+  if (tp->req.callinfo_size() > 0) {
+    std::vector<char> ci(tp->req.callinfo(),
+                         tp->req.callinfo() + tp->req.callinfo_size());
+    fux::callinfo::set_dispatch(&ci);
+  } else {
+    fux::callinfo::set_dispatch(nullptr);
+  }
   if (setjmp(tp->tpreturn_env) == 0) {
     auto &tracerec = main_ptr->m_.servers().at(main_ptr->mib_server);
     fux::trace::enable(tracerec.tracelvl[0] != '\0');
@@ -625,6 +638,7 @@ static void execute(server_thread *tp) {
     it->second(&tpsvcinfo);
     fux::atmi::set_dispatch_prio(-1);
   }
+  fux::callinfo::set_dispatch(nullptr);
   fux::trace::event("} tpservice");
 }
 

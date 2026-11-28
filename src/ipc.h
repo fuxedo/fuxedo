@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ipc.h>
 #include <sys/msg.h>
 #include <sys/sem.h>
@@ -74,6 +75,9 @@ struct msgmem : msgbase {
   // service through tpgprio() - it does NOT affect dispatch order
   // (pinned against Oracle 12.2.2 and 22.1)
   long priority;
+  // out-of-band call info (tpsetcallinfo): raw FML32 bytes trailing
+  // the exported payload
+  long callinfo_len;
   char data[0];
 };
 
@@ -82,16 +86,41 @@ class msg {
   msg() {
     bytes_.resize(sizeof(msgmem));
     as_msgmem().mtype = 1;
+    as_msgmem().callinfo_len = 0;
   }
   msgfile &as_msgfile() { return *reinterpret_cast<msgfile *>(buf()); }
   msgmem &as_msgmem() { return *reinterpret_cast<msgmem *>(buf()); }
   msgmem *operator->() { return reinterpret_cast<msgmem *>(buf()); }
   char *buf() { return &bytes_[0]; }
+  const char *buf() const { return bytes_.data(); }
   size_t size() { return bytes_.size(); }
   void resize(size_t n) { bytes_.resize(n); }
-  void resize_data(size_t n) { bytes_.resize(n + sizeof(msgmem)); }
+  void resize_data(size_t n) {
+    as_msgmem().callinfo_len = 0;
+    bytes_.resize(n + sizeof(msgmem));
+  }
   size_t size() const { return bytes_.size(); }
-  size_t size_data() const { return bytes_.size() - sizeof(msgmem); }
+  size_t size_data() const {
+    return bytes_.size() - sizeof(msgmem) - callinfo_size();
+  }
+
+  // the callinfo blob trails the exported payload; resize_data resets
+  // it, so attach after set_data
+  void set_callinfo(const char *ci, long len) {
+    size_t data_len = size_data();
+    bytes_.resize(sizeof(msgmem) + data_len + len);
+    if (len > 0) {
+      memcpy(&bytes_[sizeof(msgmem) + data_len], ci, len);
+    }
+    as_msgmem().callinfo_len = len;
+  }
+  const char *callinfo() const {
+    return callinfo_size() > 0 ? buf() + bytes_.size() - callinfo_size()
+                               : nullptr;
+  }
+  long callinfo_size() const {
+    return reinterpret_cast<const msgmem *>(buf())->callinfo_len;
+  }
 
   void set_data(char *data, long len);
   void get_data(char **data);

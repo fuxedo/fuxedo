@@ -1,7 +1,6 @@
 #include <Uunix.h>
 #pragma once
 #include "atmidefs.h"
-#include "tx.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,6 +40,9 @@ int tpchkunsol(void);
 
 int tpgetctxt(TPCONTEXT_T *context, long flags);
 int tpsetctxt(TPCONTEXT_T context, long flags);
+struct Fbfr32;
+int tpgetcallinfo(char *msg, struct Fbfr32 **obuf, long flags);
+int tpsetcallinfo(char *msg, struct Fbfr32 *ibuf, long flags);
 
 int tpdequeue(char *qspace, char *qname, TPQCTL *ctl, char **data, long *len,
               long flags);
