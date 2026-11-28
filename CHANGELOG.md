@@ -3,6 +3,22 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- libfuxedo is self-contained: the C++ runtime and OpenSSL are linked
+  in statically and their symbols stay local, so applications link and
+  run like against a plain C library - no matching libstdc++ on the
+  target system, and no symbol interposition against database client
+  libraries that ship their own OpenSSL. The public surface is pinned
+  by an export map (the ATMI/FML/TX C API, the server framework hooks,
+  and the tool entry points); libfuxedo.a is gone, the shared library
+  is the product.
+- Every shipped command is now a thin wrapper (about 17 kB) around an
+  entry point inside libfuxedo (_buildserver_main, _BBL_main, ...):
+  one copy of the code and the runtime instead of one per binary.
+
 ## [1.0.8] - 2026-11-28
 
 ### Added

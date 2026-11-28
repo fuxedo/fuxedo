@@ -110,7 +110,7 @@ void print_field(char *at) {
 
 }  // namespace
 
-int main(int argc, char **argv) {
+extern "C" int _ud_main(int argc, char **argv) {
   const char *svc = nullptr;
   long timeout = 0;
   for (int i = 1; i < argc; i++) {

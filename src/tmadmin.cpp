@@ -711,7 +711,7 @@ static void do_printqueue() {
   }
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _tmadmin_main(int argc, char *argv[]) {
   bool show_help = false;
   bool version = false;
 

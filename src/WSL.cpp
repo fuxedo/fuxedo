@@ -501,7 +501,7 @@ bool split_nwaddr(const std::string &nwaddr, std::string &host, uint16_t &port) 
 
 }  // namespace
 
-int tpsvrinit(int argc, char *argv[]) {
+static int wsl_svrinit(int argc, char *argv[]) {
   std::string naddr;
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
@@ -567,7 +567,7 @@ int tpsvrinit(int argc, char *argv[]) {
   return 0;
 }
 
-void tpsvrdone() {
+static void wsl_svrdone() {
   fux::poll_hook = nullptr;
   struct itimerval it = {};
   setitimer(ITIMER_REAL, &it, nullptr);
@@ -575,10 +575,10 @@ void tpsvrdone() {
 
 static struct tmdsptchtbl_t _tmdsptchtbl[] = {{NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
-    fuxedo_server_args(nullptr, _tmdsptchtbl, false);
-struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
+    fuxedo_server_args(nullptr, _tmdsptchtbl, false, wsl_svrinit, wsl_svrdone);
+static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
-int main(int argc, char **argv) {
+extern "C" int _WSL_main(int argc, char **argv) {
   _tmbuilt_with_thread_option = 0;
   return _tmstartserver(argc, argv, _tmgetsvrargs());
 }

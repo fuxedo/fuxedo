@@ -12,7 +12,7 @@
 
 // Prints the normalized DMCONFIG for a BDMCONFIG, like dmunloadcf.
 
-int main(int argc, char **argv) {
+extern "C" int _dmunloadcf_main(int argc, char **argv) {
   bool show_help = false;
   std::vector<std::string> extra;
   auto parser = clara::Help(show_help) | clara::Arg(extra, "ignored")("");

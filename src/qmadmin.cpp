@@ -730,7 +730,7 @@ const std::map<std::string, cmd_fn> commands = {
 
 }  // namespace
 
-int main(int argc, char *argv[]) {
+extern "C" int _qmadmin_main(int argc, char *argv[]) {
   // qmadmin <device> selects the queue device for this session
   if (argc > 1) {
     setenv("QMCONFIG", argv[1], 1);

@@ -28,7 +28,7 @@ namespace fs = std::experimental::filesystem;
 
 void ubb2mib(ubbconfig &u, mib &m);
 
-int main(int argc, char *argv[]) {
+extern "C" int _tmloadcf_main(int argc, char *argv[]) {
   bool show_help = false;
   bool noop = false;
   bool yes = false;

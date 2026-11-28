@@ -113,7 +113,7 @@ static bool setup_qspace() {
   return false;
 }
 
-int tpsvrinit(int argc, char *argv[]) {
+static int tmqueue_svrinit(int argc, char *argv[]) {
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "-s") == 0 && i + 1 < argc) {
       g_services.push_back(argv[++i]);
@@ -140,15 +140,15 @@ int tpsvrinit(int argc, char *argv[]) {
   return 0;
 }
 
-void tpsvrdone(void) { tpclose(); }
+static void tmqueue_svrdone(void) { tpclose(); }
 
 static struct tmdsptchtbl_t _tmdsptchtbl[] = {
     {NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
-    fuxedo_server_args(&tuxq_switch, _tmdsptchtbl, true);
-struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
+    fuxedo_server_args(&tuxq_switch, _tmdsptchtbl, true, tmqueue_svrinit, tmqueue_svrdone);
+static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
-int main(int argc, char **argv) {
+extern "C" int _TMQUEUE_main(int argc, char **argv) {
   // queue waits are served client-side (retry loop), never here
   _tmbuilt_with_thread_option = 0;
   return _tmstartserver(argc, argv, _tmgetsvrargs());

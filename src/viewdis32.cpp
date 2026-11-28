@@ -147,7 +147,7 @@ static int disassemble(const std::string &file) {
   return 0;
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _viewdis32_main(int argc, char *argv[]) {
   bool show_help = false;
   std::vector<std::string> files;
 

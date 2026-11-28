@@ -49,7 +49,7 @@ static void process_file(const std::string &file,
   }
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _mkfldhdr32_main(int argc, char *argv[]) {
   bool show_help = false;
 
   std::string output_directory = ".";

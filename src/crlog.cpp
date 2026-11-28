@@ -7,7 +7,7 @@
 
 #include "tlog.h"
 
-int main(int argc, char *argv[]) {
+extern "C" int _crlog_main(int argc, char *argv[]) {
   bool show_help = false;
   std::string device;
 

@@ -103,7 +103,7 @@ static int load(const std::string &text, const std::string &outfile,
   return 0;
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _dmloadcf_main(int argc, char *argv[]) {
   bool show_help = false;
   bool yes = false;
   bool syntax_only = false;

@@ -228,7 +228,7 @@ int run_command(const std::vector<std::string> &args) {
 
 }  // namespace
 
-int main(int argc, char **argv) {
+extern "C" int _dmadmin_main(int argc, char **argv) {
   (void)argc;
   (void)argv;
   auto path = fux::util::getenv("BDMCONFIG", "");

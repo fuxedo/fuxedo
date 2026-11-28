@@ -7,7 +7,7 @@
 
 #include <unistd.h>
 
-int main(int argc, char *argv[]) {
+extern "C" int _buildtms_main(int argc, char *argv[]) {
   bool show_help = false;
   bool verbose = false;
 

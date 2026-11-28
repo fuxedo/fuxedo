@@ -16,12 +16,14 @@ extern int _tmbuilt_with_thread_option;
 }
 
 inline tmsvrargs_t fuxedo_server_args(xa_switch_t *xa_switch,
-                                      tmdsptchtbl_t *dispatch, bool threads) {
+                                      tmdsptchtbl_t *dispatch, bool threads,
+                                      int (*svrinit)(int, char **) = tpsvrinit,
+                                      void (*svrdone)() = tpsvrdone) {
   return tmsvrargs_t{xa_switch,
                      dispatch,
                      0,
-                     tpsvrinit,
-                     tpsvrdone,
+                     svrinit,
+                     svrdone,
                      _tmrunserver,
                      nullptr,
                      nullptr,

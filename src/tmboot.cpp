@@ -116,7 +116,7 @@ static void start(server &srv, bool no, bool d1, bool &failed) {
   }
 }
 
-int main(int argc, char *argv[]) {
+extern "C" int _tmboot_main(int argc, char *argv[]) {
   bool show_help = false;
   bool yes = false;
   bool no = false;
