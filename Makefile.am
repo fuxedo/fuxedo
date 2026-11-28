@@ -106,39 +106,6 @@ if HOST_LINUX
 fuxedo_export_map = -Wl,--version-script=$(top_srcdir)/src/fuxedo.map
 endif
 
-src_libfuxedo_la_SOURCES += \
-                           src/BBL.cpp \
-                           src/GWADM.cpp \
-                           src/GWTDOMAIN.cpp \
-                           src/TMQFORWARD.cpp \
-                           src/TMQUEUE.cpp \
-                           src/TMS.cpp \
-                           src/TMSYSEVT.cpp \
-                           src/TMUSREVT.cpp \
-                           src/WSL.cpp \
-                           src/buildclient.cpp \
-                           src/buildserver.cpp \
-                           src/buildtms.cpp \
-                           src/crdl.cpp \
-                           src/crlog.cpp \
-                           src/dmadmin.cpp \
-                           src/dmloadcf.cpp \
-                           src/dmunloadcf.cpp \
-                           src/fux.cpp \
-                           src/mkfldhdr.cpp \
-                           src/mkfldhdr32.cpp \
-                           src/qmadmin.cpp \
-                           src/tmadmin.cpp \
-                           src/tmboot.cpp \
-                           src/tmipcrm.cpp \
-                           src/tmloadcf.cpp \
-                           src/tmshutdown.cpp \
-                           src/tmunloadcf.cpp \
-                           src/ud16.cpp \
-                           src/ud32.cpp \
-                           src/viewc32.cpp \
-                           src/viewdis32.cpp
-
 src_libfuxedo_la_LDFLAGS = -lpthread $(fuxedo_export_map)
 src_libfuxedo_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
 src_libfuxedo_la_DEPENDENCIES = src/fuxedo.map
