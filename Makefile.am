@@ -324,6 +324,29 @@ EXTRA_DIST = docs/api/gen.py docs/api/api.css docs/api/index.html \
 	docs/api/examples/enqueue.c docs/api/examples/dequeue.c \
 	docs/api/examples/demo
 
+
+# Relocatable binary bundle in the shape of the platform's minimal SDK
+# installs: untar anywhere, export TUXDIR=<untarred dir> (or source
+# $TUXDIR/fux.env). The baked prefix only feeds the fux.env fallback
+# and the libtool rpath; the loader path from fux.env wins.
+BUNDLE_VERSION = $(shell git describe --tags --always 2>/dev/null || echo $(VERSION))
+BUNDLE = fuxedo-$(BUNDLE_VERSION)-$(host)
+
+bundle: all
+	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
+	$(MAKE) $(AM_MAKEFLAGS) install DESTDIR=$(abs_top_builddir)/$(BUNDLE)-root prefix=/$(BUNDLE)
+	mv $(BUNDLE)-root/$(BUNDLE) $(BUNDLE)
+	rm -rf $(BUNDLE)-root
+	rm -f $(BUNDLE)/lib/*.la
+	cp COPYING README.md $(BUNDLE)/
+	tar czf $(BUNDLE).tgz $(BUNDLE)
+	rm -rf $(BUNDLE)
+
+clean-local:
+	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
+
+.PHONY: bundle
+
 install-exec-hook:
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libtmib.so)
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libtux.so)
