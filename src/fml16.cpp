@@ -280,6 +280,13 @@ long Fsizeof(FBFR *fb) {
   return static_cast<long>(hdr(fb)->buflen);
 }
 
+// the 16-bit flavor of Fielded32: 1 for a live FML buffer, 0 otherwise
+int Fielded(FBFR *fb) {
+  return fux::mem::is_fielded(reinterpret_cast<char *>(fb), "FML", true)
+             ? 1
+             : 0;
+}
+
 long Fused(FBFR *fb) {
   if (fb == nullptr) {
     return -1;

@@ -224,7 +224,12 @@ security::~security() {
 
 std::string security::fingerprint(SSL *ssl) {
   std::string out;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
   X509 *peer = SSL_get1_peer_certificate(ssl);
+#else
+  // 1.1.1 name; the _get1_ spelling only exists from 3.0
+  X509 *peer = SSL_get_peer_certificate(ssl);
+#endif
   if (peer == nullptr) {
     return out;
   }

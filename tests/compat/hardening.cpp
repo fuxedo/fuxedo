@@ -51,6 +51,16 @@ TEST_CASE("FML32 argument validation", "[hardening]") {
   REQUIRE(Fused32(nullptr) == -1);
   REQUIRE(Fchksum32(nullptr) == -1);
 
+  // Fielded32 is a pure predicate (pinned on Oracle 22.1): 1 for a
+  // live FML32 buffer, 0 for other typed buffers, never an error
+  REQUIRE(Fielded32(nullptr) == 0);
+  REQUIRE(Fielded32(fbfr) == 1);
+  {
+    char *strbuf = tpalloc(DECONST("STRING"), nullptr, 32);
+    REQUIRE(Fielded32(reinterpret_cast<FBFR32 *>(strbuf)) == 0);
+    tpfree(strbuf);
+  }
+
   // bad field ids
   REQUIRE(Fadd32(fbfr, BADFLDID, DECONST("x"), 0) == -1);
   REQUIRE(Fadd32(fbfr, 0, DECONST("x"), 0) == -1);

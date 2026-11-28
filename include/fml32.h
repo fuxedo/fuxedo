@@ -87,6 +87,7 @@ FBFR32 *Frealloc32(FBFR32 *fbfr, FLDOCC32 F, FLDLEN32 V);
 int Ffree32(FBFR32 *fbfr);
 int Finit32(FBFR32 *fbfr, FLDLEN32 buflen);
 long Fsizeof32(FBFR32 *fbfr);
+int Fielded32(FBFR32 *fbfr);
 long Fused32(FBFR32 *fbfr);
 long Funused32(FBFR32 *fbfr);
 long Fidxused32(FBFR32 *fbfr);
