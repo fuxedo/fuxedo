@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.0.7] - 2026-11-28
+## [Unreleased]
 
 ### Added
 
@@ -17,6 +17,17 @@ All notable changes to Fuxedo are documented here. The format follows
   re-typed-field behavior (Fname32 by field number, cross-type
   presence, CFchg32 conversion into a re-typed field). All cases run
   in the compat suite against Oracle 12.2.2 as well.
+
+### Fixed
+
+- `tpsetcallinfo` with a null info buffer fails with TPESYSTEM like the
+  platform (was a silent detach returning 0), and the call info
+  attaches to any typed buffer, STRING included, not only FML32
+  (pinned on Oracle 12.2.2).
+
+## [1.0.7] - 2026-11-28
+
+### Added
 
 - `tpgetcallinfo`/`tpsetcallinfo`: out-of-band FML32 data attached to a
   message buffer, carried in the request/reply envelope and inherited by
@@ -43,12 +54,7 @@ All notable changes to Fuxedo are documented here. The format follows
 - `Fname32` resolves names by field number, ignoring the type bits of
   the field id, so a field stored under a re-typed id (e.g. a double
   under a string-typed number) still names and prints correctly
-  (pinned on Oracle 12.2.2).
-- `tpsetcallinfo` with a null info buffer fails with TPESYSTEM like the
-  platform (was a silent detach returning 0), and the call info
-  attaches to any typed buffer, STRING included, not only FML32
-  (pinned on Oracle 12.2.2).
-- `tx_open`/`tx_close` no longer call `xa_open`/`xa_close` for a group
+  (pinned on Oracle 12.2.2).- `tx_open`/`tx_close` no longer call `xa_open`/`xa_close` for a group
   without OPENINFO: an RM-built server (XAOSW_ANY) booting in a plain
   group got TPERMERR from an out-of-bounds openinfo read.
 - `TMSCOUNT` accepts the platform range 1..100 (was 2..10).
