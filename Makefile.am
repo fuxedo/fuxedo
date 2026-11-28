@@ -124,6 +124,8 @@ src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
 
 src/version.h: Makefile
 	printf '#define FUX_VERSION "%s"\n' '$(VERSION)' > $@
+# BUILT_SOURCES ordering does not cover parallel object builds
+src/tmadmin.lo: src/version.h
 
 bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 src/ud32 src/ud \
                src/crdl src/crlog src/dmloadcf src/dmunloadcf src/dmadmin \
