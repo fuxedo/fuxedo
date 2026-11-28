@@ -163,7 +163,10 @@ AM_CONDITIONAL([HOST_LINUX], [test "x$host_linux" = xyes])
 # archives and reorders any flag meant to stop it; strip the two from
 # its postdeps instead so the embedded runtime stays the only one
 AC_CONFIG_COMMANDS([libtool-postdeps], [
-  sed -i -e '/^postdeps_CXX=/s/ -lstdc++//g' -e '/^postdeps_CXX=/s/ -lgcc_s//g' libtool
+  sed -i -e '/BEGIN LIBTOOL TAG CONFIG: CXX/,/END LIBTOOL TAG CONFIG: CXX/{
+    /^postdeps=/s/ *-lstdc++//g
+    /^postdeps=/s/ *-lgcc_s//g
+  }' libtool
 ])
 
 AC_CONFIG_FILES([Makefile])
