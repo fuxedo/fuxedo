@@ -26,7 +26,7 @@ void reset_Ferror32();
 
 struct Fbfr32fields {
   std::shared_timed_mutex mutex;
-  std::map<FLDID32, std::string> id_to_name;
+  std::map<long, std::string> id_to_name;
   std::map<std::string, FLDID32, std::less<>> name_to_id;
   std::atomic<bool> id_to_name_loaded;
   std::atomic<bool> name_to_id_loaded;
@@ -63,7 +63,11 @@ struct Fbfr32fields {
       load_fieldtbls32();
     }
     std::shared_lock<std::shared_timed_mutex> lock(mutex);
-    auto it = id_to_name.find(fieldid);
+    // names resolve by field number: the type bits of the id are
+    // ignored, so a re-typed field (e.g. a double stored under a
+    // string-typed number) still names correctly (pinned against
+    // Oracle 12.2.2)
+    auto it = id_to_name.find(Fldno32(fieldid));
     if (it != id_to_name.end()) {
       return const_cast<char *>(it->second.c_str());
     }
@@ -106,7 +110,7 @@ struct Fbfr32fields {
     field_table_parser p(fields);
     p.parse();
     for (auto field : p.fields()) {
-      id_to_name.insert(make_pair(field.fieldid, field.name));
+      id_to_name.insert(make_pair(Fldno32(field.fieldid), field.name));
       name_to_id.insert(make_pair(field.name, field.fieldid));
     }
 

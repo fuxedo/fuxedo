@@ -3,6 +3,44 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.7] - 2026-11-28
+
+### Added
+
+- `tpgetcallinfo`/`tpsetcallinfo`: out-of-band FML32 data attached to a
+  message buffer, carried in the request/reply envelope and inherited by
+  every call a tagged server dispatch makes (the platform's call path
+  monitoring side channel, used by tracing agents). Attachment is per
+  buffer instance, `tpfree`/`tprealloc` maintain it, `tpforward` carries
+  it, replies bring the reply buffer's attachment back, and the error
+  cases match (`*obuf` must be pre-allocated, TPEINVAL when nothing is
+  attached, overwrite with any flags). Semantics pinned on Oracle
+  12.2.2; install-tests/callinfo passes on both.
+- `XAOSW_ANY` in the RM file as a link-time alias to `xaosw` with
+  `$LFLAGS`, matching how application build environments extend the RM
+  table; servers built `-r XAOSW_ANY` link the application-provided
+  switch.
+- `Fielded32`/`Fielded` buffer-validity predicates and the
+  `_Fget_Ferror_addr32`/`setFerror32` (plus 16-bit) ABI aliases so code
+  compiled against platform headers links unchanged.
+- `tpgetcallinfo`/`tpsetcallinfo` declared in atmi.h; atmi.h no longer
+  pulls in tx.h, and xa.h coexists with the Oracle client xa.h
+  (guarded), so Pro*C/XA builds see one definition of each.
+
+### Fixed
+
+- `Fname32` resolves names by field number, ignoring the type bits of
+  the field id, so a field stored under a re-typed id (e.g. a double
+  under a string-typed number) still names and prints correctly
+  (pinned on Oracle 12.2.2; found by the libutilstux FmlBuf XML tests).
+- `tx_open`/`tx_close` no longer call `xa_open`/`xa_close` for a group
+  without OPENINFO: an RM-built server (XAOSW_ANY) booting in a plain
+  group got TPERMERR from an out-of-bounds openinfo read.
+- `TMSCOUNT` accepts the platform range 1..100 (was 2..10).
+- `make install` honors a make-line `prefix=` override for the
+  `udataobj` (RM, tpadm) and `fux.env` files; they silently kept the
+  configure-time prefix.
+
 ## [1.0.6] - 2026-11-23
 
 ### Fixed
