@@ -15,8 +15,9 @@ check: server mtserver failserver client defserver defmtserver tuxconfig tpretur
 	-echo "y" | tmipcrm
 	tmunloadcf > ubbconfig2
 	tmloadcf -y ubbconfig2
-	!(TUXCONFIG= tmunloadcf > ubbconfig2)
 	!(TUXCONFIG= tmloadcf -y ubbconfig2)
+	# last: the failed unload still truncates its redirect target
+	!(TUXCONFIG= tmunloadcf > ubbconfig2)
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
 	./client
