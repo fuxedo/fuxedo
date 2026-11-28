@@ -158,6 +158,11 @@ long headersize();
 
 // Size of the allocated data area, regardless of content.
 long allocsize(char *ptr);
+
+// True when ptr is a fielded buffer of the requested type ("FML32" or
+// "FML"); backs Fielded32/Fielded. Never sets Ferror. flavor16 selects
+// the 16-bit header shape for the no-tpalloc-header fallback.
+bool is_fielded(char *ptr, const char *type, bool flavor16 = false);
 }  // namespace mem
 }  // namespace fux
 

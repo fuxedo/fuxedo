@@ -206,6 +206,12 @@ long Fsizeof32(FBFR32 *fbfr) {
   return fux::fml32::exception_boundary([&] { return fbfr->size(); }, -1);
 }
 
+// pinned on Oracle 22.1: 1 for a live FML32 buffer, 0 for other buffer
+// types and non-buffers; a predicate, never touches Ferror
+int Fielded32(FBFR32 *fbfr) {
+  return fux::mem::is_fielded(reinterpret_cast<char *>(fbfr), "FML32") ? 1 : 0;
+}
+
 long Fused32(FBFR32 *fbfr) {
   FBFR32_CHECK(-1, fbfr);
   return fux::fml32::exception_boundary([&] { return fbfr->used(); }, -1);

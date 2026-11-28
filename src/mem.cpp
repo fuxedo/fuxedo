@@ -359,6 +359,26 @@ long allocsize(char *ptr) {
   return mem->size - offsetof(tpmem, type);
 }
 
+bool is_fielded(char *ptr, const char *type, bool flavor16) {
+  if (ptr == nullptr || (reinterpret_cast<intptr_t>(ptr) & 7) != 0) {
+    return false;
+  }
+  auto mem = memptr(ptr);
+  if (typeptr(mem->type, mem->subtype) != nullptr) {
+    // a tpalloc'd buffer: the bookkeeping header knows the type
+    return strncmp(mem->type, type, 8) == 0;
+  }
+  // no tpalloc header (Falloc32/Falloc, foreign allocators): fall back
+  // to the fielded buffer's own header plausibility - a live buffer
+  // has a sane capacity and used length
+  if (flavor16) {
+    auto f = reinterpret_cast<const uint16_t *>(ptr);
+    return f[0] > 0 && f[1] <= f[0];
+  }
+  auto f = reinterpret_cast<const uint32_t *>(ptr);
+  return f[0] > 0 && f[0] < 0x7fffffff && f[1] <= f[0];
+}
+
 long bufsize(char *ptr, long used) {
   auto mem = memptr(ptr);
   const auto tptype = typeptr(mem->type, mem->subtype);

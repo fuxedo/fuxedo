@@ -71,6 +71,7 @@ extern int Fget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value,
 extern char *Fvals(FBFR *fb, FLDID fieldid, FLDOCC occ);
 extern long Fvall(FBFR *fb, FLDID fieldid, FLDOCC occ);
 extern long Fsizeof(FBFR *fb);
+extern int Fielded(FBFR *fb);
 extern long Fused(FBFR *fb);
 extern FLDOCC Fcount(FBFR *fb, FLDID fieldid);
 extern FLDOCC Foccur(FBFR *fb, FLDID fieldid);
