@@ -159,6 +159,10 @@ AC_SUBST([STATIC_CXX_LIBS])
 host_linux=no
 AS_CASE([$host_os], [linux*], [host_linux=yes])
 AM_CONDITIONAL([HOST_LINUX], [test "x$host_linux" = xyes])
+# drop shared libraries that resolve nothing (libtool appends its own
+# dynamic -lstdc++ after our static archives); Debian-family linkers
+# default to this, RHEL-family do not
+AS_IF([test "x$host_linux" = xyes], [CXX="$CXX -Wl,--as-needed"])
 
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
