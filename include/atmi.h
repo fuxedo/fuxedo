@@ -107,6 +107,7 @@ int tpsprio(int prio, long flags);
 int tpgprio();
 int tpsuspend(TPTRANID *tranid, long flags);
 int tpresume(TPTRANID *tranid, long flags);
+int tpconvert(char *dest, char *src, long flags);
 int tpopen(void);
 int tpclose(void);
 int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,

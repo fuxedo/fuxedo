@@ -12,6 +12,7 @@
 #include <fml32.h>
 #include <tpadm.h>
 #include <xatmi.h>
+#include <xa.h>
 #include <cstring>
 #include <string>
 
@@ -375,4 +376,123 @@ TEST_CASE("XATMI argument validation", "[hardening]") {
     REQUIRE(tpsprio(10, 0) != -1);  // relative mode, flags 0
     REQUIRE(tpsprio(60, TPABSOLUTE) != -1);
   }
+}
+
+TEST_CASE("tpconvert", "[hardening]") {
+  char out[TPCONVMAXSTR];
+
+  // CLIENTID: the four longs as space-separated 0x-prefixed hex,
+  // strings pinned byte-for-byte on 12.2.2
+  CLIENTID cid;
+  memset(&cid, 0, sizeof(cid));
+  cid.clientdata[0] = 0x11223344;
+  cid.clientdata[1] = 0x55667788;
+  cid.clientdata[2] = 100;
+  cid.clientdata[3] = 200;
+  REQUIRE(tpconvert(out, (char *)&cid, TPTOSTRING | TPCONVCLTID) == 0);
+  REQUIRE(std::string(out) == "0x11223344 0x55667788 0x64 0xc8");
+
+  memset(&cid, 0, sizeof(cid));
+  REQUIRE(tpconvert(out, (char *)&cid, TPTOSTRING | TPCONVCLTID) == 0);
+  REQUIRE(std::string(out) == "0x0 0x0 0x0 0x0");
+
+  memset(&cid, 0, sizeof(cid));
+  cid.clientdata[0] = -1;
+  cid.clientdata[1] = -255;
+  REQUIRE(tpconvert(out, (char *)&cid, TPTOSTRING | TPCONVCLTID) == 0);
+  REQUIRE(std::string(out) == "0xffffffffffffffff 0xffffffffffffff01 0x0 0x0");
+
+  // TPTRANID: six longs, same shape
+  TPTRANID tid;
+  for (int i = 0; i < 6; i++) {
+    tid.info[i] = 0x1000 + i;
+  }
+  REQUIRE(tpconvert(out, (char *)&tid, TPTOSTRING | TPCONVTRANID) == 0);
+  REQUIRE(std::string(out) == "0x1000 0x1001 0x1002 0x1003 0x1004 0x1005");
+
+  // XID: formatID lands in the fourth token. The platform's XID branch
+  // leaks stack residue into the other tokens for caller-built XIDs,
+  // so only the formatID token is asserted here; fuxedo always emits
+  // the deterministic "0xffffffff 0x0 0x0 <formatID> 0x0" form
+  XID xid;
+  memset(&xid, 0, sizeof(xid));
+  xid.formatID = 0x5858;
+  xid.gtrid_length = 4;
+  xid.bqual_length = 3;
+  memcpy(xid.data, "GTRID", 4);
+  memcpy(xid.data + 4, "BQL", 3);
+  REQUIRE(tpconvert(out, (char *)&xid, TPTOSTRING | TPCONVXID) == 0);
+  REQUIRE(std::string(out).find("0x5858") != std::string::npos);
+
+  // a successful call resets tperrno (pinned on 12.2.2)
+  tperrno = 99;
+  REQUIRE(tpconvert(out, (char *)&cid, TPTOSTRING | TPCONVCLTID) == 0);
+  REQUIRE(tperrno == 0);
+
+  // without TPTOSTRING the direction reverses: the FIRST argument is
+  // the string, the second receives the struct (pinned on 12.2.2).
+  // The parser is strtol base 16 with signed clamping, so values above
+  // LONG_MAX do not round-trip: 0xffffffffffffffff comes back as
+  // LONG_MAX. Round-trip with values that fit.
+  CLIENTID pos;
+  memset(&pos, 0, sizeof(pos));
+  pos.clientdata[0] = 0x11223344;
+  pos.clientdata[1] = 0x55667788;
+  pos.clientdata[2] = 100;
+  pos.clientdata[3] = 200;
+  REQUIRE(tpconvert(out, (char *)&pos, TPTOSTRING | TPCONVCLTID) == 0);
+  CLIENTID back;
+  memset(&back, 0x7f, sizeof(back));
+  REQUIRE(tpconvert(out, (char *)&back, TPCONVCLTID) == 0);
+  REQUIRE(memcmp(&back, &pos, sizeof(back)) == 0);
+
+  REQUIRE(tpconvert((char *)"0xffffffffffffffff 0x0 0x0 0x0", (char *)&back,
+                    TPCONVCLTID) == 0);
+  REQUIRE(back.clientdata[0] == 0x7fffffffffffffffL);
+
+  TPTRANID tback;
+  memset(&tback, 0, sizeof(tback));
+  REQUIRE(tpconvert((char *)"0x2000 0x2001 0x2002 0x2003 0x2004 0x2005",
+                    (char *)&tback, TPCONVTRANID) == 0);
+  for (int i = 0; i < 6; i++) {
+    REQUIRE(tback.info[i] == 0x2000 + i);
+  }
+
+  // parser shape (pinned on 12.2.2): %lx tokens, the 0x prefix and a
+  // leading minus are accepted, extra tokens are ignored, a short
+  // string fails but keeps the tokens already converted
+  memset(&back, 0, sizeof(back));
+  REQUIRE(tpconvert((char *)"1 2 3 4", (char *)&back, TPCONVCLTID) == 0);
+  REQUIRE(back.clientdata[0] == 1);
+  memset(&back, 0, sizeof(back));
+  REQUIRE(tpconvert((char *)"-1 0x2 0x3 0x4", (char *)&back, TPCONVCLTID) ==
+          0);
+  REQUIRE(back.clientdata[0] == -1L);
+  memset(&back, 0, sizeof(back));
+  REQUIRE(tpconvert((char *)"0x1 0x2 0x3 0x4 0x5", (char *)&back,
+                    TPCONVCLTID) == 0);
+  REQUIRE(back.clientdata[3] == 4);
+  memset(&back, 0, sizeof(back));
+  REQUIRE(tpconvert((char *)"0x1 0x2", (char *)&back, TPCONVCLTID) == -1);
+  REQUIRE(back.clientdata[0] == 1);
+  REQUIRE(tperrno == TPEINVAL);
+
+  // validation: NULLs and flag shapes (pinned on 12.2.2)
+  REQUIRE(tpconvert(nullptr, (char *)&cid, TPTOSTRING | TPCONVCLTID) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpconvert(out, nullptr, TPTOSTRING | TPCONVCLTID) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpconvert((char *)"zz not hex", (char *)&back, TPCONVCLTID) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpconvert(out, (char *)&cid, 0) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpconvert(out, (char *)&cid, TPCONVCLTID | TPCONVXID) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tpconvert(out, (char *)&cid,
+                    TPTOSTRING | TPCONVCLTID | TPCONVXID) == -1);
+  REQUIRE(tperrno == TPEINVAL);
+
+  // the platform segfaults converting an XID string back to a struct,
+  // so that direction cannot be exercised here; fuxedo parses the
+  // five-token form and keeps the formatID instead of crashing
 }

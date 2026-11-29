@@ -9,6 +9,7 @@
 #include <fml32.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -1247,6 +1248,107 @@ int tpsprio(int prio, long flags) {
 int tpgprio() {
   fux::atmi::reset_tperrno();
   return static_cast<int>(g_prio);
+}
+
+int tpconvert(char *dest, char *src, long flags) {
+  if (dest == nullptr || src == nullptr) {
+    TPERROR(TPEINVAL, "dest and src are required");
+    return -1;
+  }
+  // the first argument is always the string, the second the struct;
+  // TPTOSTRING converts struct to string, its absence parses the
+  // string into the struct (pinned on 12.2.2, including the flag
+  // shapes: exactly one type selector bit is required either way)
+  long type = flags & (TPCONVCLTID | TPCONVTRANID | TPCONVXID);
+  if (type == 0 || (type & (type - 1)) != 0) {
+    TPERROR(TPEINVAL, "Invalid flags passed to tpconvert");
+    return -1;
+  }
+  int n = type == TPCONVTRANID ? 6 : 4;
+
+  if ((flags & TPTOSTRING) == 0) {
+    // string -> struct; tokens parse like strtol base 16 (0x prefix
+    // optional, leading minus allowed, overflow clamps to LONG_MAX),
+    // and like the platform a short string fails but keeps the tokens
+    // already converted
+    auto *xid = reinterpret_cast<XID *>(src);
+    auto *cid = reinterpret_cast<CLIENTID *>(src);
+    auto *tid = reinterpret_cast<TPTRANID *>(src);
+    long v[6] = {};
+    int want = type == TPCONVXID ? 5 : n;
+    const char *p = dest;
+    int got = 0;
+    while (got < want) {
+      while (isspace(static_cast<unsigned char>(*p))) {
+        p++;
+      }
+      if (*p == '\0') {
+        break;
+      }
+      char *end = nullptr;
+      v[got] = strtol(p, &end, 16);
+      if (end == p) {
+        break;
+      }
+      got++;
+      p = end;
+    }
+    if (type == TPCONVXID) {
+      // the platform crashes on this direction; fuxedo parses the
+      // five-token form and keeps the formatID (fourth token)
+      if (got < 5) {
+        TPERROR(TPEINVAL, "unparseable XID string");
+        return -1;
+      }
+      memset(xid, 0, sizeof(*xid));
+      xid->formatID = v[3];
+      fux::atmi::reset_tperrno();
+      return 0;
+    }
+    long *out = type == TPCONVCLTID ? cid->clientdata : tid->info;
+    for (int i = 0; i < (got < n ? got : n); i++) {
+      out[i] = v[i];
+    }
+    if (got < n) {
+      TPERROR(TPEINVAL, "unparseable %s string",
+              type == TPCONVCLTID ? "CLIENTID" : "TPTRANID");
+      return -1;
+    }
+    fux::atmi::reset_tperrno();
+    return 0;
+  }
+
+  std::string out;
+  auto put = [&](unsigned long v) {
+    char tmp[32];
+    snprintf(tmp, sizeof(tmp), "%s0x%lx", out.empty() ? "" : " ", v);
+    out += tmp;
+  };
+  if (type == TPCONVCLTID) {
+    auto *cid = reinterpret_cast<CLIENTID *>(src);
+    for (long v : cid->clientdata) {
+      put(static_cast<unsigned long>(v));
+    }
+  } else if (type == TPCONVTRANID) {
+    auto *tid = reinterpret_cast<TPTRANID *>(src);
+    for (long v : tid->info) {
+      put(static_cast<unsigned long>(v));
+    }
+  } else {
+    // the platform's XID branch reads an internal layout and leaks
+    // stack residue into two tokens for caller-built XIDs; fuxedo
+    // always emits the deterministic form, formatID in the fourth
+    // token (pinned on 12.2.2)
+    auto *xid = reinterpret_cast<XID *>(src);
+    put(0xffffffffUL);
+    put(0);
+    put(0);
+    put(static_cast<unsigned long>(xid->formatID));
+    put(0);
+  }
+  snprintf(dest, TPCONVMAXSTR, "%s", out.c_str());
+  fux::atmi::reset_tperrno();
+  return 0;
 }
 
 namespace fux::atmi {
