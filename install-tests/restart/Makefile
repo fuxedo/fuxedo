@@ -48,6 +48,20 @@ check: restartme client tuxconfig
 	! pgrep -x restartme > /dev/null; \
 	test `grep -c 'Restarting restartme' ULOG.*` -eq $$marks
 	tmshutdown -y 2>/dev/null || true
+	# double-start arbitration (fresh BB): a manual start next to the
+	# booted instance is refused, and a tmboot racing the BBL respawn
+	# leaves exactly one instance serving
+	-tmipcrm -y
+	-sleep 2
+	tmloadcf -y ubbconfig
+	tmboot -y
+	sleep 3
+	! ./restartme -g 1 -i 1 -A 2>/dev/null
+	kill -9 `pgrep -x restartme | head -1`
+	tmboot -y >/dev/null 2>&1 & sleep 3; wait
+	test `pgrep -x restartme | wc -l` -eq 1
+	./client
+	tmshutdown -y
 
 restartme: server.c
 	buildserver -o $@ -f $< -s PING -v -f "-Wl,--no-as-needed"
