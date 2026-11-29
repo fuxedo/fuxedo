@@ -106,6 +106,9 @@ struct server_main {
   // dispatch threads increment this right before blocking on the queue;
   // the server is only reported ACTIVE once all of them can receive
   std::atomic<int> threads_ready{0};
+  // incremented when tpsvrthrinit returns, pass or fail, so a failed
+  // thread does not stall the boot waiting for readiness
+  std::atomic<int> threads_init_done{0};
 
   mib &m_;
   std::atomic<bool> stop;
@@ -758,9 +761,11 @@ static void thread_dispatch(tmsvrargs_t *tmsvrargs, int argc, char *argv[]) {
   thread_ptr = std::make_unique<server_thread>();
   if (int n = tmsvrargs->svrthrinit(argc, argv); n != 0) {
     userlog("tpsvrthrinit() = %d", n);
+    main_ptr->threads_init_done++;
     return;
   }
   main_ptr->threads_ready++;
+  main_ptr->threads_init_done++;
   dispatch();
   tmsvrargs->svrthrdone();
   thread_ptr.reset();
@@ -951,15 +956,22 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
             std::thread(thread_dispatch, tmsvrargs, argc, argv));
       }
     }
-    // become visible as ACTIVE only once every dispatch thread is
-    // actually waiting on the request queue, so tmboot does not report
-    // a server that cannot serve yet
-    for (int i = 0; i < 30000 && main_ptr->threads_ready.load() < thread_count;
-         i++) {
+    // become visible as ACTIVE only once every dispatch thread finished
+    // tpsvrthrinit and, when it passed, is actually waiting on the
+    // request queue, so tmboot does not report a server that cannot
+    // serve yet; a failed thread must not stall the boot
+    for (int i = 0;
+         i < 30000 && main_ptr->threads_init_done.load() < thread_count; i++) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     main_ptr->active();
 
+    if (main_ptr->threads_ready.load() == 0) {
+      // every dispatch thread failed tpsvrthrinit: the platform keeps
+      // the process alive and its main thread takes over dispatch
+      // (pinned on 12.2.2: requests are served in the main thread)
+      dispatch();
+    }
     for (auto &t : threads) {
       t.join();
     }
