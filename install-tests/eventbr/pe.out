@@ -1,5 +1,0 @@
-tmadmin: cannot become administrator, limited to read-only commands
-> Subscription Handle    Event Name    Filter    Client Pid
-1000000014    FLAGS_EVENT    TA_FLAGS>100    2162565
-1000000015    TEST_EVENT    -    2162582
-> 
