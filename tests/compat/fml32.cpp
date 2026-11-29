@@ -1907,3 +1907,63 @@ TEST_CASE("tpexport & tpimport args", "[mem]") {
 
   REQUIRE(memcmp(str, copy, 4 * 1024) == 0);
 }
+
+TEST_CASE("double to string conversion follows the platform format") {
+  // pinned on Oracle 12.2.2: fixed notation with precision
+  // max(0, 15 - floor(log10|x|)), scientific %.17e outside a window
+  // around 1e+-98, plain %f for zero
+  struct {
+    double v;
+    const char *expect;
+  } cases[] = {
+      {666.0, "666.0000000000000"},
+      {0.1, "0.1000000000000000"},
+      {1.0 / 3.0, "0.3333333333333333"},
+      {10.0, "10.00000000000000"},
+      {9.999999, "9.999999000000001"},
+      {-666.0, "-666.0000000000000"},
+      {1e15, "1000000000000000"},
+      {1e16, "10000000000000000"},
+      {1e20, "100000000000000000000"},
+      {1e-20, "0.000000000000000000009999999999999999"},
+      {2.5e-5, "0.00002500000000000000"},
+      {123456789.123456789, "123456789.1234568"},
+      {0.0, "0.000000"},
+      {-0.0, "-0.000000"},
+      {1.7976931348623157e300, "1.79769313486231565e+300"},
+      {1e100, "1.00000000000000002e+100"},
+      {1e-100, "1.00000000000000002e-100"},
+      {1e-300, "1.00000000000000003e-300"},
+      {4.9406564584124654e-324, "4.94065645841246544e-324"},
+  };
+  auto NAME = Fmkfldid32(FLD_DOUBLE, 200);
+  for (auto &c : cases) {
+    auto *fb = Falloc32(16, 256);
+    REQUIRE(fb != nullptr);
+    REQUIRE(Fadd32(fb, NAME, reinterpret_cast<char *>(&c.v), sizeof(double)) ==
+            1);
+    char out[512] = {};
+    FLDLEN32 len = sizeof(out);
+    REQUIRE(CFget32(fb, NAME, 0, out, &len, FLD_STRING) == 1);
+    CHECK(std::string(out) == c.expect);
+    Ffree32(fb);
+  }
+}
+
+TEST_CASE("Ffprint32 prints doubles in %g form") {
+  // pinned on Oracle 12.2.2: the Fprint32 family uses %g for
+  // float/double values
+  auto *fb = Falloc32(16, 256);
+  REQUIRE(fb != nullptr);
+  double v = 666.5;
+  auto NAME = Fmkfldid32(FLD_DOUBLE, 200);
+  REQUIRE(Fadd32(fb, NAME, reinterpret_cast<char *>(&v), sizeof(v)) == 1);
+  char buf[256] = {};
+  FILE *f = fmemopen(buf, sizeof(buf), "w");
+  REQUIRE(f != nullptr);
+  REQUIRE(Ffprint32(fb, f) == 1);
+  fclose(f);
+  CHECK(std::string(buf).find("\t666.5") != std::string::npos);
+  Ffree32(fb);
+}
+
