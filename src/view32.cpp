@@ -3,6 +3,8 @@
 
 #include "view32.h"
 
+#include "tpmem.h"
+
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -990,3 +992,17 @@ done:
 }
 
 }  // namespace fux::view
+
+size_t view16used(void *mem) {
+  auto *m = reinterpret_cast<tpmem *>(
+      static_cast<char *>(mem) - offsetof(tpmem, data));
+  auto used = fux::view::view_used(m->subtype, m->size);
+  return used == 0 ? static_cast<size_t>(m->size) : used;
+}
+
+size_t view32used(void *mem) {
+  auto *m = reinterpret_cast<tpmem *>(
+      static_cast<char *>(mem) - offsetof(tpmem, data));
+  auto used = fux::view::view32_used(m->subtype, m->size);
+  return used == 0 ? static_cast<size_t>(m->size) : used;
+}

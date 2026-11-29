@@ -108,3 +108,9 @@ void selinit(char *cstruct, member &m);
 const member *find_member(const viewdef &view, const std::string &cname);
 
 }  // namespace fux::view
+
+// typed-buffer "used" hooks for the VIEW/VIEW32 entries in mem.cpp's
+// type table; the data area is the bare C struct, so they reach back
+// to the tpmem header for the subtype and size
+size_t view16used(void *mem);
+size_t view32used(void *mem);

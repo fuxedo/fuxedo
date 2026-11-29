@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fbfr16.h"
+
 #include "misc.h"
 
 static thread_local int f16_error = 0;
@@ -35,13 +37,6 @@ extern "C" void setFerror(int err) {
   } while (0)
 
 namespace {
-
-struct fbfr16 {
-  FLDLEN buflen;  // capacity of the record area, bytes
-  FLDLEN used;    // bytes used by records
-  FLDOCC count;   // number of records
-  char records[0];
-};
 
 constexpr size_t kReclen = sizeof(FLDID) + sizeof(FLDLEN);
 
