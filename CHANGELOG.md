@@ -6,6 +6,15 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A corrupt /Q message file (torn write, disk damage, tampering) is
+  quarantined instead of hurting the queue: readers rename it to a
+  dot-prefixed .bad- name, log the reason and move on to the next
+  message. Before, a file without the message header was delivered as
+  an empty message and a file with an unparseable numeric header
+  failed every dequeue with TPESYSTEM, wedging the queue head.
+  Message parsing is also strict about the header terminator now, so
+  truncated files quarantine instead of delivering empty payloads.
+  Covered by the new install-tests/qcorrupt domain.
 - A multi-threaded server whose tpsvrthrinit fails in every dispatch
   thread no longer stalls the boot for 30 seconds and exits. It now
   matches the platform: boot reports Started immediately, the process
