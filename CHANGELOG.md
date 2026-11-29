@@ -6,6 +6,16 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- BLOCKTIME and SCANUNIT now follow the platform defaults: BLOCKTIME
+  is a multiplier of SCANUNIT, SCANUNIT defaults to 10 seconds and an
+  unset BLOCKTIME makes the effective timeout 60 seconds (6 units when
+  SCANUNIT is in milliseconds). Before, an unset pair gave an
+  effective 15 seconds and BLOCKTIME alone was read as plain seconds.
+  Enforcement stays on fuxedo's one-second cadence, so a configured
+  deadline fires within a second instead of up to one SCANUNIT late.
+- RESOURCES-level TRANTIME is parsed and becomes the transaction
+  timeout of every service without its own SERVICES-level TRANTIME,
+  matching the documented two-level hierarchy (default stays 30).
 - A corrupt /Q message file (torn write, disk damage, tampering) is
   quarantined instead of hurting the queue: readers rename it to a
   dot-prefixed .bad- name, log the reason and move on to the next
@@ -40,18 +50,12 @@ All notable changes to Fuxedo are documented here. The format follows
   AUTOTRAN transactions now honor the configured per-service timeout.
 - tpconnect enforces CONV=Y: connecting to a service not configured
   conversational fails with TPEINVAL, pinned on Oracle 12.2.2.
-
 - SERVER THREADSTACKSIZE is honored: every dispatch thread after the
   initial one runs with the configured stack size in bytes (0 or unset
   keeps the OS default), matching the documented semantics. The
   parameter was parsed but ignored before. Pinned on Oracle 12.2.2:
   the platform accepts the parameter but does not apply it on Linux,
   so this is fuxedo-side coverage.
-
-## [Unreleased]
-
-### Added
-
 - Double/float to string conversion follows the platform's format
   (pinned on Oracle 12.2.2 across ~40 values): fixed notation with
   precision max(0, 15 - floor(log10|x|)) inside a window around

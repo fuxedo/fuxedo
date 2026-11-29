@@ -64,27 +64,7 @@ void ubb2mib(ubbconfig &u, mib &m) {
   checked_copy(mach.second["TLOGDEVICE"], m.mach().tlogdevice);
   checked_copy(mach.second["ENVFILE"], m.mach().envfile);
 
-  std::string blocktime = u.resources["BLOCKTIME"];
-  if (blocktime.empty()) {
-    blocktime = "15";
-  }
-  std::string scanunit = u.resources["SCANUNIT"];
-  if (scanunit.empty()) {
-    scanunit = "1000MS";
-  }
-
-  // scanunit to milliseconds
-  std::transform(scanunit.begin(), scanunit.end(), scanunit.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
-  if (scanunit.size() > 2 &&
-      scanunit.compare(scanunit.size() - 2, 2, "ms") == 0) {
-    scanunit = scanunit.substr(0, scanunit.size() - 2);
-  } else {
-    // plain value is seconds
-    scanunit += "000";
-  }
-
-  m.mach().blocktime = std::stol(blocktime) * std::stol(scanunit);
+  m.mach().blocktime = ubb_blocktime_ms(u.resources);
   m.mach().maxwsclients = std::stol(mach.second["MAXWSCLIENTS"].empty()
                                         ? "0"
                                         : mach.second["MAXWSCLIENTS"]);
@@ -166,6 +146,10 @@ void ubb2mib(ubbconfig &u, mib &m) {
     }
   }
 
+  // RESOURCES-level TRANTIME (default 30) applies to every service;
+  // a SERVICES-level TRANTIME overrides it for that service
+  long res_trantime =
+      checked_get(u.resources, "TRANTIME", 0, 2147483647, 30);
   for (auto &svcconf : u.services) {
     auto service = m.make_service(svcconf.first);
     auto conv = svcconf.second.find("BUFTYPECONV");
@@ -178,7 +162,7 @@ void ubb2mib(ubbconfig &u, mib &m) {
                    services.at(service).autotran);
     }
     services.at(service).trantime = checked_get(svcconf.second, "TRANTIME",
-                                                0, 2147483647, 30);
+                                                0, 2147483647, res_trantime);
     services.at(service).conv = svcconf.second["CONV"] == "Y";
     auto rtname = svcconf.second.find("ROUTING");
     if (rtname != svcconf.second.end()) {

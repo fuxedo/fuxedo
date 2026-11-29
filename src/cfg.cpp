@@ -89,23 +89,7 @@ tables build(const ubbconfig &ubb) {
   t.mach.tlogdevice = param(mach.second, "TLOGDEVICE");
   t.mach.envfile = param(mach.second, "ENVFILE");
 
-  std::string blocktime = param(ubb.resources, "BLOCKTIME");
-  if (blocktime.empty()) {
-    blocktime = "15";
-  }
-  std::string scanunit = param(ubb.resources, "SCANUNIT");
-  if (scanunit.empty()) {
-    scanunit = "1000MS";
-  }
-  std::transform(scanunit.begin(), scanunit.end(), scanunit.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
-  long scan_ms;
-  if (scanunit.size() > 2 && scanunit.compare(scanunit.size() - 2, 2, "ms") == 0) {
-    scan_ms = std::stol(scanunit.substr(0, scanunit.size() - 2));
-  } else {
-    scan_ms = std::stol(scanunit) * 1000;
-  }
-  t.mach.blocktime = std::stol(blocktime) * scan_ms;
+  t.mach.blocktime = ubb_blocktime_ms(ubb.resources);
 
   for (auto &grpconf : ubb.groups) {
     group g;

@@ -2,13 +2,46 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 typedef std::map<std::string, std::string> ubb_params;
 typedef std::pair<std::string, ubb_params> ubb_line;
 typedef std::vector<ubb_line> ubb_section;
+
+// Effective blocking timeout in milliseconds. The platform treats
+// BLOCKTIME as a multiplier of SCANUNIT; defaults: SCANUNIT is 10s,
+// and an unset BLOCKTIME makes the product 60s with second units (6
+// units with millisecond units).
+inline long ubb_blocktime_ms(const ubb_params &resources) {
+  std::string scanunit;
+  auto su = resources.find("SCANUNIT");
+  if (su != resources.end()) {
+    scanunit = su->second;
+  }
+  std::transform(scanunit.begin(), scanunit.end(), scanunit.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  long scan_ms = 10000;
+  bool ms_units = false;
+  if (!scanunit.empty()) {
+    if (scanunit.size() > 2 &&
+        scanunit.compare(scanunit.size() - 2, 2, "ms") == 0) {
+      ms_units = true;
+      scan_ms = std::stol(scanunit.substr(0, scanunit.size() - 2));
+    } else {
+      scan_ms = std::stol(scanunit) * 1000;
+    }
+  }
+  auto bt = resources.find("BLOCKTIME");
+  if (bt == resources.end() || bt->second.empty()) {
+    return ms_units ? 6 * scan_ms : 60000;
+  }
+  return std::stol(bt->second) * scan_ms;
+}
 
 struct ubbconfig {
   ubb_params resources;
