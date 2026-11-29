@@ -9,7 +9,8 @@
 
 #include "../../src/fux.h"
 #include "../../src/mib.h"
-#include "../../src/ubb2mib.h"
+#include "../../src/mib.h"
+#include "../../src/ubb.h"
 #include "../../src/ubbreader.h"
 
 TEST_CASE("ubb2mib propagates restart parameters", "[mib]") {

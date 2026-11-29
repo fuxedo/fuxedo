@@ -9,7 +9,6 @@
 
 #include <tx.h>
 
-#include "defs.h"
 #include "misc.h"
 
 namespace fux {
