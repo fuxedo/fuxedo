@@ -38,6 +38,14 @@ class service_repository {
     return entry.buftypeconv;
   }
 
+  bool has_queue(const char *svc) try {
+    auto &entry = get_entry(svc);
+    refresh(entry);
+    return !entry.queues.empty();
+  } catch (const std::out_of_range &) {
+    return false;
+  }
+
  private:
   service_entry &get_entry(const char *service_name) {
     auto it = services_.find(service_name);
