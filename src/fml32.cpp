@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "errors.h"
 #include "fbfr32.h"
 #include "fbfr32fld.h"
 

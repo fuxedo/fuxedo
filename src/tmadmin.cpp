@@ -27,6 +27,7 @@ namespace fs = std::experimental::filesystem;
 #include <tpadm.h>
 #include <userlog.h>
 
+#include "misc.h"
 #include "fux.h"
 #include "config.h"
 #include "version.h"

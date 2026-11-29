@@ -14,6 +14,7 @@
 #include <fml32.h>
 #include "basic_parser.h"
 #include "compat.h"
+#include "errors.h"
 #include "misc.h"
 #include "view32.h"
 

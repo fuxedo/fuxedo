@@ -8,6 +8,8 @@
 
 #include <userlog.h>
 
+#include "errors.h"
+
 namespace fux {
 namespace atmi {
 

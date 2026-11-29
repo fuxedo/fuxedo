@@ -22,6 +22,7 @@ namespace fs = std::experimental::filesystem;
 #include "fbfr32.h"
 #include "fux.h"
 #include "mib.h"
+#include "errors.h"
 #include "misc.h"
 #include "qm.h"
 

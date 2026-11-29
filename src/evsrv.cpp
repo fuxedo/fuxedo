@@ -29,6 +29,7 @@
 #include "events.h"
 #include "fux.h"
 #include "mib.h"
+#include "errors.h"
 #include "misc.h"
 #include "tmqwire.h"
 

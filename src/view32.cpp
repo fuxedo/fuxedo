@@ -16,6 +16,7 @@
 #include <unordered_map>
 
 #include "fbfr32.h"
+#include "errors.h"
 #include "misc.h"
 
 namespace fux::view {

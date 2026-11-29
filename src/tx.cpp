@@ -14,6 +14,7 @@
 
 #include <algorithm>
 
+#include "errors.h"
 #include "fux.h"
 #include "mib.h"
 #include "probes.h"

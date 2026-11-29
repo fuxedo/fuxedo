@@ -29,6 +29,7 @@
 #include "ipc.h"
 #include "callinfo.h"
 #include "mib.h"
+#include "errors.h"
 #include "misc.h"
 #include "trace.h"
 #include "probes.h"

@@ -7,6 +7,7 @@
 
 #include <xatmi.h>
 
+#include "errors.h"
 #include "ipc.h"
 #include "mib.h"
 class responses {

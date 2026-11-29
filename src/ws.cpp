@@ -16,6 +16,7 @@
 #include <atmi.h>
 #include <userlog.h>
 
+#include "errors.h"
 #include "misc.h"
 #include "compat.h"
 #include "trx.h"

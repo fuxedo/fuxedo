@@ -18,6 +18,7 @@
 
 #include "fbfr16.h"
 
+#include "errors.h"
 #include "misc.h"
 
 static thread_local int f16_error = 0;

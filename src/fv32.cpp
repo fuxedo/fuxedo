@@ -4,6 +4,7 @@
 #include <fml32.h>
 
 #include "fbfr32.h"
+#include "errors.h"
 #include "misc.h"
 #include "view32.h"
 

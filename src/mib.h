@@ -28,7 +28,6 @@
 #include <sys/shm.h>
 
 #include "ipc.h"
-#include "misc.h"
 #include "ubb.h"
 
 // https://docs.oracle.com/cd/E72452_01/tuxedo/docs1222/rf5/rf5.html#1803508

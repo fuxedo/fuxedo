@@ -8,6 +8,7 @@
 #include <sstream>
 #include <sys/wait.h>
 
+#include "misc.h"
 #include "fux.h"
 #include "mib.h"
 #include "servermain.h"
