@@ -19,7 +19,17 @@
 #include <regex.h>
 #include "extreader.h"
 
-#include "fbfr32fld.h"
+// FLDID32 bit layout: type in the high bits, 25-bit field number
+inline constexpr FLDID32 fux_fmkfldid32(int type, long num) {
+  return (FLDID32)(type << 25) | num;
+}
+inline constexpr int fux_fldtype32(FLDID32 fieldid) { return fieldid >> 25; }
+inline constexpr long fux_fldno32(FLDID32 fieldid) {
+  return fieldid & 0x1ffffff;
+}
+inline constexpr bool fux_valid_fldtype32(int type) {
+  return type >= FLD_SHORT && type <= FLD_FML32;
+}
 #include "misc.h"
 
 static unsigned int crc32b(unsigned char *data, size_t len) {
@@ -913,7 +923,7 @@ struct Fbfr32 {
   enum storage_class { FIELD8, FIELD16, FIELDN };
 
   static constexpr storage_class fldclass(FLDID32 fieldid) {
-    switch (Fbfr32fields::Fldtype32(fieldid)) {
+    switch (fux_fldtype32(fieldid)) {
       case FLD_SHORT:
       case FLD_CHAR:
       case FLD_FLOAT:

@@ -2,6 +2,7 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include "fbfr32.h"
+#include "fbfr32fld.h"
 
 namespace fux {
 namespace fml32 {

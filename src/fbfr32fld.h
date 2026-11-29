@@ -7,6 +7,7 @@
 
 #include <fml32.h>
 #include "extreader.h"
+#include "fbfr32.h"
 #include "fieldtbl32.h"
 #include "misc.h"
 
@@ -34,12 +35,7 @@ struct Fbfr32fields {
   Fbfr32fields() : id_to_name_loaded(false), name_to_id_loaded(false) {}
 
   static constexpr bool valid_fldtype32(int type) {
-    if (type != FLD_SHORT && type != FLD_LONG && type != FLD_CHAR &&
-        type != FLD_FLOAT && type != FLD_DOUBLE && type != FLD_STRING &&
-        type != FLD_CARRAY && type != FLD_FML32) {
-      return false;
-    }
-    return true;
+    return fux_valid_fldtype32(type);
   }
 
   static constexpr FLDID32 Fmkfldid32(int type, FLDID32 num) {
@@ -52,11 +48,15 @@ struct Fbfr32fields {
       return -1;
     }
 
-    return ((FLDID32)type << 25) | num;
+    return fux_fmkfldid32(type, num);
   }
 
-  static constexpr int Fldtype32(FLDID32 fieldid) { return fieldid >> 25; }
-  static constexpr long Fldno32(FLDID32 fieldid) { return fieldid & 0x1ffffff; }
+  static constexpr int Fldtype32(FLDID32 fieldid) {
+    return fux_fldtype32(fieldid);
+  }
+  static constexpr long Fldno32(FLDID32 fieldid) {
+    return fux_fldno32(fieldid);
+  }
 
   char *name(FLDID32 fieldid) {
     if (!id_to_name_loaded) {
