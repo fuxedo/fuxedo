@@ -173,6 +173,9 @@ void ubb2mib(ubbconfig &u, mib &m) {
       checked_copy(autotran->second == "Y" ? "Y" : "N",
                    services.at(service).autotran);
     }
+    services.at(service).trantime = checked_get(svcconf.second, "TRANTIME",
+                                                0, 2147483647, 30);
+    services.at(service).conv = svcconf.second["CONV"] == "Y";
     auto rtname = svcconf.second.find("ROUTING");
     if (rtname != svcconf.second.end()) {
       checked_copy(rtname->second, services.at(service).routingname);

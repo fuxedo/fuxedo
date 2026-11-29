@@ -644,6 +644,14 @@ int client::tpconnect(const char *svc, char *data, long len, long flags) {
   try {
     auto target = repo_.get_queue(-1, svc);
 
+    // a service must be configured CONV=Y to accept tpconnect (pinned
+    // against Oracle 12.2.2: TPEINVAL otherwise)
+    auto sidx = mibcon_.find_service(svc);
+    if (sidx == mib::badoff || !mibcon_.services().at(sidx).conv) {
+      TPERROR(TPEINVAL, "Service %s is not configured CONV=Y", svc);
+      return -1;
+    }
+
     // descriptor ids come from the bulletin board counter so a stale
     // message from a dead conversation can never alias a new one
     int cd = fux::ipc::conv_base +

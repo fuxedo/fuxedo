@@ -6,6 +6,10 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- SERVICE TRANTIME is parsed from the UBB (was silently fixed at 30):
+  AUTOTRAN transactions now honor the configured per-service timeout.
+- tpconnect enforces CONV=Y: connecting to a service not configured
+  conversational fails with TPEINVAL, pinned on Oracle 12.2.2.
 
 - SERVER THREADSTACKSIZE is honored: every dispatch thread after the
   initial one runs with the configured stack size in bytes (0 or unset
