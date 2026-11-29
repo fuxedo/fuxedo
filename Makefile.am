@@ -30,7 +30,7 @@ include_HEADERS = include/atmi.h include/xatmi.h \
 
 lib_LTLIBRARIES = src/libfuxedo.la
 
-noinst_HEADERS = src/compat.h
+noinst_HEADERS = src/compat.h src/tpmem.h
 
 fuxedo_sources = \
 	src/BBL.cpp \

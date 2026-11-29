@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "callinfo.h"
+#include "tpmem.h"
 #include "compat.h"
 #include "fbfr32.h"
 #include "misc.h"
@@ -38,14 +39,6 @@ static tptype _tptypes[] = {
     tptype{"X_OCTET", "*", 0, nullptr, nullptr, nullptr, nullptr},
     tptype{"X_COMMON", "*", 1024, nullptr, nullptr, nullptr, view16used},
     tptype{"XML", "*", 0, nullptr, nullptr, nullptr, strused}};
-
-struct tpmem {
-  long size;
-  char **owner;
-  char type[16];
-  char subtype[16];
-  char data[];
-};
 
 static tpmem *memptr(char *ptr) {
   return (tpmem *)(ptr - offsetof(struct tpmem, data));

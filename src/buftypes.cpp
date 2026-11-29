@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "misc.h"
+#include "tpmem.h"
 #include "view32.h"
 
 namespace {
@@ -36,31 +37,15 @@ size_t fml16used(void *mem) {
 }
 
 size_t view16used(void *mem) {
-  // the tpmem header sits right before the data area
-  struct tpmem_like {
-    long size;
-    char **owner;
-    char type[16];
-    char subtype[16];
-    char data[0];
-  };
-  auto *m = reinterpret_cast<tpmem_like *>(
-      static_cast<char *>(mem) - offsetof(tpmem_like, data));
+  auto *m = reinterpret_cast<tpmem *>(
+      static_cast<char *>(mem) - offsetof(tpmem, data));
   auto used = fux::view::view_used(m->subtype, m->size);
   return used == 0 ? static_cast<size_t>(m->size) : used;
 }
 
 size_t view32used(void *mem) {
-  // the tpmem header sits right before the data area
-  struct tpmem_like {
-    long size;
-    char **owner;
-    char type[16];
-    char subtype[16];
-    char data[0];
-  };
-  auto *m = reinterpret_cast<tpmem_like *>(
-      static_cast<char *>(mem) - offsetof(tpmem_like, data));
+  auto *m = reinterpret_cast<tpmem *>(
+      static_cast<char *>(mem) - offsetof(tpmem, data));
   auto used = fux::view::view32_used(m->subtype, m->size);
   return used == 0 ? static_cast<size_t>(m->size) : used;
 }
