@@ -3,6 +3,18 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Double/float to string conversion follows the platform's format
+  (pinned on Oracle 12.2.2 across ~40 values): fixed notation with
+  precision max(0, 15 - floor(log10|x|)) inside a window around
+  1e+-98, scientific %.17e outside it, plain %f for zero. The previous
+  uniform %f diverged on any non-trivial double (CFget32 to string,
+  string conversions). The Fprint32 family now prints float/double
+  with %g, also matching the platform.
+
 ## [1.0.9] - 2026-11-29
 
 ### Added
