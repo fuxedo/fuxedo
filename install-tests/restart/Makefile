@@ -10,6 +10,8 @@ check: restartme client tuxconfig
 	./client
 	kill -9 `pgrep -x restartme | head -1`
 	sh waitup.sh
+	# daemons never hold the booting terminal as stdin, respawns included
+	test "`readlink /proc/$$(pgrep -x restartme | head -1)/fd/0`" = /dev/null
 	./client
 	kill -9 `pgrep -x restartme | head -1`
 	sh waitup.sh
