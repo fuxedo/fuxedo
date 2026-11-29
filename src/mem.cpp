@@ -11,7 +11,8 @@
 #include "compat.h"
 #include "fbfr32.h"
 #include "misc.h"
-#include "buftypes.h"
+#include "fbfr16.h"
+#include "view32.h"
 #include "view32.h"
 
 namespace fux::mem {
