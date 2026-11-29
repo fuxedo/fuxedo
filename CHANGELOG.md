@@ -31,6 +31,9 @@ All notable changes to Fuxedo are documented here. The format follows
   tpcall with a null *odata fails TPEINVAL.
 
 ### Added
+- install-tests/routing, install-tests/thrinit, install-tests/qcorrupt
+  and a threaded buffer-management stress case in the unit suite pin
+  the behaviors above on both stacks where applicable.
 - MAXTRANTIME in *RESOURCES is parsed and caps every tpbegin timeout
   (0 or unset means no cap), per the documented semantics.
 - SERVICE TRANTIME is parsed from the UBB (was silently fixed at 30):
