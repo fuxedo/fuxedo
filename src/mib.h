@@ -186,6 +186,7 @@ struct service {
   long blocktime;
   long svctimeout;
   long trantime;
+  bool conv = false;
   char buftype[256];
   char routingname[128];
   char signature_required[2];
