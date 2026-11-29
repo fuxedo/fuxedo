@@ -104,10 +104,11 @@ static auto parse_services(const std::vector<std::string> &services) {
   std::vector<std::pair<std::string, std::string>> result;
   for (const auto &service : services) {
     auto tmp = fux::split(service, ":");
-    if (tmp.size() == 1) {
-      result.push_back(std::make_pair(tmp.at(0), tmp.at(0)));
-    } else {
-      result.push_back(std::make_pair(tmp.at(0), tmp.at(1)));
+    // the name part is a comma-separated list: every name advertises
+    // and dispatches to the one function after the colon
+    for (auto &name : fux::split(tmp.at(0), ",")) {
+      result.push_back(
+          std::make_pair(name, tmp.size() == 1 ? name : tmp.at(1)));
     }
   }
   return result;
