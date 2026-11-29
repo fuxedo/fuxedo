@@ -43,7 +43,7 @@ static std::vector<std::string> split_clopt(const std::string &clopt) {
   return tokens;
 }
 
-static void start(server &srv, bool no, bool d1, bool &failed) {
+static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
   std::vector<std::string> clopt = split_clopt(srv.clopt);
   std::vector<const char *> argv;
   argv.push_back(srv.servername);
@@ -70,27 +70,38 @@ static void start(server &srv, bool no, bool d1, bool &failed) {
   if (no) {
     return;
   }
-  if (srv.pid != 0 && alive(srv.pid)) {
-    std::cout << "\tINFO: Duplicate server." << std::endl;
-    return;
+
+  pid_t pid = -1;
+  {
+    // the duplicate check, the spawn and the pid publish are one atomic
+    // step against the BBL respawn path and the server's own
+    // registration; the child never unwinds this scope (exec or exit),
+    // so the lock destructor runs only in the parent
+    auto lock = m.data_lock();
+    if (srv.pid != 0 && alive(srv.pid)) {
+      std::cout << "\tINFO: Duplicate server." << std::endl;
+      return;
+    }
+
+    srv.state = state_t::INActive;
+    pid = fork();
+    if (pid == 0) {
+      argv.push_back(nullptr);
+
+      if (freopen("/dev/null", "r", stdin) == nullptr ||
+          freopen("stdout", "a", stdout) == nullptr ||
+          freopen("stderr", "a", stderr) == nullptr) {
+        exit(-1);
+      }
+
+      if (execvp(srv.servername, (char *const *)&argv[0]) == -1) {
+        exit(-1);
+      }
+    } else if (pid > 0) {
+      srv.pid = pid;
+    }
   }
-
-  srv.state = state_t::INActive;
-  auto pid = fork();
-  if (pid == 0) {
-    argv.push_back(nullptr);
-
-    if (freopen("/dev/null", "r", stdin) == nullptr ||
-        freopen("stdout", "a", stdout) == nullptr ||
-        freopen("stderr", "a", stderr) == nullptr) {
-      exit(-1);
-    }
-
-    if (execvp(srv.servername, (char *const *)&argv[0]) == -1) {
-      exit(-1);
-    }
-  } else if (pid > 0) {
-    srv.pid = pid;
+  if (pid > 0) {
     for (;;) {
       if (srv.state == state_t::ACTive) {
         break;
@@ -239,7 +250,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       if (!srvname.empty() && srvname != srv.servername) {
         continue;
       }
-      start(srv, no, d1, any_failed);
+      start(m, srv, no, d1, any_failed);
     }
     // 22.x tmboot exits non-zero when any server initialization failed;
     // 12.x exits 0 either way

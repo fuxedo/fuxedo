@@ -832,6 +832,21 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
     return -1;
   }
 
+  {
+    // arbitrate double-starts (boot racing a respawn, or a manual
+    // start next to a booted instance): the entry's live owner wins,
+    // everyone else steps aside; the winner's pid is the published one
+    // already or gets claimed here
+    auto lock = m.data_lock();
+    auto &entry = m.servers().at(main_ptr->mib_server);
+    if (entry.pid != 0 && entry.pid != getpid() && alive(entry.pid)) {
+      userlog("Another %s -g %d -i %d is already running with pid %d",
+              entry.servername, entry.grpno, entry.srvid, entry.pid);
+      return -1;
+    }
+    entry.pid = getpid();
+  }
+
   main_ptr->srvid = srvid;
   main_ptr->grpno = grpno;
   fux::tx::grpno = grpno;

@@ -103,15 +103,32 @@ static void respawn(server &srv, const std::string &path) {
   envp_v.push_back(nullptr);
 
   pid_t pid = 0;
-  int rc = posix_spawnp(&pid, srv.servername, &fa, nullptr,
+  int rc = 0;
+  bool already_up = false;
+  {
+    // re-check under the lock and publish the pid in the same critical
+    // section: a tmboot racing the respawn either sees the new pid here
+    // or its own server wins at registration; never both
+    auto lock = getmib().data_lock();
+    if (srv.pid != 0 && alive(srv.pid)) {
+      already_up = true;
+    } else {
+      rc = posix_spawnp(&pid, srv.servername, &fa, nullptr,
                         const_cast<char *const *>(&argv[0]), envp_v.data());
+      if (rc == 0) {
+        srv.pid = pid;
+      }
+    }
+  }
   posix_spawn_file_actions_destroy(&fa);
+  if (already_up) {
+    return;
+  }
   if (rc != 0) {
     userlog("Unable to restart %s -g %s -i %s: %s", srv.servername,
             grpno.c_str(), srvid.c_str(), strerror(rc));
     return;
   }
-  srv.pid = pid;
 }
 
 static void maybe_restart(mib &m, server &srv) {
