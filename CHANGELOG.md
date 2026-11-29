@@ -45,6 +45,12 @@ All notable changes to Fuxedo are documented here. The format follows
   tpcall with a null *odata fails TPEINVAL.
 
 ### Added
+- Compat coverage for nested FML32 buffers (FLD_FML32): occurrence
+  ordering, flat-copy isolation inside the parent, the
+  copy-out/mutate/write-back pattern (tight Fgetalloc32 copies refuse
+  growth with FNOSPACE), overwrite-in-place across growing and
+  shrinking sub-buffers with parent integrity, and the
+  delete-all/re-add pattern. All pinned on Oracle 12.2.2.
 - install-tests/routing, install-tests/thrinit, install-tests/qcorrupt
   and a threaded buffer-management stress case in the unit suite pin
   the behaviors above on both stacks where applicable.

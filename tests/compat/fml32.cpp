@@ -765,6 +765,185 @@ TEST_CASE_METHOD(FieldFixture, "Fgetalloc32", "[fml32]") {
   Ffree32(fbfr);
 }
 
+// Nested FML32 buffers (FLD_FML32): the value travels by pointer, the
+// parent keeps a flat copy inside its own memory. All assertions in
+// these three cases are pinned on Oracle 12.2.2.
+TEST_CASE_METHOD(FieldFixture, "nested FML32 add/get/del", "[fml32]") {
+  FLDID32 fld_nested = Fmkfldid32(FLD_FML32, 107);
+
+  auto inner = Falloc32(10, 512);
+  REQUIRE(inner != nullptr);
+  std::string one = "one";
+  REQUIRE(Fchg32(inner, fld_string, 0, DECONST(one.c_str()), 0) == 1);
+
+  auto outer = Falloc32(10, 4096);
+  REQUIRE(outer != nullptr);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(inner), 0) == 1);
+
+  std::string two = "two";
+  REQUIRE(Fchg32(inner, fld_string, 0, DECONST(two.c_str()), 0) == 1);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(inner), 0) == 1);
+  std::string three = "three";
+  REQUIRE(Fchg32(inner, fld_string, 0, DECONST(three.c_str()), 0) == 1);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(inner), 0) == 1);
+  REQUIRE(Foccur32(outer, fld_nested) == 3);
+
+  // the parent holds flat copies: the source buffer moved on to
+  // "three" but every stored occurrence kept its own value; Fadd32
+  // appends, the oldest occurrence sits at index 0
+  auto nth = [&](FBFR32 *fb, int occ) {
+    FLDLEN32 len = 0;
+    auto b = reinterpret_cast<FBFR32 *>(
+        Fgetalloc32(fb, fld_nested, occ, &len));
+    REQUIRE(b != nullptr);
+    char buf[32] = {};
+    REQUIRE(Fget32(b, fld_string, 0, buf, 0) == 1);
+    free(b);
+    return std::string(buf);
+  };
+  REQUIRE(nth(outer, 0) == "one");
+  REQUIRE(nth(outer, 1) == "two");
+  REQUIRE(nth(outer, 2) == "three");
+
+  // a copy of the parent carries the nested content
+  auto copy = Falloc32(10, 4096);
+  REQUIRE(copy != nullptr);
+  REQUIRE(Fcpy32(copy, outer) == 1);
+  REQUIRE(nth(copy, 1) == "two");
+  Ffree32(copy);
+
+  // remove middle, first, last
+  REQUIRE(Fdel32(outer, fld_nested, 1) == 1);
+  REQUIRE(Foccur32(outer, fld_nested) == 2);
+  REQUIRE(nth(outer, 0) == "one");
+  REQUIRE(nth(outer, 1) == "three");
+  REQUIRE(Fdel32(outer, fld_nested, 0) == 1);
+  REQUIRE(Foccur32(outer, fld_nested) == 1);
+  REQUIRE(nth(outer, 0) == "three");
+  REQUIRE(Fdel32(outer, fld_nested, 0) == 1);
+  REQUIRE(Foccur32(outer, fld_nested) == 0);
+  REQUIRE(Fgetalloc32(outer, fld_nested, 0, nullptr) == nullptr);
+  REQUIRE(Ferror32 == FNOTPRES);
+
+  Ffree32(outer);
+  Ffree32(inner);
+}
+
+TEST_CASE_METHOD(FieldFixture, "nested FML32 copy-out mutate write-back",
+                 "[fml32]") {
+  FLDID32 fld_nested = Fmkfldid32(FLD_FML32, 107);
+
+  auto inner = Falloc32(10, 512);
+  std::string one = "one";
+  REQUIRE(Fchg32(inner, fld_string, 0, DECONST(one.c_str()), 0) == 1);
+  auto outer = Falloc32(10, 4096);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(inner), 0) == 1);
+
+  // a field inside a nested buffer cannot be grown in place: the
+  // Fgetalloc32 copy is tight, the grow fails FNOSPACE and the stored
+  // value stays untouched
+  FLDLEN32 len = 0;
+  auto tight = reinterpret_cast<FBFR32 *>(
+      Fgetalloc32(outer, fld_nested, 0, &len));
+  REQUIRE(tight != nullptr);
+  std::string longer = "a much longer value than before";
+  REQUIRE(Fchg32(tight, fld_string, 0, DECONST(longer.c_str()), 0) == -1);
+  REQUIRE(Ferror32 == FNOSPACE);
+
+  // the working pattern: copy into a freshly allocated buffer, mutate
+  // there, write the whole sub-buffer back
+  auto fresh = Falloc32(10, 1024);
+  REQUIRE(fresh != nullptr);
+  REQUIRE(Fcpy32(fresh, tight) == 1);
+  REQUIRE(Fchg32(fresh, fld_string, 0, DECONST(longer.c_str()), 0) == 1);
+  REQUIRE(Fchg32(outer, fld_nested, 0, reinterpret_cast<char *>(fresh), 0) ==
+          1);
+
+  FLDLEN32 len2 = 0;
+  auto back = reinterpret_cast<FBFR32 *>(
+      Fgetalloc32(outer, fld_nested, 0, &len2));
+  REQUIRE(back != nullptr);
+  char buf[64] = {};
+  REQUIRE(Fget32(back, fld_string, 0, buf, 0) == 1);
+  REQUIRE(std::string(buf) == longer);
+
+  free(back);
+  Ffree32(fresh);
+  Ffree32(tight);
+  Ffree32(outer);
+  Ffree32(inner);
+}
+
+TEST_CASE_METHOD(FieldFixture, "nested FML32 overwrite in place", "[fml32]") {
+  FLDID32 fld_nested = Fmkfldid32(FLD_FML32, 107);
+
+  // parent fields on both sides of the nested one must survive any
+  // overwrite, however much the sub-buffer grows or shrinks
+  auto outer = Falloc32(10, 8192);
+  std::string mark_a = "MARKA";
+  std::string mark_b = "MARKB";
+  REQUIRE(Fchg32(outer, fld_string, 0, DECONST(mark_a.c_str()), 0) == 1);
+
+  auto mk = [&](const std::string &tag, int extra) {
+    auto b = Falloc32(10, 1024);
+    REQUIRE(b != nullptr);
+    REQUIRE(Fchg32(b, fld_string, 0, DECONST(tag.c_str()), 0) == 1);
+    std::string pad(60, 'x');
+    for (int i = 0; i < extra; i++) {
+      REQUIRE(Fadd32(b, fld_carray, DECONST(pad.data()), pad.size()) != -1);
+    }
+    return b;
+  };
+
+  auto first = mk("first", 0);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(first), 0) == 1);
+  REQUIRE(Fchg32(outer, fld_long, 0, reinterpret_cast<char *>(&l), 0) == 1);
+
+  auto nth = [&](int occ) {
+    FLDLEN32 len = 0;
+    auto b = reinterpret_cast<FBFR32 *>(
+        Fgetalloc32(outer, fld_nested, occ, &len));
+    REQUIRE(b != nullptr);
+    char buf[64] = {};
+    REQUIRE(Fget32(b, fld_string, 0, buf, 0) == 1);
+    free(b);
+    return std::string(buf);
+  };
+
+  int extras[] = {0, 5, 0, 2};
+  const char *tags[] = {"small", "a-much-larger-nested-buffer-payload", "s",
+                        "medium-size-value"};
+  for (int i = 0; i < 4; i++) {
+    auto n = mk(tags[i], extras[i]);
+    REQUIRE(Fchg32(outer, fld_nested, 0, reinterpret_cast<char *>(n), 0) ==
+            1);
+    REQUIRE(nth(0) == tags[i]);
+    char buf[16] = {};
+    REQUIRE(Fget32(outer, fld_string, 0, buf, 0) == 1);
+    REQUIRE(std::string(buf) == mark_a);
+    REQUIRE(reinterpret<long>(Ffind32(outer, fld_long, 0, nullptr)) == l);
+    Ffree32(n);
+  }
+
+  // the belt-and-braces pattern some applications use: drop every
+  // occurrence and write them all back
+  while (Foccur32(outer, fld_nested) > 0) {
+    REQUIRE(Fdel32(outer, fld_nested, 0) == 1);
+  }
+  auto r1 = mk("re1", 0);
+  auto r2 = mk("re2", 2);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(r1), 0) == 1);
+  REQUIRE(Fadd32(outer, fld_nested, reinterpret_cast<char *>(r2), 0) == 1);
+  REQUIRE(Foccur32(outer, fld_nested) == 2);
+  REQUIRE(nth(0) == "re1");
+  REQUIRE(nth(1) == "re2");
+
+  Ffree32(r1);
+  Ffree32(r2);
+  Ffree32(first);
+  Ffree32(outer);
+}
+
 TEST_CASE("Fpres32", "[fml32]") {
   auto fbfr = Falloc32(100, 100);
   REQUIRE(fbfr != nullptr);
