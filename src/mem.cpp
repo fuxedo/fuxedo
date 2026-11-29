@@ -10,6 +10,7 @@
 #include "tpmem.h"
 #include "compat.h"
 #include "fbfr32.h"
+#include "errors.h"
 #include "misc.h"
 #include "fbfr16.h"
 #include "view32.h"

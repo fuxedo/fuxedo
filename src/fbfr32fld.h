@@ -9,6 +9,7 @@
 #include "extreader.h"
 #include "fbfr32.h"
 #include "fieldtbl32.h"
+#include "errors.h"
 #include "misc.h"
 
 #include <iostream>

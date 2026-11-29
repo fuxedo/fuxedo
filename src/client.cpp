@@ -21,6 +21,7 @@
 #include "callinfo.h"
 #include "ipc.h"
 #include "mib.h"
+#include "errors.h"
 #include "misc.h"
 #include "routing.h"
 #include "svcrepo.h"

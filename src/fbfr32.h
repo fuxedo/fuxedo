@@ -30,6 +30,7 @@ inline constexpr long fux_fldno32(FLDID32 fieldid) {
 inline constexpr bool fux_valid_fldtype32(int type) {
   return type >= FLD_SHORT && type <= FLD_FML32;
 }
+#include "errors.h"
 #include "misc.h"
 
 static unsigned int crc32b(unsigned char *data, size_t len) {
