@@ -1,0 +1,29 @@
+include ../mk/domain.mk
+
+# THREADSTACKSIZE is fuxedo-only coverage: the platform accepts the
+# parameter but ignores it on Linux (pinned on 12.2.2), fuxedo honors
+# the documented semantics: the configured stack for every dispatch
+# thread after the initial one, OS default when unset
+check: tssrv tsdef tscli tuxconfig
+	-rm -f ULOG.* sized.out def.out
+	-tmboot -y
+	sleep 3
+	for i in 1 2 3 4 5 6; do ./tscli STACKQRY >> sized.out & done; wait
+	for i in 1 2 3 4 5 6; do ./tscli DEFQRY >> def.out & done; wait
+	cat sized.out def.out
+	grep -q '^4194304$$' sized.out
+	! grep -q '^4194304$$' def.out
+	tmshutdown -y
+	-tmshutdown -y -k KILL
+
+tssrv: tssrv.c
+	buildserver -t -o $@ -f $< -s STACKQRY -v
+
+tsdef: tssrv.c
+	buildserver -t -o $@ -f $< -s DEFQRY:STACKQRY -v
+
+tscli: tscli.c
+	buildclient -o $@ -f $< -v
+
+clean:
+	-rm -f *.o ubbconfig tuxconfig tssrv tsdef tscli ULOG.* sized.out def.out stdout stderr access.*

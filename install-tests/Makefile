@@ -26,6 +26,7 @@ check:
 	make -C flags
 	make -C xafail
 	make -C callinfo
+	make -C tstack
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx

@@ -7,6 +7,17 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ### Added
 
+- SERVER THREADSTACKSIZE is honored: every dispatch thread after the
+  initial one runs with the configured stack size in bytes (0 or unset
+  keeps the OS default), matching the documented semantics. The
+  parameter was parsed but ignored before. Pinned on Oracle 12.2.2:
+  the platform accepts the parameter but does not apply it on Linux,
+  so this is fuxedo-side coverage.
+
+## [Unreleased]
+
+### Added
+
 - Double/float to string conversion follows the platform's format
   (pinned on Oracle 12.2.2 across ~40 values): fixed notation with
   precision max(0, 15 - floor(log10|x|)) inside a window around
