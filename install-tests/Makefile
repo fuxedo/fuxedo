@@ -29,6 +29,7 @@ check:
 	make -C tstack
 	make -C routing
 	make -C thrinit
+	make -C qcorrupt
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx
@@ -87,5 +88,6 @@ clean:
 	make -C bbl clean
 	make -C routing clean
 	make -C thrinit clean
+	make -C qcorrupt clean
 
 

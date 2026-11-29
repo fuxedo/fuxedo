@@ -102,6 +102,13 @@ void write_all(int fd, const char *data, size_t len) {
 
 constexpr const char *MSG_MAGIC = "FUXQ1";
 
+// a message file that cannot be parsed (torn write, disk damage,
+// tampering): readers quarantine it instead of delivering an empty
+// message or wedging the queue head
+struct qm_corrupt : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 std::string serialize(const msg &m) {
   std::string out;
   out += MSG_MAGIC;
@@ -121,39 +128,48 @@ msg parse(const std::string &file, const std::string &content,
   msg m;
   m.id = file;
   if (content.compare(0, strlen(MSG_MAGIC), MSG_MAGIC) != 0) {
-    return m;
+    throw qm_corrupt("message " + file + " has no " + MSG_MAGIC + " header");
   }
-  size_t pos = strlen(MSG_MAGIC) + 1;
-  while (pos < content.size()) {
-    size_t eol = content.find('\n', pos);
-    if (eol == std::string::npos) break;
-    std::string line = content.substr(pos, eol - pos);
-    pos = eol + 1;
-    if (line.empty()) {
-      if (with_payload) {
-        m.payload = content.substr(pos);
+  bool terminated = false;
+  try {
+    size_t pos = strlen(MSG_MAGIC) + 1;
+    while (pos < content.size()) {
+      size_t eol = content.find('\n', pos);
+      if (eol == std::string::npos) break;
+      std::string line = content.substr(pos, eol - pos);
+      pos = eol + 1;
+      if (line.empty()) {
+        terminated = true;
+        if (with_payload) {
+          m.payload = content.substr(pos);
+        }
+        break;
       }
-      break;
+      auto colon = line.find(':');
+      if (colon == std::string::npos) continue;
+      auto key = line.substr(0, colon);
+      auto value = line.substr(colon + 1);
+      if (key == "corrid") {
+        m.corrid = hex_decode(value);
+      } else if (key == "replyq") {
+        m.replyq = value;
+      } else if (key == "failq") {
+        m.failureq = value;
+      } else if (key == "priority") {
+        m.priority = std::stol(value);
+      } else if (key == "enq") {
+        m.enqtime = std::stol(value);
+      } else if (key == "deq") {
+        m.deqtime = std::stol(value);
+      } else if (key == "exp") {
+        m.exptime = std::stol(value);
+      }
     }
-    auto colon = line.find(':');
-    if (colon == std::string::npos) continue;
-    auto key = line.substr(0, colon);
-    auto value = line.substr(colon + 1);
-    if (key == "corrid") {
-      m.corrid = hex_decode(value);
-    } else if (key == "replyq") {
-      m.replyq = value;
-    } else if (key == "failq") {
-      m.failureq = value;
-    } else if (key == "priority") {
-      m.priority = std::stol(value);
-    } else if (key == "enq") {
-      m.enqtime = std::stol(value);
-    } else if (key == "deq") {
-      m.deqtime = std::stol(value);
-    } else if (key == "exp") {
-      m.exptime = std::stol(value);
-    }
+  } catch (const std::exception &e) {
+    throw qm_corrupt("message " + file + ": " + e.what());
+  }
+  if (!terminated) {
+    throw qm_corrupt("message " + file + " is truncated");
   }
   return m;
 }
@@ -223,6 +239,19 @@ void move_to_failureq(const std::string &qspace, const fs::path &qdir,
   auto to = queue_dir(qspace, m.failureq);
   fs::rename(qdir / m.id, to / m.id);
   fsync_dir(to);
+}
+
+// a corrupt message file leaves the live set: renamed to a dot-prefixed
+// name the scans skip, kept on disk for the operator to inspect
+void quarantine(const fs::path &qdir, const std::string &id,
+                const std::string &why) {
+  std::error_code ec;
+  fs::rename(qdir / id, qdir / (".bad-" + id), ec);
+  userlog("corrupt queue message %s quarantined: %s", id.c_str(),
+          why.c_str());
+  if (!ec) {
+    fsync_dir(qdir);
+  }
 }
 
 // Returns false if the message is not visible now (wrong id/corrid, not
@@ -564,7 +593,14 @@ dequeue_result dequeue(const std::string &qspace, const std::string &qname,
       auto ids = scan_msg_ids(qdir);
       for (const auto &id : ids) {
         msg m;
-        if (!visible(qspace, qdir, id, ctl, &m)) {
+        bool vis = false;
+        try {
+          vis = visible(qspace, qdir, id, ctl, &m);
+        } catch (const qm_corrupt &e) {
+          quarantine(qdir, id, e.what());
+          continue;
+        }
+        if (!vis) {
           continue;
         }
         if (!peek) {
@@ -598,6 +634,8 @@ std::vector<msg> list_msgs(const std::string &qspace, const std::string &qname,
       out.push_back(read_msg(qdir / id, with_payload));
     } catch (qm_error &) {
       // expired while listing
+    } catch (const qm_corrupt &e) {
+      quarantine(qdir, id, e.what());
     }
   }
   return out;
@@ -639,7 +677,13 @@ long purge_expired(const std::string &qspace, const std::string &qname) {
   long purged = 0;
   long t = now();
   for (const auto &id : scan_msg_ids(qdir)) {
-    auto m = read_msg(qdir / id, false);
+    msg m;
+    try {
+      m = read_msg(qdir / id, false);
+    } catch (const qm_corrupt &e) {
+      quarantine(qdir, id, e.what());
+      continue;
+    }
     if (m.exptime != 0 && m.exptime <= t) {
       move_to_failureq(qspace, qdir, m);
       purged++;
