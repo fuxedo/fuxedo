@@ -5,6 +5,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <pthread.h>
 #include <setjmp.h>
 #include <deque>
 #include <tpadm.h>
@@ -918,9 +919,37 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
   }
 
   if (_tmbuilt_with_thread_option && thread_count > 1) {
+    // THREADSTACKSIZE (pinned against the platform: bytes, applied to
+    // every dispatch thread; AIX defaults are too small for typical
+    // services and the Linux 8M default is often too much)
+    auto stacksize = static_cast<size_t>(
+        m.servers().at(main_ptr->mib_server).threadstacksize);
     std::vector<std::thread> threads;
     for (int i = 0; i < thread_count; i++) {
-      threads.emplace_back(std::thread(thread_dispatch, tmsvrargs, argc, argv));
+      if (stacksize > 0) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr,
+                                  std::max(stacksize, size_t{PTHREAD_STACK_MIN}));
+        pthread_t tid;
+        auto *arg = new std::tuple<tmsvrargs_t *, int, char **>(tmsvrargs,
+                                                                argc, argv);
+        pthread_create(&tid, &attr,
+                       +[](void *p) -> void * {
+                         auto *a = static_cast<
+                             std::tuple<tmsvrargs_t *, int, char **> *>(p);
+                         thread_dispatch(std::get<0>(*a), std::get<1>(*a),
+                                         std::get<2>(*a));
+                         delete a;
+                         return nullptr;
+                       },
+                       arg);
+        pthread_attr_destroy(&attr);
+        threads.emplace_back(std::thread([tid] { pthread_join(tid, nullptr); }));
+      } else {
+        threads.emplace_back(
+            std::thread(thread_dispatch, tmsvrargs, argc, argv));
+      }
     }
     // become visible as ACTIVE only once every dispatch thread is
     // actually waiting on the request queue, so tmboot does not report

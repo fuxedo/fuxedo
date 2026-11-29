@@ -152,6 +152,8 @@ void ubb2mib(ubbconfig &u, mib &m) {
       server.autostart = n < min;
       server.mindispatchthreads = minthreads;
       server.maxdispatchthreads = maxthreads;
+      server.threadstacksize =
+          checked_get(srvconf.second, "THREADSTACKSIZE", 0, 1u << 30, 0);
       server.replyq = srvconf.second["REPLYQ"] != "N";
       server.secondaryrq = srvconf.second["SECONDARYRQ"] == "Y";
       server.grace = checked_get(srvconf.second, "GRACE", 0, 86400, 86400);
