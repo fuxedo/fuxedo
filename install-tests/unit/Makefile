@@ -1,6 +1,6 @@
 include ../mk/domain.mk
 
-check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 tuxconfig
+check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 test-mt tuxconfig
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-fml32 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-expr -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-view32 -r console
@@ -9,6 +9,7 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-flags -r console
 	FLDTBLDIR=../../tests FIELDTBLS=fields ./test-fml16 -r console
 	VIEWDIR=. VIEWFILES=view16test.V ./test-view16 -r console
+	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
 
 CFLAGS=-I../../third_party/catch/ -I../../tests -I$(TUXDIR)/include
 
@@ -36,6 +37,12 @@ view16.o: ../../tests/compat/view16.cpp view16test.h
 
 test-fml16: fml16.o tests-main.o
 	CC="$(CXX)" buildclient -o $@ -f "tests-main.o fml16.o" -v -f "-Wl,--no-as-needed"
+
+mt.o: ../../tests/compat/mt.cpp
+	$(CXX) -c -o $@ $< $(CFLAGS) -pthread
+
+test-mt: mt.o tests-main.o
+	CC="$(CXX)" buildclient -o $@ -f "tests-main.o mt.o -pthread" -v -f "-Wl,--no-as-needed"
 
 test-view16: view16.o tests-main.o
 	CC="$(CXX)" buildclient -o $@ -f "tests-main.o view16.o" -v -f "-Wl,--no-as-needed"
