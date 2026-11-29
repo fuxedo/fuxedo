@@ -73,7 +73,7 @@ fuxedo_sources = \
 	src/nonexa.cpp \
 	src/qm.cpp \
 	src/qmadmin.cpp \
-	src/qmxa.cpp \
+	\
 	src/routing.cpp \
 	src/server.cpp \
 	src/tlog.cpp \
