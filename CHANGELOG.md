@@ -6,6 +6,10 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- buildserver -s accepts the platform's comma-list form
+  "SVC1,SVC2:FUNC": every listed name is advertised and dispatches to
+  the one function. Before, the whole list was treated as a single
+  service name, so none of the services resolved at call time.
 - BLOCKTIME and SCANUNIT now follow the platform defaults: BLOCKTIME
   is a multiplier of SCANUNIT, SCANUNIT defaults to 10 seconds and an
   unset BLOCKTIME makes the effective timeout 60 seconds (6 units when
