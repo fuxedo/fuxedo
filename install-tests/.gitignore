@@ -85,3 +85,28 @@ ubbconfig.fast
 
 # orarm generated server env file
 orarm/ENVFILE
+
+# newer suites: built programs and generated data
+/callinfo/callinfo_srv
+/callinfo/callinfo_srv2
+/callinfo/client
+/eventbr/bcast.*
+/eventbr/esub.out
+/eventbr/hold.out
+/eventbr/pe.out
+/eventbr/tmusrevt.dat
+/flags/client
+/flags/server
+/qcorrupt/client
+/qcorrupt/server
+/qcorrupt/QUE
+/routing/client
+/routing/server
+/thrinit/client
+/thrinit/server
+/tstack/def.out
+/tstack/sized.out
+/tstack/tscli
+/tstack/tsdef
+/tstack/tssrv
+/tstack/txclamp
