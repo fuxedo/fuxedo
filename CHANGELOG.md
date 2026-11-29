@@ -45,6 +45,14 @@ All notable changes to Fuxedo are documented here. The format follows
   tpcall with a null *odata fails TPEINVAL.
 
 ### Added
+- tpconvert() is implemented in both directions, pinned on Oracle
+  12.2.2: with TPTOSTRING a CLIENTID/TPTRANID/XID becomes the
+  space-separated hex string (byte-exact for CLIENTID and TPTRANID;
+  the platform's XID form leaks stack residue, fuxedo always emits
+  the deterministic shape), without it the string is parsed back with
+  strtol base-16 semantics including signed clamping, partial-parse
+  failure and ignored extra tokens. The platform segfaults converting
+  an XID string back to a struct; fuxedo parses it instead.
 - Compat coverage for nested FML32 buffers (FLD_FML32): occurrence
   ordering, flat-copy isolation inside the parent, the
   copy-out/mutate/write-back pattern (tight Fgetalloc32 copies refuse
