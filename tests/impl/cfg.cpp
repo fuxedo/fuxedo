@@ -79,6 +79,17 @@ TEST_CASE("emitted text parses back to equal tables", "[cfg]") {
   REQUIRE(t2.servers == t.servers);
 }
 
+TEST_CASE("blocktime is a SCANUNIT multiplier with platform defaults",
+          "[cfg]") {
+  REQUIRE(ubb_blocktime_ms({}) == 60000);
+  REQUIRE(ubb_blocktime_ms({{"BLOCKTIME", "3"}}) == 30000);
+  REQUIRE(ubb_blocktime_ms({{"SCANUNIT", "10"}}) == 60000);
+  REQUIRE(ubb_blocktime_ms({{"BLOCKTIME", "3"}, {"SCANUNIT", "5"}}) == 15000);
+  REQUIRE(ubb_blocktime_ms({{"SCANUNIT", "500MS"}}) == 3000);
+  REQUIRE(ubb_blocktime_ms({{"BLOCKTIME", "2"}, {"SCANUNIT", "1000MS"}}) ==
+          2000);
+}
+
 TEST_CASE("defaults are applied", "[cfg]") {
   auto t = parse(R"(*RESOURCES
 IPCKEY 1
