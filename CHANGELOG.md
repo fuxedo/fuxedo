@@ -5,6 +5,16 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A call routed to a group with no server for the service now fails
+  with TPESYSTEM when other groups serve the service and TPENOENT only
+  when no group serves it, matching the platform. It was TPENOENT in
+  both cases. Covered by the new install-tests/routing domain, which
+  also pins the rest of the routed-call error matrix on both stacks:
+  a buffer type the ROUTING entry does not cover routes anywhere,
+  a missing routing field or out-of-range value fails TPESYSTEM, and
+  tpcall with a null *odata fails TPEINVAL.
+
 ### Added
 - MAXTRANTIME in *RESOURCES is parsed and caps every tpbegin timeout
   (0 or unset means no cap), per the documented semantics.

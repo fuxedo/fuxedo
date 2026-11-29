@@ -247,14 +247,27 @@ int client::routed_group(const char *svc, char *data) {
 
 int client::tpacall_group(int grpno, const char *svc, char *data, long len,
                           long flags) try {
+  int routed = -1;
   if (grpno == -1 && data != nullptr) {
-    int routed = routed_group(svc, data);
+    routed = routed_group(svc, data);
     if (routed == -2) {
       return -1;
     }
     grpno = routed;
   }
-  auto target = repo_.get_queue(grpno, svc);
+  queue_entry target{};
+  try {
+    target = repo_.get_queue(grpno, svc);
+  } catch (const std::out_of_range &) {
+    if (routed != -1 && repo_.has_queue(svc)) {
+      // routed to a group that has no server for the service while
+      // other groups serve it: the platform reports TPESYSTEM here
+      TPERROR(TPESYSTEM, "Cannot route request to service %s", svc);
+    } else {
+      TPERROR(TPENOENT, "Service %s does not exist", svc);
+    }
+    return -1;
+  }
   auto conv = repo_.buftypeconv(svc);
 
   // the platform forbids no-reply calls inside a transaction
