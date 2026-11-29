@@ -17,7 +17,8 @@
 #include <vector>
 
 #include <atmidefs.h>
-#include "defs.h"
+
+#include "misc.h"
 
 namespace fux {
 namespace ipc {

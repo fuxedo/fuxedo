@@ -11,10 +11,11 @@
 
 #include "basic_parser.h"
 #include "cfg.h"
+#include "mib.h"
+#include "ubb.h"
 #include "dmcfg.h"
 #include "misc.h"
 #include "tlog.h"
-#include "ubb2mib.h"
 #include "ubbreader.h"
 
 // Loads a BDMCONFIG from a DMCONFIG text file, the way dmloadcf does.

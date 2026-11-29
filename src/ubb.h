@@ -43,3 +43,6 @@ struct tuxconfig {
 constexpr char TUXCONFIG_MAGIC[8] = {'F', 'U', 'X', 'C', 'F', 'G', '0', '1'};
 constexpr uint32_t TUXCONFIG_VERSION = 1;
 constexpr uint32_t TUXCONFIG_FLAG_LOADED = 0x1;
+
+struct mib;
+void ubb2mib(ubbconfig &u, mib &m);

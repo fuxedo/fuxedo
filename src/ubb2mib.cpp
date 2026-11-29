@@ -10,9 +10,9 @@
 
 #include "fux.h"
 #include "mib.h"
+#include "ubb.h"
 #include "misc.h"
 #include "routing.h"
-#include "ubb2mib.h"
 #include "ubbreader.h"
 #include "view32.h"
 

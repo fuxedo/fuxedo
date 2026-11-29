@@ -3,6 +3,7 @@
 
 #include <clara.hpp>
 #include <fstream>
+#include <map>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -11,7 +12,31 @@
 #include <unistd.h>
 #include <cstdio>
 
-#include "build.h"
+#include "misc.h"
+struct rminfo {
+  std::string xaswitch;
+  std::string lflags;
+};
+
+static std::map<std::string, rminfo> parse_rm(const std::string &filename) {
+  std::map<std::string, rminfo> rms;
+  std::ifstream fin(filename);
+  std::string line;
+  while (getline(fin, line)) {
+    if (line.empty() || line.at(0) == '#') {
+      continue;
+    }
+    auto parts = fux::split(line, ":");
+    rms.insert(std::make_pair(parts.at(0), rminfo{parts.at(1), parts.at(2)}));
+  }
+  return rms;
+}
+
+static std::map<std::string, rminfo> parse_rm() {
+  auto tuxdir = fux::util::getenv("TUXDIR", "");
+  return parse_rm(tuxdir + "/udataobj/RM");
+}
+
 #include "misc.h"
 
 // The code generated looks crazy at first

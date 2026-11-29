@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -148,6 +149,10 @@ struct cmp_cstr {
 };
 
 namespace fux {
+// Global Transaction Table ID
+typedef uint16_t gttid;
+const gttid bad_gttid = std::numeric_limits<gttid>::max();
+
 namespace mem {
 void setowner(char *ptr, char **owner);
 long bufsize(char *ptr, long used = -1);
