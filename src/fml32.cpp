@@ -399,6 +399,45 @@ long Fchksum32(FBFR32 *fbfr) {
   return fux::fml32::exception_boundary([&] { return fbfr->chksum(); }, -1);
 }
 
+
+// The platform's double->string conversion (pinned on Oracle 12.2.2):
+// fixed notation with prec = max(0, 15 - floor(log10|x|)) inside a
+// window around 1e+-98, scientific %.17e outside it, and plain %f for
+// zero. std::to_string's uniform %f diverges wildly (666.0 prints as
+// "666.000000" there, "666.0000000000000" on the platform).
+static std::string dtostr(double v) {
+  if (v == 0.0) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%f", v);
+    return buf;
+  }
+  double a = v < 0 ? -v : v;
+  if (a < 1.0000000000000001e-98 || a >= 9.999999999999999e97) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), "%.17e", v);
+    return buf;
+  }
+  char ebuf[32];
+  snprintf(ebuf, sizeof(ebuf), "%.16e", a);
+  int exp10 = atoi(strchr(ebuf, 'e') + 1);
+  int prec = 15 - exp10;
+  if (prec < 0) {
+    prec = 0;
+  }
+  std::string out(static_cast<size_t>(exp10 > 0 ? exp10 : 0) + prec + 8,
+                  '\0');
+  int n = snprintf(&out[0], out.size(), "%.*f", prec, v);
+  out.resize(static_cast<size_t>(n));
+  return out;
+}
+
+static std::string numtostr(double v) { return dtostr(v); }
+static std::string numtostr(float v) { return dtostr(v); }
+template <typename T>
+static std::string numtostr(T v) {
+  return std::to_string(v);
+}
+
 char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
                 FLDLEN32 fromlen) {
   thread_local std::string toval;
@@ -431,7 +470,7 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
   } else if (totype == FLD_DOUBLE) {                         \
     COPY_N(static_cast<double>(from));                       \
   } else if (totype == FLD_STRING || totype == FLD_CARRAY) { \
-    toval = std::to_string(from);                            \
+    toval = numtostr(from);                                  \
     *tolen = toval.size() + 1;                               \
   } else {                                                   \
     FERROR(FEBADOP, "");                                     \

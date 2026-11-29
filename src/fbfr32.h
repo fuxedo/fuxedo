@@ -452,11 +452,11 @@ struct Fbfr32 {
       } else if (type == FLD_CHAR) {
         print_bytes(iop, &reinterpret_cast<field8b *>(it)->c, 1);
       } else if (type == FLD_FLOAT) {
-        fprintf(iop, "%f", reinterpret_cast<field8b *>(it)->f);
+        fprintf(iop, "%g", reinterpret_cast<field8b *>(it)->f);
       } else if (type == FLD_LONG) {
         fprintf(iop, "%ld", reinterpret_cast<field16b *>(it)->l);
       } else if (type == FLD_DOUBLE) {
-        fprintf(iop, "%f", reinterpret_cast<field16b *>(it)->d);
+        fprintf(iop, "%g", reinterpret_cast<field16b *>(it)->d);
       } else if (type == FLD_STRING) {
         auto field = reinterpret_cast<fieldn *>(it);
         print_bytes(iop, field->data, field->flen - 1);
