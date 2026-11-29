@@ -91,6 +91,10 @@ void ubb2mib(ubbconfig &u, mib &m) {
 
   auto &domain = m.domain();
   domain.ipckey = m.cfg().ipckey;
+  // MAXTRANTIME caps every transaction timeout (0 = no cap); the shm
+  // field predates the parsing
+  domain.trantime =
+      checked_get(u.resources, "MAXTRANTIME", 0, 2147483647, 0);
   domain.maxservers = m.cfg().maxservers;
   domain.maxservices = m.cfg().maxservices;
   domain.maxqueues = m.cfg().maxqueues;

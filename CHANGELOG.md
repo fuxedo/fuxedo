@@ -6,6 +6,8 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- MAXTRANTIME in *RESOURCES is parsed and caps every tpbegin timeout
+  (0 or unset means no cap), per the documented semantics.
 - SERVICE TRANTIME is parsed from the UBB (was silently fixed at 30):
   AUTOTRAN transactions now honor the configured per-service timeout.
 - tpconnect enforces CONV=Y: connecting to a service not configured

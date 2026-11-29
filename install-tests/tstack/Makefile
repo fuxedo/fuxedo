@@ -4,7 +4,7 @@ include ../mk/domain.mk
 # parameter but ignores it on Linux (pinned on 12.2.2), fuxedo honors
 # the documented semantics: the configured stack for every dispatch
 # thread after the initial one, OS default when unset
-check: tssrv tsdef tscli tuxconfig
+check: tssrv tsdef tscli txclamp tuxconfig
 	-rm -f ULOG.* sized.out def.out
 	-tmboot -y
 	sleep 3
@@ -13,6 +13,9 @@ check: tssrv tsdef tscli tuxconfig
 	cat sized.out def.out
 	grep -q '^4194304$$' sized.out
 	! grep -q '^4194304$$' def.out
+	# MAXTRANTIME=5 caps tpbegin timeouts (0 = uncapped default)
+	TT=100 ./txclamp | grep -q '^5$$'
+	TT=3 ./txclamp | grep -q '^3$$'
 	tmshutdown -y
 	-tmshutdown -y -k KILL
 
@@ -25,5 +28,8 @@ tsdef: tssrv.c
 tscli: tscli.c
 	buildclient -o $@ -f $< -v
 
+txclamp: txclamp.c
+	buildclient -o $@ -f $< -v
+
 clean:
-	-rm -f *.o ubbconfig tuxconfig tssrv tsdef tscli ULOG.* sized.out def.out stdout stderr access.*
+	-rm -f *.o ubbconfig tuxconfig tssrv tsdef tscli txclamp ULOG.* sized.out def.out stdout stderr access.*

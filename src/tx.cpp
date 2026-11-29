@@ -888,6 +888,12 @@ int tpbegin(unsigned long timeout, long flags) {
   }
 
   try {
+    // MAXTRANTIME in *RESOURCES caps the requested timeout (documented
+    // semantics; 0 means no cap)
+    auto cap = getmib().domain().trantime;
+    if (cap > 0 && timeout > cap) {
+      timeout = cap;
+    }
     int rc = tx_set_transaction_timeout(timeout);
     if (rc == TX_OK) {
       rc = tx_begin();
