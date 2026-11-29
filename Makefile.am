@@ -86,7 +86,7 @@ fuxedo_sources = \
 	src/tmunloadcf.cpp \
 	src/tpadmcall.cpp \
 	src/trace.cpp \
-	src/trx.cpp \
+	\
 	src/tx.cpp \
 	src/ubb2mib.cpp \
 	src/ud16.cpp \
