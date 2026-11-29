@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A multi-threaded server whose tpsvrthrinit fails in every dispatch
+  thread no longer stalls the boot for 30 seconds and exits. It now
+  matches the platform: boot reports Started immediately, the process
+  stays alive, the main thread takes over dispatch so requests are
+  still served, and tmshutdown -y succeeds. Covered by the new
+  install-tests/thrinit domain, passing on both stacks.
 - A call routed to a group with no server for the service now fails
   with TPESYSTEM when other groups serve the service and TPENOENT only
   when no group serves it, matching the platform. It was TPENOENT in

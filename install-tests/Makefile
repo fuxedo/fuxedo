@@ -28,6 +28,7 @@ check:
 	make -C callinfo
 	make -C tstack
 	make -C routing
+	make -C thrinit
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx
@@ -41,7 +42,7 @@ check:
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
               tpadvertise tpforward blocktime bbl eventbr flags callinfo \
-              routing
+              routing thrinit
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
 # run without an attached bulletin board, which wedges the boot-oriented
@@ -85,5 +86,6 @@ clean:
 	make -C qsample clean
 	make -C bbl clean
 	make -C routing clean
+	make -C thrinit clean
 
 
