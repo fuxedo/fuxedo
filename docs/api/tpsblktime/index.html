@@ -157,10 +157,14 @@ rejects millisecond and microsecond units with TPEINVAL). Whatever the
 unit, the effective granularity on the platform is SCANUNIT: BLOCKTIME
 is a multiplier of the RESOURCES SCANUNIT parameter and the BBL scans
 for timed-out blocking calls once per SCANUNIT, which defaults to 10
-seconds. Sub-SCANUNIT precision is not representable there. fuxedo's
-watchdog ticks once per second, so fuxedo honors second and
-millisecond blocktimes to roughly one second. That is tighter than
-the platform default and looser than a timer.</p>
+seconds. Sub-SCANUNIT precision is not representable there, and an
+expired deadline fires up to one SCANUNIT late: a nominal 15 second
+limit (SCANUNIT=5, BLOCKTIME=3) returns between 15 and 20 seconds.
+fuxedo's watchdog ticks once per second, so the same deadline fires
+within about a second (16 in the same measurement, same TPEVENT).
+That is tighter than the platform default and looser than a timer;
+code that quietly relied on the platform's scan slack will time out
+earlier on fuxedo. See the <a href="/migration/">migration notes</a>.</p>
 
 <h2>Arguments</h2>
 <table>
