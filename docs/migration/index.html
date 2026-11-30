@@ -110,6 +110,28 @@ being able to tell, they may; where anything observable differs, that
 is a bug, and the compatibility suite against Oracle Tuxedo 12.2.2 and
 22.1 is there to catch it.</p>
 
+<h2>One deliberate difference: when timeouts fire</h2>
+
+<p>Blocking calls (tpcall, tpgetrply, queue waits) run against the
+same deadline on both platforms: BLOCKTIME is a multiplier of
+SCANUNIT, the default works out to about 60 seconds, MAXTRANTIME and
+tpbegin cap transactions the same way. The deliberate difference is
+when an expired deadline is noticed. The platform's BBL scans for
+timed-out calls once per SCANUNIT (10 seconds by default), so a call
+with a nominal 15 second limit (SCANUNIT=5, BLOCKTIME=3) returns
+somewhere between 15 and 20 seconds, and a default-limit call between
+60 and 70. Fuxedo's watchdog ticks once per second, so the same calls
+return within about a second of the deadline: 16 and 61 seconds in
+the same measurements, same TPEVENT outcome.</p>
+
+<p>For most applications this only removes dead waiting time. The case
+worth checking during a migration is work that quietly relied on the
+scan slack: a service that takes 16 seconds under a nominal 15 second
+limit survives on the platform because the deadline is noticed late,
+and will time out on Fuxedo. If the test suite shows timeouts that
+never happened before, raise BLOCKTIME or the tpbegin timeout to cover
+the real duration; do not budget the slack.</p>
+
 <p><a href="mailto:hello@fuxedo.io">Talk to us</a> about an assessment
 for your domain: point us at your UBBCONFIG and the service inventory,
 get back a concrete migration plan and effort estimate.</p>
