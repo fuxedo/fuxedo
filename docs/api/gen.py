@@ -484,7 +484,11 @@ svcinfo-&gt;flags and reads the connect buffer from
 tpsend() and tprecv() until one of them ends it.</p>
 <p>The conversation is half-duplex at any moment: exactly one side
 holds send permission, and handing it over is part of the protocol
-(TPRECVONLY on tpsend(), TPEV_SENDONLY events on tprecv()).</p>""",
+(TPRECVONLY on tpsend(), TPEV_SENDONLY events on tprecv()).</p>
+<p>The service must be configured conversational: CONV=Y on its
+*SERVICES entry in the UBBCONFIG. Connecting to a service without it
+fails with TPEINVAL, matching 22.1 (12.2.2 has no CONV parameter at
+all; fuxedo follows the 22.1 rule).</p>""",
         "args": [
             ("svc", "Advertised service name; validated like tpcall()."),
             ("data, len", "Optional connect data, delivered to the "
