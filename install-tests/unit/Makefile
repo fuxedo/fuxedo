@@ -1,6 +1,6 @@
 include ../mk/domain.mk
 
-check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 test-mt tuxconfig
+check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 test-mt test-atmiheader tuxconfig
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-fml32 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-expr -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-view32 -r console
@@ -10,6 +10,7 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	FLDTBLDIR=../../tests FIELDTBLS=fields ./test-fml16 -r console
 	VIEWDIR=. VIEWFILES=view16test.V ./test-view16 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
+	./test-atmiheader -r console
 
 CFLAGS=-I../../third_party/catch/ -I../../tests -I$(TUXDIR)/include
 
@@ -44,6 +45,12 @@ mt.o: ../../tests/compat/mt.cpp
 test-mt: mt.o tests-main.o
 	CC="$(CXX)" buildclient -o $@ -f "tests-main.o mt.o -pthread" -v -f "-Wl,--no-as-needed"
 
+atmiheader.o: ../../tests/compat/atmiheader.cpp
+	$(CXX) -c -o $@ $< $(CFLAGS)
+
+test-atmiheader: atmiheader.o tests-main.o
+	CC="$(CXX)" buildclient -o $@ -f "tests-main.o atmiheader.o" -v -f "-Wl,--no-as-needed"
+
 test-view16: view16.o tests-main.o
 	CC="$(CXX)" buildclient -o $@ -f "tests-main.o view16.o" -v -f "-Wl,--no-as-needed"
 
@@ -72,4 +79,4 @@ test-flags: flags.o tests-main.o
 	CC="$(CXX)" buildclient -o $@ -f "tests-main.o flags.o" -v -f "-Wl,--no-as-needed"
 
 clean:
-	-rm -f *.o ubbconfig tuxconfig test-client ULOG.* stdout stderr access.* *.o test-fml32 test-expr test-view32 test-hardening test-flags test-fml16 test-view16 view32test.h view32test.V view16test.h view16test.V
+	-rm -f *.o ubbconfig tuxconfig test-client ULOG.* stdout stderr access.* *.o test-fml32 test-expr test-view32 test-hardening test-flags test-fml16 test-view16 test-atmiheader view32test.h view32test.V view16test.h view16test.V
