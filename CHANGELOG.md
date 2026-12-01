@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.11] - 2026-12-01
 
 ### Added
 - Ftype32() and the 16-bit Ftype() return the type name behind a
