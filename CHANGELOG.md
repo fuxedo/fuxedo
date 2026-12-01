@@ -45,6 +45,16 @@ All notable changes to Fuxedo are documented here. The format follows
   tpcall with a null *odata fails TPEINVAL.
 
 ### Added
+- Ftype32() and the 16-bit Ftype() return the type name behind a
+  field id ("short" ... "carray", "ptr", "fml32", "view32",
+  "mbstring"); reserved and unassigned types fail with FTYPERR, and
+  success leaves Ferror alone, both pinned on Oracle 12.2.2.
+  F_error32() logs the current Ferror32 text to stderr with an
+  optional prefix, silently when Ferror32 is 0. Fmkfldid32 now accepts
+  the pointer and embedded-buffer type ids (0-12) and answers BADFLDID
+  instead of -1 on bad input, matching the platform. Found via a
+  CardSuite report; a full symbol diff of every Tuxedo API the
+  CardSuite tree calls shows the API surface is otherwise complete.
 - tpconvert() is implemented in both directions, pinned on Oracle
   12.2.2: with TPTOSTRING a CLIENTID/TPTRANID/XID becomes the
   space-separated hex string (byte-exact for CLIENTID and TPTRANID;

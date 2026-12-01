@@ -94,6 +94,10 @@ extern int CFget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value,
 /* name-based lookup shares the FML32 field tables */
 extern FLDID Fldid(char *name);
 
+/* the type name behind a 16-bit field id; reserved type 7 and any
+ * other unexpected type fail with FTYPERR */
+extern char *Ftype(FLDID fieldid);
+
 /* in-place converters between the 16-bit and 32-bit flavors, the
  * platform's (dest, src) shape */
 extern int F16to32(FBFR32 *dest, FBFR *src);

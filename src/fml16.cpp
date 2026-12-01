@@ -409,6 +409,24 @@ FLDID Fldid(char *name) {
   return BADFLDID;
 }
 
+char *Ftype(FLDID fieldid) {
+  // same contract as the 32-bit Ftype32: known types answer with
+  // their name, reserved type 7 fails FTYPERR
+  static char *const names[] = {const_cast<char *>("short"),
+                                const_cast<char *>("long"),
+                                const_cast<char *>("char"),
+                                const_cast<char *>("float"),
+                                const_cast<char *>("double"),
+                                const_cast<char *>("string"),
+                                const_cast<char *>("carray")};
+  auto type = Fldtype(fieldid);
+  if (type <= FLD_CARRAY) {
+    return names[type];
+  }
+  Ferror = FTYPERR;
+  return nullptr;
+}
+
 // 16<->32 conversion, the platform's in-place shape: the caller
 // provides the destination buffer and receives a status
 int F16to32(FBFR32 *out, FBFR *fb16) {

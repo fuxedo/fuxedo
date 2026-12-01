@@ -40,13 +40,12 @@ struct Fbfr32fields {
   }
 
   static constexpr FLDID32 Fmkfldid32(int type, FLDID32 num) {
+    // pinned on 12.2.2: a bad type answers BADFLDID + FTYPERR; the
+    // number was validated by the caller, a valid call leaves Ferror
+    // alone
     if (!valid_fldtype32(type)) {
       Ferror32 = FTYPERR;
-      return -1;
-    }
-    if (num < 1) {
-      Ferror32 = FBADFLD;
-      return -1;
+      return BADFLDID;
     }
 
     return fux_fmkfldid32(type, num);

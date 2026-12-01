@@ -284,3 +284,14 @@ TEST_CASE("tpalloc FML buffers are fielded buffers", "[fml16]") {
   CHECK(Fvall(reinterpret_cast<FBFR *>(grown), mk(FLD_LONG, 60), 0) == 314);
   tpfree(grown);
 }
+
+TEST_CASE("Ftype", "[fml16]") {
+  REQUIRE(std::string(Ftype(Fmkfldid(FLD_STRING, 5))) == "string");
+  REQUIRE(std::string(Ftype(Fmkfldid(FLD_CARRAY, 5))) == "carray");
+  // reserved type 7 fails NULL + FTYPERR, built directly: the
+  // platform's Fmkfldid rejects it first and answers 0 (a function
+  // with validation, where fuxedo's is a plain packing macro)
+  Ferror = 42;
+  REQUIRE(Ftype((FLDID)((7 << 13) | 5)) == nullptr);
+  REQUIRE(Ferror == FTYPERR);
+}

@@ -79,6 +79,15 @@ FLDID32 Fmkfldid32(int type, FLDID32 num);
 int Fldtype32(FLDID32 fieldid);
 long Fldno32(FLDID32 fieldid);
 char *Fname32(FLDID32 fieldid);
+
+/* the type name behind a field id ("short", "string", ...); unknown
+ * or reserved types fail with FTYPERR, success leaves Ferror32 alone
+ * (pinned on 12.2.2) */
+char *Ftype32(FLDID32 fieldid);
+
+/* perror-style FML error logger: "<msg>: <Fstrerror32 text>" on
+ * stderr, nothing when Ferror32 is 0 (pinned on 12.2.2) */
+void F_error32(char *msg);
 FLDID32 Fldid32(char *name);
 void Fidnm_unload32();
 void Fnmid_unload32();

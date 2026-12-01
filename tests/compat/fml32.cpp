@@ -768,6 +768,51 @@ TEST_CASE_METHOD(FieldFixture, "Fgetalloc32", "[fml32]") {
 // Nested FML32 buffers (FLD_FML32): the value travels by pointer, the
 // parent keeps a flat copy inside its own memory. All assertions in
 // these three cases are pinned on Oracle 12.2.2.
+TEST_CASE("Ftype32", "[fml32]") {
+  // type names pinned byte-for-byte on 12.2.2
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_SHORT, 1))) == "short");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_LONG, 1))) == "long");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_CHAR, 1))) == "char");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_FLOAT, 1))) == "float");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_DOUBLE, 1))) == "double");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_STRING, 1))) == "string");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_CARRAY, 1))) == "carray");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_PTR, 1))) == "ptr");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_FML32, 1))) == "fml32");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_VIEW32, 1))) == "view32");
+  REQUIRE(std::string(Ftype32(Fmkfldid32(FLD_MBSTRING, 1))) == "mbstring");
+
+  // reserved (7, 8) and unassigned types fail NULL + FTYPERR, built
+  // directly since Fmkfldid32 rejects them first
+  Ferror32 = 0;
+  REQUIRE(Ftype32(((FLDID32)7 << 25) | 100) == nullptr);
+  REQUIRE(Ferror32 == FTYPERR);
+
+  // success leaves a prior Ferror32 alone, unlike most FML calls
+  Ferror32 = FNOSPACE;
+  REQUIRE(Ftype32(Fmkfldid32(FLD_STRING, 1)) != nullptr);
+  REQUIRE(Ferror32 == FNOSPACE);
+}
+
+TEST_CASE("Fmkfldid32 validation", "[fml32]") {
+  // pinned on 12.2.2: bad input answers BADFLDID with the matching
+  // Ferror, success leaves a prior Ferror alone
+  Ferror32 = 42;
+  REQUIRE(Fmkfldid32(13, 100) == BADFLDID);
+  REQUIRE(Ferror32 == FTYPERR);
+  REQUIRE(Fmkfldid32(FLD_STRING, 0) == BADFLDID);
+  REQUIRE(Ferror32 == FBADFLD);
+  REQUIRE(Fmkfldid32(FLD_STRING, -5L) == BADFLDID);
+  REQUIRE(Ferror32 == FBADFLD);
+  Ferror32 = 42;
+  REQUIRE(Fmkfldid32(FLD_STRING, 100) != BADFLDID);
+  REQUIRE(Ferror32 == 42);
+  // view32 and mbstring ids exist even though fuxedo buffers do not
+  // store those field types
+  REQUIRE(Fldtype32(Fmkfldid32(FLD_VIEW32, 100)) == FLD_VIEW32);
+  REQUIRE(Fldtype32(Fmkfldid32(FLD_MBSTRING, 100)) == FLD_MBSTRING);
+}
+
 TEST_CASE_METHOD(FieldFixture, "nested FML32 add/get/del", "[fml32]") {
   FLDID32 fld_nested = Fmkfldid32(FLD_FML32, 107);
 
