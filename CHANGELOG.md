@@ -3,6 +3,15 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- atmi.h now includes fml32.h, so a translation unit that includes only
+  atmi.h again sees FLDID32, FBFR32, and the FML32 entry points, the way
+  the platform headers have always composed. Code that reached for Tuxedo
+  types through atmi.h alone (older bindings and wrappers often do)
+  failed to compile against fuxedo despite correct API usage.
+
 ## [1.0.11] - 2026-12-01
 
 ### Added
