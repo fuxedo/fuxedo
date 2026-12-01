@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.0.10] - 2026-11-30
+## [1.0.10] - 2026-12-01
 
 ### Fixed
 - buildserver -s accepts the platform's comma-list form
@@ -52,9 +52,9 @@ All notable changes to Fuxedo are documented here. The format follows
   F_error32() logs the current Ferror32 text to stderr with an
   optional prefix, silently when Ferror32 is 0. Fmkfldid32 now accepts
   the pointer and embedded-buffer type ids (0-12) and answers BADFLDID
-  instead of -1 on bad input, matching the platform. Found via a
-  CardSuite report; a full symbol diff of every Tuxedo API the
-  CardSuite tree calls shows the API surface is otherwise complete.
+  instead of -1 on bad input, matching the platform. A full symbol
+  diff against the platform headers of every API a large application
+  tree references shows the API surface is otherwise complete.
 - tpconvert() is implemented in both directions, pinned on Oracle
   12.2.2: with TPTOSTRING a CLIENTID/TPTRANID/XID becomes the
   space-separated hex string (byte-exact for CLIENTID and TPTRANID;
