@@ -28,7 +28,10 @@ inline constexpr long fux_fldno32(FLDID32 fieldid) {
   return fieldid & 0x1ffffff;
 }
 inline constexpr bool fux_valid_fldtype32(int type) {
-  return type >= FLD_SHORT && type <= FLD_FML32;
+  // pinned on 12.2.2: Fmkfldid32 accepts every known field type,
+  // including the pointer and embedded-buffer flavors fuxedo buffers
+  // do not store
+  return type >= FLD_SHORT && type <= FLD_MBSTRING;
 }
 #include "errors.h"
 #include "misc.h"

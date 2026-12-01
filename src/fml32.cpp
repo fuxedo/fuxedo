@@ -92,8 +92,15 @@ static const char *Fstrerror32_(int err) {
 char *Fstrerror32(int err) { return const_cast<char *>(Fstrerror32_(err)); }
 
 FLDID32 Fmkfldid32(int type, FLDID32 num) {
-  return fux::fml32::exception_boundary(
-      [&] { return Fbfr32fields::Fmkfldid32(type, num); }, -1);
+  // pinned on 12.2.2: unlike most FML calls this one leaves a prior
+  // Ferror32 alone on success, and a negative or zero number answers
+  // BADFLDID + FBADFLD (num is unsigned at the ABI, so test the signed
+  // view)
+  if (static_cast<int32_t>(num) < 1) {
+    Ferror32 = FBADFLD;
+    return BADFLDID;
+  }
+  return Fbfr32fields::Fmkfldid32(type, num);
 }
 
 int Fldtype32(FLDID32 fieldid) {
@@ -116,6 +123,44 @@ char *Fname32(FLDID32 fieldid) {
 FLDID32 Fldid32(char *name) {
   return fux::fml32::exception_boundary(
       [&] { return Fbfr32fields_.fldid(name); }, BADFLDID);
+}
+
+char *Ftype32(FLDID32 fieldid) {
+  // pinned on 12.2.2: the known field types answer with their name,
+  // reserved (7, 8) and unassigned types fail FTYPERR, and success
+  // leaves Ferror32 untouched (unlike most FML calls) - so the raw
+  // type extraction, not the public Fldtype32 with its Ferror reset
+  static char *const names[] = {const_cast<char *>("short"),
+                                const_cast<char *>("long"),
+                                const_cast<char *>("char"),
+                                const_cast<char *>("float"),
+                                const_cast<char *>("double"),
+                                const_cast<char *>("string"),
+                                const_cast<char *>("carray")};
+  auto type = fux_fldtype32(fieldid);
+  if (type >= FLD_SHORT && type <= FLD_CARRAY) {
+    return names[type];
+  }
+  if (type >= FLD_PTR && type <= FLD_MBSTRING) {
+    static char *const names32[] = {const_cast<char *>("ptr"),
+                                    const_cast<char *>("fml32"),
+                                    const_cast<char *>("view32"),
+                                    const_cast<char *>("mbstring")};
+    return names32[type - FLD_PTR];
+  }
+  Ferror32 = FTYPERR;
+  return nullptr;
+}
+
+void F_error32(char *msg) {
+  if (Ferror32 == 0) {
+    return;
+  }
+  if (msg != nullptr) {
+    fprintf(stderr, "%s: %s\n", msg, Fstrerror32(Ferror32));
+  } else {
+    fprintf(stderr, "%s\n", Fstrerror32(Ferror32));
+  }
 }
 
 void Fidnm_unload32() {
