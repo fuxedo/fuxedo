@@ -195,7 +195,7 @@ FBFR32 *Falloc32(FLDOCC32 F, FLDLEN32 V) {
       FERROR(FALIGNERR, "fbfr is NULL");                     \
       return err;                                            \
     }                                                        \
-    if ((reinterpret_cast<intptr_t>(fbfr) & (8 - 1)) != 0) { \
+    if ((reinterpret_cast<intptr_t>(fbfr) & (4 - 1)) != 0) { \
       FERROR(FNOTFLD, "fbfr is aligned");                    \
       return err;                                            \
     }                                                        \

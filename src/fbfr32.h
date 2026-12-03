@@ -58,45 +58,75 @@ struct fieldhead {
   FLDID32 fieldid;
 };
 
+// short, char and float fields: id + 4 data bytes, 8 total
 struct field8b : fieldhead {
-  field8b(FLDID32 fieldid) : fieldhead{fieldid} {}
-  bool operator<(const field8b &other) const { return fieldid < other.fieldid; }
-  union {
-    char c;
-    short s;
-    float f;
-    char data[4];
-  };
+  char data[4];
+
+  short s() const {
+    short v;
+    memcpy(&v, data, sizeof(v));
+    return v;
+  }
+  char c() const { return data[0]; }
+  float f() const {
+    float v;
+    memcpy(&v, data, sizeof(v));
+    return v;
+  }
 };
 static_assert(sizeof(field8b) == 8, "Small fixed fields must be 8 bytes");
 
+// long and double fields: id + 8 data bytes at 4-byte alignment, 12
+// total; the value is not 8-aligned, hence the memcpy accessors
 struct field16b : fieldhead {
-  field16b(FLDID32 fieldid) : fieldhead{fieldid} {}
-  bool operator<(const field16b &other) const {
-    return fieldid < other.fieldid;
-  }
-  union {
-    long l;
-    double d;
-    char data[8];
-  } __attribute__((aligned(8)));
-};
-static_assert(sizeof(field16b) == 16, "Large fixed fields must be 16 bytes");
+  char data[8];
 
+  long l() const {
+    long v;
+    memcpy(&v, data, sizeof(v));
+    return v;
+  }
+  double d() const {
+    double v;
+    memcpy(&v, data, sizeof(v));
+    return v;
+  }
+};
+static_assert(sizeof(field16b) == 12, "Large fixed fields must be 12 bytes");
+
+// string, carray and embedded buffers: id + data length + data padded
+// to 4 bytes
 struct fieldn : fieldhead {
   FLDLEN32 flen;
-  char data[] __attribute__((aligned(8)));
+  char data[];
 
   FLDLEN32 size() { return size(flen); }
   static constexpr FLDLEN32 size(FLDLEN32 ilen) {
-    if (ilen & 7) {
-      ilen += 8 - (ilen & 7);
+    if (ilen & 3) {
+      ilen += 4 - (ilen & 3);
     }
     return ilen;
   }
 };
 static_assert(sizeof(fieldn) == 8, "Variable field header must be 8 bytes");
 
+// FML32 buffer layout, the platform's field encodings (pinned on
+// Oracle 12.2.2) behind a leaner header. Fields form one array sorted
+// by fieldid; the type code in the high id bits keeps the per-type
+// groups contiguous and ordered. Everything is 4-byte aligned:
+//
+//   header: magic_, len_ (used incl header), buflen_ (allocated incl
+//           header) - 12 bytes total
+//   short:  id + value(2) + pad(2)             -> 8
+//   char:   id + value(1) + pad(3)             -> 8
+//   float:  id + value(4)                      -> 8
+//   long:   id + value(8)                      -> 12
+//   double: id + value(8)                      -> 12
+//   varlen: id + flen(4) + data + pad-to-4     -> 8 + pad4(flen)
+//
+// Buffers stay smaller than the platform's (their header is 24 bytes
+// and fixed 8-byte values take 16), so any buffer content that fits
+// without growing on the platform also fits here.
 struct Fbfr32 {
  private:
   Fbfr32() = delete;
@@ -104,47 +134,52 @@ struct Fbfr32 {
   Fbfr32 &operator=(const Fbfr32 &) = delete;
 
  public:
+  static constexpr uint32_t MAGIC = 0x46555832;  // "FUX2"
+
+  // the platform rejects buffers smaller than its own 24-byte header
+  // (Finit32(fbfr, 16) fails FNOSPACE on 12.2.2); fuxedo headers are
+  // 12 bytes but the same floor keeps the observable behavior
+  static constexpr long PLATFORM_MIN_BUFLEN = 24;
+
   static constexpr long needed(FLDOCC32 F, FLDLEN32 V) {
-    return F * (sizeof(FLDID32) + sizeof(uint32_t) + V) + sizeof(Fbfr32);
+    return F * (sizeof(FLDID32) + sizeof(uint32_t) + fieldn::size(V)) +
+           min_size();
   }
 
   int init(FLDLEN32 buflen) {
-    if (buflen < min_size()) {
+    if (buflen < PLATFORM_MIN_BUFLEN) {
       FERROR(FNOSPACE, "");
       return -1;
     }
-    size_ = buflen - min_size();
-    len_ = 0;
-
-    memset(offsets_, 0, sizeof(offsets_));
+    magic_ = MAGIC;
+    len_ = min_size();
+    buflen_ = buflen;
     return 1;
   }
-  void reinit(FLDLEN32 buflen) { size_ = buflen - min_size(); }
+  void reinit(FLDLEN32 buflen) { buflen_ = buflen; }
   void finit() {}
 
-  long size() const { return size_ + min_size(); }
-  long used() const { return len_ + min_size(); }
-  long unused() const { return size_ - len_; }
+  long size() const { return buflen_; }
+  long used() const { return len_; }
+  long unused() const { return buflen_ - len_; }
 
   long chksum() {
-    return crc32b(reinterpret_cast<unsigned char *>(data_), len_);
+    return crc32b(reinterpret_cast<unsigned char *>(data_), len_ - min_size());
   }
 
   int cpy(FBFR32 *src) {
-    if (size() < src->used()) {
+    if (buflen_ < src->len_) {
       FERROR(FNOSPACE, "");
       return -1;
     }
     len_ = src->len_;
-    std::copy_n(src->offsets_, max_offset_, offsets_);
-    std::copy_n(src->data_, src->len_, data_);
+    memcpy(data_, src->data_, len_ - min_size());
     return 1;
   }
 
   int write(FILE *iop) {
-    // Writes out everything starting with len
-    auto n = used() - sizeof(size_);
-    if (fwrite(&len_, 1, n, iop) != n) {
+    if (fwrite(&len_, 1, sizeof(len_), iop) != sizeof(len_) ||
+        fwrite(data_, 1, len_ - min_size(), iop) != len_ - min_size()) {
       FERROR(FEUNIX, "");
       return -1;
     }
@@ -157,14 +192,13 @@ struct Fbfr32 {
       FERROR(FEUNIX, "");
       return -1;
     }
-    if (len > size_) {
+    if (len < min_size() || len > buflen_) {
       FERROR(FNOSPACE, "");
       return -1;
     }
 
     len_ = len;
-    auto n = used() - sizeof(size_) - sizeof(len_);
-    if (fread(reinterpret_cast<char *>(&len_) + sizeof(len_), 1, n, iop) != n) {
+    if (fread(data_, 1, len_ - min_size(), iop) != len_ - min_size()) {
       FERROR(FEUNIX, "");
       return -1;
     }
@@ -212,33 +246,31 @@ struct Fbfr32 {
     }
 
     auto field = where(fieldid, oc);
-    size_t used = 0;
+    size_t oldsz = 0;
     if (field == nullptr) {
-      field = end(type);
+      field = reinterpret_cast<fieldhead *>(data_end());
     } else if (field->fieldid == fieldid) {
       if (klass == FIELD8 || klass == FIELD16) {
         need = 0;
       } else if (klass == FIELDN) {
-        used = sizeof(fieldn) + reinterpret_cast<fieldn *>(field)->size();
-        need -= used;
+        oldsz = sizeof(fieldn) + reinterpret_cast<fieldn *>(field)->size();
+        need -= oldsz;
       } else {
         __builtin_unreachable();  // LCOV_EXCL_LINE
       }
     }
 
     if (need != 0) {
-      if (len_ + need > size_) {
+      if (len_ + need > buflen_) {
         FERROR(FNOSPACE, "");
         return -1;
       }
 
       auto ptr = reinterpret_cast<char *>(field);
-      // std::copy(ptr, data_ + len_, ptr + need);
-      // copy does not work for overlaps?
       if (need < 0) {
-        memmove(ptr + need + used, ptr + used, (data_ + len_) - (ptr + used));
+        memmove(ptr + need + oldsz, ptr + oldsz, data_end() - (ptr + oldsz));
       } else {
-        memmove(ptr + need, ptr, (data_ + len_) - ptr);
+        memmove(ptr + need, ptr, data_end() - ptr);
       }
     }
 
@@ -248,22 +280,23 @@ struct Fbfr32 {
       auto f = reinterpret_cast<field8b *>(field);
       // To avoid junk bytes in the buffer
       memset(f->data, 0x0, sizeof(f->data));
-      std::copy_n(value, flen, reinterpret_cast<field8b *>(field)->data);
+      memcpy(f->data, value, flen);
     } else if (klass == FIELD16) {
-      std::copy_n(value, flen, reinterpret_cast<field16b *>(field)->data);
+      memcpy(reinterpret_cast<field16b *>(field)->data, value, flen);
     } else if (klass == FIELDN) {
       auto f = reinterpret_cast<fieldn *>(field);
       f->flen = flen;
-      std::copy_n(value, flen, f->data);
+      memcpy(f->data, value, flen);
       if (type == FLD_FML32) {
-        FBFR32 *fbfr = reinterpret_cast<FBFR32 *>(f->data);
-        fbfr->size_ = fbfr->len_;
+        // an embedded buffer stored flat claims no spare room
+        auto fbfr = reinterpret_cast<FBFR32 *>(f->data);
+        fbfr->buflen_ = fbfr->len_;
       }
     } else {
       __builtin_unreachable();  // LCOV_EXCL_LINE
     }
 
-    shift(type, need);
+    len_ += need;
     return 1;
   }
 
@@ -285,27 +318,27 @@ struct Fbfr32 {
 
     while (it != nullptr && it->fieldid == fieldid) {
       if (type == FLD_SHORT) {
-        if (reinterpret_cast<field8b *>(it)->s ==
+        if (reinterpret_cast<field8b *>(it)->s() ==
             *reinterpret_cast<short *>(value)) {
           return oc;
         }
       } else if (type == FLD_CHAR) {
-        if (reinterpret_cast<field8b *>(it)->c ==
+        if (reinterpret_cast<field8b *>(it)->c() ==
             *reinterpret_cast<char *>(value)) {
           return oc;
         }
       } else if (type == FLD_FLOAT) {
-        if (reinterpret_cast<field8b *>(it)->f ==
+        if (reinterpret_cast<field8b *>(it)->f() ==
             *reinterpret_cast<float *>(value)) {
           return oc;
         }
       } else if (type == FLD_LONG) {
-        if (reinterpret_cast<field16b *>(it)->l ==
+        if (reinterpret_cast<field16b *>(it)->l() ==
             *reinterpret_cast<long *>(value)) {
           return oc;
         }
       } else if (type == FLD_DOUBLE) {
-        if (reinterpret_cast<field16b *>(it)->d ==
+        if (reinterpret_cast<field16b *>(it)->d() ==
             *reinterpret_cast<double *>(value)) {
           return oc;
         }
@@ -327,8 +360,9 @@ struct Fbfr32 {
           return oc;
         }
       }
-      oc++;
+
       it = next_(it);
+      oc++;
     }
     FERROR(FNOTPRES, "");
     return -1;
@@ -390,17 +424,16 @@ struct Fbfr32 {
       return -1;
     }
 
-    auto it = reinterpret_cast<fieldhead *>(data_);
-    auto end = reinterpret_cast<fieldhead *>(data_ + len_);
+    auto it = begin_();
 
     if (*fieldid != BADFLDID) {
       it = where(*fieldid, *oc);
-      if (it != nullptr && it < end) {
+      if (it != nullptr) {
         it = next_(it);
       }
     }
 
-    if (it != nullptr && it < end) {
+    if (it != nullptr) {
       if (it->fieldid == *fieldid) {
         (*oc)++;
       } else {
@@ -451,15 +484,16 @@ struct Fbfr32 {
 
       auto type = Fldtype32(it->fieldid);
       if (type == FLD_SHORT) {
-        fprintf(iop, "%d", reinterpret_cast<field8b *>(it)->s);
+        fprintf(iop, "%d", reinterpret_cast<field8b *>(it)->s());
       } else if (type == FLD_CHAR) {
-        print_bytes(iop, &reinterpret_cast<field8b *>(it)->c, 1);
+        char c = reinterpret_cast<field8b *>(it)->c();
+        print_bytes(iop, &c, 1);
       } else if (type == FLD_FLOAT) {
-        fprintf(iop, "%g", reinterpret_cast<field8b *>(it)->f);
+        fprintf(iop, "%g", reinterpret_cast<field8b *>(it)->f());
       } else if (type == FLD_LONG) {
-        fprintf(iop, "%ld", reinterpret_cast<field16b *>(it)->l);
+        fprintf(iop, "%ld", reinterpret_cast<field16b *>(it)->l());
       } else if (type == FLD_DOUBLE) {
-        fprintf(iop, "%g", reinterpret_cast<field16b *>(it)->d);
+        fprintf(iop, "%g", reinterpret_cast<field16b *>(it)->d());
       } else if (type == FLD_STRING) {
         auto field = reinterpret_cast<fieldn *>(it);
         print_bytes(iop, field->data, field->flen - 1);
@@ -531,10 +565,14 @@ struct Fbfr32 {
     }
     if (loc != nullptr) {
       if (Fldtype32(fieldid) != FLD_FML32) {
-        std::copy_n(fvalue(field), len, loc);
+        memcpy(loc, fvalue(field), len);
       } else {
-        std::copy_n(fvalue(field) + offsetof(Fbfr32, len_), len - sizeof(size_),
-                    loc + offsetof(Fbfr32, len_));
+        // an embedded buffer keeps the destination's magic and buflen,
+        // only the used length and the field data travel
+        memcpy(loc + offsetof(Fbfr32, len_),
+               fvalue(field) + offsetof(Fbfr32, len_), sizeof(len_));
+        memcpy(loc + min_size(), fvalue(field) + min_size(),
+               len - min_size());
       }
     }
     return 1;  // the platform pins 1 for a successful get
@@ -601,13 +639,12 @@ struct Fbfr32 {
   }
 
   int iterate(std::function<int(fieldhead *, FLDOCC32)> func) {
-    auto it = reinterpret_cast<fieldhead *>(data_);
-    auto end = reinterpret_cast<fieldhead *>(data_ + len_);
+    auto it = begin_();
 
     FLDOCC32 oc = 0;
     FLDID32 prev = BADFLDID;
 
-    while (it != nullptr && it < end) {
+    while (it != nullptr) {
       if (it->fieldid != prev) {
         oc = 0;
         prev = it->fieldid;
@@ -619,7 +656,11 @@ struct Fbfr32 {
       if (r == -1) {
         return -1;
       } else if (r == 1) {
-        end = reinterpret_cast<fieldhead *>(data_ + len_);
+        // the buffer shrank: the same position now holds the next
+        // field, unless the deletion ate the tail
+        if (reinterpret_cast<char *>(it) >= data_end()) {
+          it = nullptr;
+        }
       } else {
         it = next_(it);
       }
@@ -648,7 +689,7 @@ struct Fbfr32 {
   }
 
   int concat(FBFR32 *src) {
-    if (unused() < src->used()) {
+    if (unused() < src->used() - static_cast<long>(min_size())) {
       FERROR(FNOSPACE, "");
       return -1;
     }
@@ -676,7 +717,7 @@ struct Fbfr32 {
       *extralen = len;
     }
     char *loc = (char *)malloc(size);
-    std::copy_n(fvalue(field), len, loc);
+    memcpy(loc, fvalue(field), len);
     return loc;
   }
 
@@ -691,80 +732,26 @@ struct Fbfr32 {
     }
   }
 
+  char *data_end() { return reinterpret_cast<char *>(this) + len_; }
+
+  fieldhead *begin_() {
+    if (len_ <= min_size()) {
+      return nullptr;
+    }
+    return reinterpret_cast<fieldhead *>(data_);
+  }
+
   void erase(fieldhead *from, fieldhead *to) {
     if (to == nullptr) {
-      to = reinterpret_cast<fieldhead *>(data_ + len_);
+      to = reinterpret_cast<fieldhead *>(data_end());
     }
 
     auto diff = reinterpret_cast<char *>(to) - reinterpret_cast<char *>(from);
-    memmove(from, to, (data_ + len_) - reinterpret_cast<char *>(to));
-    shift(Fldtype32(from->fieldid), -diff);
+    memmove(from, to, data_end() - reinterpret_cast<char *>(to));
+    len_ -= diff;
   }
 
-  int offset_for(int type) {
-    switch (type) {
-      case FLD_SHORT:
-        return min_offset_;
-      case FLD_LONG:
-        return long_;
-      case FLD_CHAR:
-        return char_;
-      case FLD_FLOAT:
-        return float_;
-      case FLD_DOUBLE:
-        return double_;
-      case FLD_STRING:
-        return string_;
-      case FLD_CARRAY:
-        return carray_;
-      case FLD_FML32:
-        return fml32_;
-      default:
-        return max_offset_;
-    }
-  }
-
-  uint32_t first_byte(int type) {
-    int off = offset_for(type);
-    if (off == min_offset_) {
-      return 0;
-    }
-    return offsets_[off];
-  }
-
-  uint32_t last_byte(int type) {
-    int off = offset_for(type) + 1;
-    if (off >= max_offset_) {
-      // the last bucket (and the N class, which has no bucket) ends at len
-      return len_;
-    }
-    return offsets_[off];
-  }
-
-  void shift(int type, ssize_t delta) {
-    len_ += delta;
-    for (int off = offset_for(type) + 1; off < max_offset_; off++) {
-      offsets_[off] += delta;
-    }
-  }
-
-  uint32_t size_;
-  uint32_t len_;
-  enum type_offset {
-    min_offset_ = -1,
-    long_ = 0,
-    char_,
-    float_,
-    double_,
-    string_,
-    carray_,
-    fml32_,
-    max_offset_
-  };
-  uint32_t offsets_[max_offset_];
-  char data_[] __attribute__((aligned(8)));
-
-  size_t min_size() const { return offsetof(Fbfr32, data_); }
+  static constexpr size_t min_size() { return offsetof(Fbfr32, data_); }
 
   size_t value_len(int type, char *data, FLDLEN32 flen) {
     switch (type) {
@@ -793,20 +780,18 @@ struct Fbfr32 {
     fieldhead *next;
     auto klass = fldclass(head->fieldid);
     if (klass == FIELD8) {
-      auto field = reinterpret_cast<field8b *>(head);
-      next = ++field;
+      next = reinterpret_cast<fieldhead *>(reinterpret_cast<field8b *>(head) + 1);
     } else if (klass == FIELD16) {
-      auto field = reinterpret_cast<field16b *>(head);
-      next = ++field;
+      next =
+          reinterpret_cast<fieldhead *>(reinterpret_cast<field16b *>(head) + 1);
     } else if (klass == FIELDN) {
       auto field = reinterpret_cast<fieldn *>(head);
-      next = reinterpret_cast<fieldn *>(field->data + field->size());
+      next = reinterpret_cast<fieldhead *>(field->data + field->size());
     } else {
       __builtin_unreachable();  // LCOV_EXCL_LINE
     }
 
-    auto end = reinterpret_cast<fieldhead *>(data_ + len_);
-    if (next < end) {
+    if (reinterpret_cast<char *>(next) < data_end()) {
       return next;
     }
     return nullptr;
@@ -845,74 +830,24 @@ struct Fbfr32 {
     __builtin_unreachable();  // LCOV_EXCL_LINE
   }
 
-  fieldhead *end(int type) {
-    return reinterpret_cast<fieldhead *>(data_ + last_byte(type));
-  }
-
+  // The buffer is one array sorted by fieldid (the type code in the
+  // high bits keeps groups ordered), so a single walk finds both the
+  // requested occurrence and the sorted insert position for a missing
+  // field. Returns nullptr when the position is past the last field.
   fieldhead *where(FLDID32 fieldid, FLDOCC32 oc) {
-    int type = Fldtype32(fieldid);
-    auto klass = fldclass(fieldid);
-
-    if (klass == FIELD8) {
-      return where<field8b>(fieldid, oc, first_byte(type), last_byte(type));
-    } else if (klass == FIELD16) {
-      return where<field16b>(fieldid, oc, first_byte(type), last_byte(type));
-    } else if (klass == FIELDN) {
-      return wheren(fieldid, oc, first_byte(type), last_byte(type));
-    } else {
-      __builtin_unreachable();  // LCOV_EXCL_LINE
-    }
-  }
-
-  template <class T>
-  fieldhead *where(FLDID32 fieldid, FLDOCC32 oc, uint32_t from, uint32_t to) {
-    auto begin = reinterpret_cast<T *>(data_ + from);
-    auto end = reinterpret_cast<T *>(data_ + to);
-    if (begin == end) {
-      return nullptr;
-    }
     FLDOCC32 count = 0;
-    auto it = std::lower_bound(begin, end, T(fieldid));
-    while (it < end) {
+    for (auto it = begin_(); it != nullptr; it = next_(it)) {
       if (it->fieldid > fieldid) {
-        break;
-      } else if (it->fieldid == fieldid) {
+        return it;
+      }
+      if (it->fieldid == fieldid) {
         if (count == oc) {
-          break;
+          return it;
         }
         count++;
       }
-      ++it;
     }
-    if (it == end) {
-      return nullptr;
-    }
-    return it;
-  }
-
-  fieldhead *wheren(FLDID32 fieldid, FLDOCC32 oc, uint32_t from, uint32_t to) {
-    auto it = reinterpret_cast<fieldn *>(data_ + from);
-    auto end = reinterpret_cast<fieldn *>(data_ + to);
-    if (it == end) {
-      return nullptr;
-    }
-    FLDOCC32 count = 0;
-    while (it < end) {
-      if (it->fieldid > fieldid) {
-        break;
-      } else if (it->fieldid == fieldid) {
-        if (count == oc) {
-          break;
-        }
-        count++;
-      }
-      it = reinterpret_cast<fieldn *>(it->data + it->size());
-    }
-
-    if (it == end) {
-      return nullptr;
-    }
-    return it;
+    return nullptr;
   }
 
   static FLDID32 *sort(FLDID32 *fieldid) {
@@ -943,6 +878,11 @@ struct Fbfr32 {
         __builtin_unreachable();  // LCOV_EXCL_LINE
     }
   }
+
+  uint32_t magic_;
+  uint32_t len_;
+  uint32_t buflen_;
+  char data_[];
 };
 
 // Hooks for buffer type below
