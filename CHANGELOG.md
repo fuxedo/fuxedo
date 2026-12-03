@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- On a shared MSSQ queue, a server that put back a request it does not
+  advertise re-typed the message below its own narrowed receive window,
+  so the same server could immediately pick its own bounce again and
+  requests could ping-pong between non-target servers until the caller
+  timed out. The bounce now lands above the narrowed window: the
+  bouncer no longer matches it, every other member still does.
 - Successful FML32 calls no longer clear Ferror32: the platform leaves
   Ferror untouched on success across the family (Fname32, Fldid32,
   Ffind32, CFget32, Foccur32, Fsizeof32, Flen32, pinned on 12.2.2) and
