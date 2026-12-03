@@ -5,7 +5,15 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Fldtype() and Fldno() are exported functions like the platform
+  declares them, so binaries compiled against platform 16-bit FML
+  headers resolve at load time. They were macros only, which broke
+  such binaries with undefined-symbol errors.
+
 ### Fixed
+- FLD_FLOAT to string conversion uses the platform's 7-significant-
+  digit scheme (1234.5f prints as "1234.500"), pinned on 12.2.2.
 - Fboolev32 pattern matching (%% and !%) now follows the platform:
   extended regular expressions matched against the whole field value,
   byte-based and independent of the process locale. Before, fuxedo
