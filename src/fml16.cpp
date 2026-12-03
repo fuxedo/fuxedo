@@ -1,13 +1,18 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-// 16-bit FML implementation: a small header plus packed records
-//   [FLDID id][FLDLEN len][payload, len bytes]...
-// Capacity bookkeeping lives in the header so tpalloc'd buffers stay
-// self-describing on the wire. Only the operation set the classic
-// applications use is provided; semantics follow the platform (Fadd
-// appends an occurrence, Fchg updates in place or appends when the
-// field/occurrence is new, FNOSPACE when the value cannot fit).
+// 16-bit FML implementation: a small header plus the platform's record
+// encodings (pinned on Oracle 12.2.2), one array sorted by field id:
+//   short:  id(2) + value(2)                    -> 4
+//   char:   id(2) + value(1) + pad(1)           -> 4
+//   float:  id(2) + value(4)                    -> 6
+//   long:   id(2) + value(8)                    -> 10
+//   double: id(2) + value(8)                    -> 10
+//   string/carray: id(2) + totalsize(2, 4+len) + data + pad-to-2
+// Occurrences of a field stay adjacent in insertion order. Semantics
+// follow the platform (Fadd appends an occurrence, Fchg updates in
+// place or appends when the field/occurrence is new, FNOSPACE when the
+// value cannot fit).
 
 #include <fml.h>
 #include <fml1632.h>
@@ -39,37 +44,125 @@ extern "C" void setFerror(int err) {
 
 namespace {
 
-constexpr size_t kReclen = sizeof(FLDID) + sizeof(FLDLEN);
-
 fbfr16 *hdr(FBFR *fb) { return reinterpret_cast<fbfr16 *>(fb); }
 
-// locate occurrence occ of id; returns a pointer to the record or
-// nullptr, and the end of the last matching record in *lastp
-char *scan(FBFR *fb, FLDID id, FLDOCC occ, char **lastp) {
+bool varlen(int type) { return type == FLD_STRING || type == FLD_CARRAY; }
+
+unsigned short rd16(const char *p) {
+  unsigned short v;
+  memcpy(&v, p, sizeof(v));
+  return v;
+}
+
+void wr16(char *p, unsigned short v) { memcpy(p, &v, sizeof(v)); }
+
+// total bytes of the record at p, derived from its id and, for
+// variable records, its stored totalsize
+size_t recsize(const char *p) {
+  switch ((rd16(p) >> 13) & 0x7) {
+    case FLD_SHORT:
+    case FLD_CHAR:
+      return 4;
+    case FLD_FLOAT:
+      return 6;
+    case FLD_LONG:
+    case FLD_DOUBLE:
+      return 10;
+    default: {
+      auto total = rd16(p + 2);
+      auto data = total >= 4 ? total - 4 : 0;
+      return 4 + (data & 1 ? data + 1 : data);
+    }
+  }
+}
+
+// total bytes a record of this type and data length will occupy
+size_t recsize_new(int type, FLDLEN datalen) {
+  switch (type) {
+    case FLD_SHORT:
+    case FLD_CHAR:
+      return 4;
+    case FLD_FLOAT:
+      return 6;
+    case FLD_LONG:
+    case FLD_DOUBLE:
+      return 10;
+    default:
+      return 4 + (datalen & 1 ? datalen + 1 : datalen);
+  }
+}
+
+// data length of the record at p
+FLDLEN datalen(const char *p) {
+  switch ((rd16(p) >> 13) & 0x7) {
+    case FLD_SHORT:
+      return sizeof(short);
+    case FLD_CHAR:
+      return sizeof(char);
+    case FLD_FLOAT:
+      return sizeof(float);
+    case FLD_LONG:
+      return sizeof(long);
+    case FLD_DOUBLE:
+      return sizeof(double);
+    default: {
+      auto total = rd16(p + 2);
+      return total >= 4 ? static_cast<FLDLEN>(total - 4) : 0;
+    }
+  }
+}
+
+char *recdata(char *p) {
+  return p + (varlen((rd16(p) >> 13) & 0x7) ? 4 : 2);
+}
+
+void write_rec(char *p, FLDID id, char *value, FLDLEN want) {
+  auto type = (id >> 13) & 0x7;
+  wr16(p, id);
+  if (varlen(type)) {
+    wr16(p + 2, static_cast<unsigned short>(4 + want));
+    memcpy(p + 4, value, want);
+    if (want & 1) {
+      p[4 + want] = 0;
+    }
+  } else {
+    memcpy(p + 2, value, want);
+    if (type == FLD_CHAR) {
+      p[3] = 0;
+    }
+  }
+}
+
+char *endp(FBFR *fb) {
   auto *h = hdr(fb);
-  char *p = h->records;
-  char *end = h->records + h->used;
+  return h->records + (h->len - sizeof(fbfr16));
+}
+
+// locate occurrence occ of id; returns a pointer to the record or
+// nullptr
+char *scan(FBFR *fb, FLDID id, FLDOCC occ) {
+  char *end = endp(fb);
   int seen = 0;
-  char *last = nullptr;
-  while (p < end) {
-    auto rid = *reinterpret_cast<FLDID *>(p);
-    auto len = *reinterpret_cast<FLDLEN *>(p + sizeof(FLDID));
-    if (rid == id) {
+  for (char *p = hdr(fb)->records; p < end; p += recsize(p)) {
+    if (rd16(p) == id) {
       if (seen == occ) {
-        if (lastp != nullptr) {
-          *lastp = last;
-        }
         return p;
       }
       seen++;
-      last = p;
     }
-    p += kReclen + len;
-  }
-  if (lastp != nullptr) {
-    *lastp = last;
   }
   return nullptr;
+}
+
+// where a record with this id belongs: before the first record with a
+// bigger id, so ids stay sorted and occurrences stay adjacent
+char *inspos(FBFR *fb, FLDID id) {
+  char *end = endp(fb);
+  char *p = hdr(fb)->records;
+  while (p < end && rd16(p) <= id) {
+    p += recsize(p);
+  }
+  return p;
 }
 
 FLDLEN value_len(int type, const char *value, FLDLEN len) {
@@ -93,8 +186,7 @@ FLDLEN value_len(int type, const char *value, FLDLEN len) {
   }
 }
 
-int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen,
-        bool add) {
+int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen, bool add) {
   if (fb == nullptr || id == BADFLDID || value == nullptr) {
     F16ERROR(FEINVAL, "bad argument");
     return -1;
@@ -106,22 +198,22 @@ int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen,
     return -1;
   }
   auto want = value_len(type, value, vlen);
+  auto need = recsize_new(type, want);
 
+  char *ins = nullptr;
   if (!add) {
-    char *at = scan(fb, id, occ, nullptr);
+    char *at = scan(fb, id, occ);
     if (at != nullptr) {
-      auto old = *reinterpret_cast<FLDLEN *>(at + sizeof(FLDID));
-      if (want <= old) {
-        // shrink in place, collapsing the slack
-        char *val = at + kReclen;
-        memmove(val + want, val + old, (h->records + h->used) - (val + old));
-        h->used = static_cast<FLDLEN>(h->used - (old - want));
-        memcpy(val, value, want);
-        *reinterpret_cast<FLDLEN *>(at + sizeof(FLDID)) = want;
+      if (recsize(at) == need) {
+        write_rec(at, id, value, want);
         return 1;
       }
-      // growing: drop the old occurrence and re-insert below
-      Fdel(fb, id, occ);
+      // resizing keeps the occurrence slot: drop the old record and
+      // re-insert exactly where it stood
+      auto sz = recsize(at);
+      memmove(at, at + sz, static_cast<size_t>(endp(fb) - (at + sz)));
+      h->len = static_cast<unsigned short>(h->len - sz);
+      ins = at;
     } else if (occ > Fcount(fb, id)) {
       // like the platform, a change beyond the last occurrence
       // materializes the gap with default (zero) values first
@@ -134,26 +226,16 @@ int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen,
     }
   }
 
-  if (h->used + kReclen + want > h->buflen) {
+  if (h->len + need > h->buflen) {
     F16ERROR(FNOSPACE, "no space in fielded buffer");
     return -1;
   }
-  // occurrences of a field stay grouped in insertion order: append
-  // after the field's last record, or at the end for a new field
-  char *ins = h->records + h->used;
-  auto n = Fcount(fb, id);
-  if (n > 0) {
-    char *last = scan(fb, id, n - 1, nullptr);
-    ins = last + kReclen +
-          *reinterpret_cast<FLDLEN *>(last + sizeof(FLDID));
+  if (ins == nullptr) {
+    ins = inspos(fb, id);
   }
-  size_t tail = static_cast<size_t>((h->records + h->used) - ins);
-  memmove(ins + kReclen + want, ins, tail);
-  memcpy(ins, &id, sizeof(id));
-  memcpy(ins + sizeof(id), &want, sizeof(want));
-  memcpy(ins + kReclen, value, want);
-  h->used = static_cast<FLDLEN>(h->used + kReclen + want);
-  h->count++;
+  memmove(ins + need, ins, static_cast<size_t>(endp(fb) - ins));
+  write_rec(ins, id, value, want);
+  h->len = static_cast<unsigned short>(h->len + need);
   return 1;
 }
 
@@ -173,16 +255,14 @@ int Fdel(FBFR *fb, FLDID fieldid, FLDOCC occ) {
     return -1;
   }
   auto *h = hdr(fb);
-  char *at = scan(fb, fieldid, occ, nullptr);
+  char *at = scan(fb, fieldid, occ);
   if (at == nullptr) {
     F16ERROR(FNOTPRES, "field not present");
     return -1;
   }
-  auto len = *reinterpret_cast<FLDLEN *>(at + sizeof(FLDID));
-  memmove(at, at + kReclen + len,
-          static_cast<size_t>((h->records + h->used) - (at + kReclen + len)));
-  h->used = static_cast<FLDLEN>(h->used - (kReclen + len));
-  h->count--;
+  auto sz = recsize(at);
+  memmove(at, at + sz, static_cast<size_t>(endp(fb) - (at + sz)));
+  h->len = static_cast<unsigned short>(h->len - sz);
   return 1;
 }
 
@@ -210,16 +290,15 @@ char *Ffind(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *len) {
     F16ERROR(FEINVAL, "bad argument");
     return nullptr;
   }
-  char *at = scan(fb, fieldid, occ, nullptr);
+  char *at = scan(fb, fieldid, occ);
   if (at == nullptr) {
     F16ERROR(FNOTPRES, "field not present");
     return nullptr;
   }
-  auto vlen = *reinterpret_cast<FLDLEN *>(at + sizeof(FLDID));
   if (len != nullptr) {
-    *len = vlen;
+    *len = datalen(at);
   }
-  return at + kReclen;
+  return recdata(at);
 }
 
 int Fget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len) {
@@ -258,16 +337,28 @@ long Fvall(FBFR *fb, FLDID fieldid, FLDOCC occ) {
     return -1;
   }
   switch (Fldtype(fieldid)) {
-    case FLD_SHORT:
-      return *reinterpret_cast<short *>(v);
-    case FLD_LONG:
-      return *reinterpret_cast<long *>(v);
+    case FLD_SHORT: {
+      short s;
+      memcpy(&s, v, sizeof(s));
+      return s;
+    }
+    case FLD_LONG: {
+      long l;
+      memcpy(&l, v, sizeof(l));
+      return l;
+    }
     case FLD_CHAR:
       return static_cast<unsigned char>(*v);
-    case FLD_FLOAT:
-      return static_cast<long>(*reinterpret_cast<float *>(v));
-    case FLD_DOUBLE:
-      return static_cast<long>(*reinterpret_cast<double *>(v));
+    case FLD_FLOAT: {
+      float f;
+      memcpy(&f, v, sizeof(f));
+      return static_cast<long>(f);
+    }
+    case FLD_DOUBLE: {
+      double d;
+      memcpy(&d, v, sizeof(d));
+      return static_cast<long>(d);
+    }
     case FLD_STRING:
       return atol(v);
     default:
@@ -280,7 +371,7 @@ long Fsizeof(FBFR *fb) {
   if (fb == nullptr) {
     return -1;
   }
-  return static_cast<long>(hdr(fb)->buflen);
+  return hdr(fb)->buflen;
 }
 
 // the 16-bit flavor of Fielded32: 1 for a live FML buffer, 0 otherwise
@@ -294,22 +385,19 @@ long Fused(FBFR *fb) {
   if (fb == nullptr) {
     return -1;
   }
-  return hdr(fb)->used;
+  return hdr(fb)->len;
 }
 
 FLDOCC Fcount(FBFR *fb, FLDID fieldid) {
   if (fb == nullptr) {
     return -1;
   }
-  auto *h = hdr(fb);
-  char *p = h->records;
-  char *end = h->records + h->used;
+  char *end = endp(fb);
   FLDOCC n = 0;
-  while (p < end) {
-    if (*reinterpret_cast<FLDID *>(p) == fieldid) {
+  for (char *p = hdr(fb)->records; p < end; p += recsize(p)) {
+    if (rd16(p) == fieldid) {
       n++;
     }
-    p += kReclen + *reinterpret_cast<FLDLEN *>(p + sizeof(FLDID));
   }
   return n;
 }
@@ -321,12 +409,16 @@ int Finit(FBFR *fb, FLDLEN buflen) {
     F16ERROR(FEINVAL, "bad argument");
     return -1;
   }
+  // the platform refuses buffers smaller than its own 12-byte header
+  if (buflen > 0 && buflen < FML16_PLATFORM_MIN_BUFLEN) {
+    F16ERROR(FNOSPACE, "no space in fielded buffer");
+    return -1;
+  }
   auto *h = hdr(fb);
   if (buflen > 0) {
     h->buflen = buflen;
   }
-  h->used = 0;
-  h->count = 0;
+  h->len = static_cast<unsigned short>(sizeof(fbfr16));
   return 1;
 }
 
@@ -337,7 +429,10 @@ FBFR *Falloc(FLDOCC /*flds*/, FLDLEN len) {
     F16ERROR(FMALLOC, "out of memory");
     return nullptr;
   }
-  hdr(fb)->buflen = static_cast<FLDLEN>(total - sizeof(fbfr16));
+  auto *h = hdr(fb);
+  h->magic = FML16_MAGIC;
+  h->len = static_cast<unsigned short>(sizeof(fbfr16));
+  h->buflen = static_cast<unsigned short>(total);
   return fb;
 }
 
@@ -438,17 +533,13 @@ int F16to32(FBFR32 *out, FBFR *fb16) {
     F16ERROR(FEINVAL, "bad argument");
     return -1;
   }
-  auto *h = hdr(fb16);
-  char *p = h->records;
-  char *end = h->records + h->used;
-  while (p < end) {
-    auto id = *reinterpret_cast<FLDID *>(p);
-    auto len = *reinterpret_cast<FLDLEN *>(p + sizeof(FLDID));
-    auto id32 = Fmkfldid32(Fldtype(id), Fldno(id));
-    if (Fadd32(out, id32, p + kReclen, len) == -1) {
+  char *end = endp(fb16);
+  for (char *p = hdr(fb16)->records; p < end; p += recsize(p)) {
+    auto id = rd16(p);
+    auto id32 = Fmkfldid32((id >> 13) & 0x7, id & 0x1FFF);
+    if (Fadd32(out, id32, recdata(p), datalen(p)) == -1) {
       return -1;
     }
-    p += kReclen + len;
   }
   return 1;
 }

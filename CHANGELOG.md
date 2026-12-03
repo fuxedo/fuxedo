@@ -18,6 +18,11 @@ All notable changes to Fuxedo are documented here. The format follows
   Flat files written by Fwrite32 and queued /Q messages from older
   fuxedo builds are not readable by this build; drain queues before
   upgrading.
+- The FML16 buffer layout follows the same rule: the platform's record
+  encodings (4-byte short/char records, 6-byte float, 10-byte
+  long/double, variable records with a totalsize word, everything
+  sorted by field id) behind a 6-byte header against the platform's
+  12. Finit refuses buffers under 12 bytes like the platform.
 
 ## [1.0.12] - 2026-12-03
 
