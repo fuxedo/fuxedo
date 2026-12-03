@@ -571,8 +571,12 @@ static void execute(server_thread *tp) {
   if (main_ptr->advertisements.find(tpsvcinfo.name) ==
       main_ptr->advertisements.end()) {
     // Possible on a shared MSSQ queue when set members do not advertise
-    // identical services; cycle the message like Tuxedo does
-    tp->req->mtype = (1L << 30) - 1;
+    // identical services; cycle the message like Tuxedo does. The
+    // re-typed message must sit ABOVE the narrowed window: at
+    // (1<<30)-1 it stayed visible to this very server and the bounce
+    // could ping-pong between non-target servers until the caller
+    // timed out
+    tp->req->mtype = 1L << 30;
     main_ptr->narrow_window();
     fux::ipc::qsend(main_ptr->request_queue, tp->req, 0,
                     fux::ipc::flags::notime);
@@ -696,10 +700,10 @@ static void dispatch() {
             main_thread_ptr->reply_to_shutdown = true;
             continue;
           }
-          // return for processing by other MSSQ servers: re-type to the
-          // maximum and narrow this server's window so it is not seen again
+          // return for processing by other MSSQ servers: re-type above
+          // the narrowed window so this server no longer matches it
           userlog("Not the target receiver of message, put back in queue");
-          thread_ptr->req->mtype = (1L << 30) - 1;
+          thread_ptr->req->mtype = 1L << 30;
           main_ptr->narrow_window();
           fux::ipc::qsend(main_ptr->request_queue, thread_ptr->req, 0,
                           fux::ipc::flags::notime);
