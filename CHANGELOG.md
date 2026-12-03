@@ -6,6 +6,26 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Fboolev32 pattern matching (%% and !%) now follows the platform:
+  extended regular expressions matched against the whole field value,
+  byte-based and independent of the process locale. Before, fuxedo
+  used basic regular expressions with prefix-match semantics, so
+  conditions written for the platform silently evaluated differently.
+  Invalid patterns are rejected by Fboolco32 with FSYNTAX instead of
+  aborting at evaluation time, and a numeric field on the left of %%
+  is a compile-time FSYNTAX like the platform.
+- A comparison against a field missing from the buffer is false for
+  every operator (==, !=, >, %%, !%), and arithmetic on a missing
+  field yields 0 in the boolean evaluator while Ffloatev32 keeps
+  treating the field as 0, all pinned on 12.2.2. Before, %% on a
+  missing field read an uninitialized pointer, a crash or corruption
+  in long-running servers.
+- Fboolco32 string constants follow the platform lexer: 12.x decodes
+  only \hh hex escapes, every other backslash stays in the string
+  verbatim, and tokens after a complete expression are FSYNTAX
+  instead of being silently ignored.
+- Comparing a huge double field against a string constant no longer
+  overflows a 64-byte stack buffer in the boolean evaluator.
 - atmi.h now includes fml32.h, so a translation unit that includes only
   atmi.h again sees FLDID32, FBFR32, and the FML32 entry points, the way
   the platform headers have always composed. Code that reached for Tuxedo

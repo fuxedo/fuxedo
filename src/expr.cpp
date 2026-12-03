@@ -2,6 +2,7 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <regex.h>
+#include <locale.h>
 #include <cstring>
 
 #include <algorithm>
@@ -19,6 +20,8 @@
 #include "view32.h"
 
 #include <iostream>
+
+static bool pattern_ok(const char *pattern);
 
 // unary plus is recognized and ignored
 enum tree_op {
@@ -95,6 +98,8 @@ class ast_tree {
 
   char peek(uint32_t where) { return tree_[where]; }
 
+  const char *data() const { return tree_; }
+
   uint32_t append(char op) {
     auto ret = len_;
     insert(len_, &op, sizeof(op));
@@ -145,6 +150,13 @@ class expression_parser : public basic_parser {
 
   char *parse() {
     if (parse_expr()) {
+      // trailing tokens after a complete expression are a syntax error,
+      // matching the platform
+      space();
+      if (!eof()) {
+        throw basic_parser_error("Unexpected input after expression", row_,
+                                 col_, " '" + std::string(1, sym_) + "'");
+      }
       return tree_.take_tree();
     }
     return nullptr;
@@ -234,6 +246,25 @@ class expression_parser : public basic_parser {
         if (tree_.peek(rhs) != const_string) {
           throw basic_parser_error(
               "Left hand side of %% and !% must be a string", row_, col_, "");
+        }
+        // a field on the left must be string or carray typed; the
+        // platform rejects numeric fields at compile time
+        if (tree_.peek(lhs) == field || tree_.peek(lhs) == field_any) {
+          FLDID32 fid;
+          std::copy_n(tree_.data() + lhs + 1, sizeof(fid),
+                      reinterpret_cast<char *>(&fid));
+          auto t = Fldtype32(fid);
+          if (t != FLD_STRING && t != FLD_CARRAY) {
+            throw basic_parser_error(
+                "Left hand side of %% and !% must be a string", row_, col_,
+                "");
+          }
+        }
+        // the platform validates the pattern at compile time and fails
+        // Fboolco32 with FSYNTAX on a bad one
+        if (!pattern_ok(tree_.data() + rhs + 1)) {
+          throw basic_parser_error("Invalid regular expression", row_, col_,
+                                   "");
         }
       }
       tree_.insert(lhs, &op, sizeof(op));
@@ -335,7 +366,28 @@ class expression_parser : public basic_parser {
               next();
             }
           } else {
-            hex(s);
+            // 12.x decodes \hh (two hex digits) into one byte; any other
+            // backslash sequence stays in the string verbatim, and the
+            // string still ends at the next quote (pinned on 12.2.2)
+            char high = static_cast<char>(sym_);
+            if (!eof() &&
+                strchr("0123456789abcdefABCDEF", high) != nullptr) {
+              next();
+              if (!eof() && strchr("0123456789abcdefABCDEF", sym_) != nullptr) {
+                if (s != nullptr) {
+                  auto nib = [](int c) {
+                    return c <= '9' ? c - '0' : (c | 32) - 'a' + 10;
+                  };
+                  s->push_back(static_cast<char>(nib(high) << 4 | nib(sym_)));
+                }
+                next();
+              } else if (s != nullptr) {
+                s->push_back('\\');
+                s->push_back(high);
+              }
+            } else if (s != nullptr) {
+              s->push_back('\\');
+            }
           }
         } else if (!accept([](int c) { return c != '\''; }, s)) {
           break;
@@ -475,12 +527,12 @@ class eval_value {
     __builtin_unreachable();  // LCOV_EXCL_LINE
   }
 
-  const char *to_string(char *buf) const {
+  const char *to_string(char *buf, size_t n) const {
     if (type_ == eval_type::is_long) {
-      sprintf(buf, "%ld", l);
+      snprintf(buf, n, "%ld", l);
       return buf;
     } else if (type_ == eval_type::is_double) {
-      sprintf(buf, fux::compat::is221 ? "%g" : "%f", d);
+      snprintf(buf, n, fux::compat::is221 ? "%g" : "%f", d);
       return buf;
     }
     return s;
@@ -552,11 +604,15 @@ class field_source {
   virtual eval_value read(char *tree, uint32_t id, FLDOCC32 oc) = 0;
   virtual FLDOCC32 count(uint32_t id) = 0;
   virtual const char *name(uint32_t id) const = 0;
+  // Fboolev32 evaluates truthiness, Ffloatev32 numbers; the platforms
+  // treat missing fields differently in arithmetic between the two
+  virtual bool boolean_context() const { return true; }
 };
 
 class fml_source : public field_source {
  public:
-  explicit fml_source(FBFR32 *fbfr) : fbfr_(fbfr) {}
+  explicit fml_source(FBFR32 *fbfr, bool boolean_context = true)
+      : fbfr_(fbfr), boolean_(boolean_context) {}
 
   eval_value read(char *tree, uint32_t id, FLDOCC32 oc) override {
     return boolev_field(fbfr_, tree, id, oc);
@@ -566,8 +622,11 @@ class fml_source : public field_source {
 
   const char *name(uint32_t id) const override { return Fname32(id); }
 
+  bool boolean_context() const override { return boolean_; }
+
  private:
   FBFR32 *fbfr_;
+  bool boolean_;
 };
 
 class view_source : public field_source {
@@ -689,13 +748,62 @@ int Fvboolpr32(char *tree, FILE *iop, char *viewname) {
       -1);
 }
 
+// The platform's pattern matcher for %% and !%: extended regular
+// expressions, matched against the whole field value, byte-based and
+// unaffected by the process locale. Both stacks agree on that much; a
+// few engine-specific corners differ and are listed in the compat
+// notes (POSIX [[:classes:]] and \< \> anchors are not supported by
+// the platform engine).
+static locale_t pattern_locale() {
+  static locale_t loc = newlocale(LC_ALL_MASK, "C", (locale_t)0);
+  return loc;
+}
+
+static bool pattern_ok(const char *pattern) {
+  regex_t re;
+  locale_t prev = uselocale(pattern_locale());
+  int rc = regcomp(&re, pattern, REG_EXTENDED);
+  uselocale(prev);
+  if (rc == 0) {
+    regfree(&re);
+  }
+  return rc == 0;
+}
+
+static bool pattern_full_match(const char *pattern, const char *value) {
+  regex_t re;
+  locale_t prev = uselocale(pattern_locale());
+  int rc = regcomp(&re, pattern, REG_EXTENDED);
+  bool full = false;
+  if (rc == 0) {
+    regmatch_t m[1];
+    if (regexec(&re, value, 1, m, 0) == 0 && m[0].rm_so == 0 &&
+        m[0].rm_eo == (regoff_t)strlen(value)) {
+      full = true;
+    }
+    regfree(&re);
+  }
+  uselocale(prev);
+  return full;
+}
+
 static eval_value boolev_cmp(char *tree, char op, eval_value lhs,
                              eval_value rhs) {
+  if (lhs.missing() || rhs.missing()) {
+    // a comparison with a missing field is false, whatever the
+    // operator - including != and !% (pinned on 12.2.2)
+    return eval_value(tree, 0L);
+  }
   auto lexical_compare = lhs.is_const_string() || rhs.is_const_string() ||
                          (lhs.is_string() && rhs.is_string());
   if (lexical_compare && op != matches && op != not_matches) {
-    char lbuf[64], rbuf[64];
-    lhs = eval_value(nullptr, strcmp(lhs.to_string(lbuf), rhs.to_string(rbuf)));
+    // %f of a huge double needs 300+ bytes; keep this off the stack
+    auto as_string = [](const eval_value &v) -> std::string {
+      char buf[512];
+      return v.to_string(buf, sizeof(buf));
+    };
+    lhs = eval_value(nullptr,
+                     strcmp(as_string(lhs).c_str(), as_string(rhs).c_str()));
     rhs = eval_value(nullptr, 0);
   }
 
@@ -712,21 +820,9 @@ static eval_value boolev_cmp(char *tree, char op, eval_value lhs,
   } else if (op == not_equal) {
     return apply<std::not_equal_to>(tree, lhs, rhs);
   } else if (op == matches) {
-    regex_t regex;
-    if (regcomp(&regex, rhs.s, 0) == 0) {
-      regmatch_t m[1];
-      auto r = regexec(&regex, lhs.s, 1, m, 0);
-      regfree(&regex);
-      return eval_value(tree, r == 0 && m[0].rm_so == 0);
-    }
+    return eval_value(tree, pattern_full_match(rhs.s, lhs.s));
   } else if (op == not_matches) {
-    regex_t regex;
-    if (regcomp(&regex, rhs.s, 0) == 0) {
-      regmatch_t m[1];
-      auto r = regexec(&regex, lhs.s, 1, m, 0);
-      regfree(&regex);
-      return eval_value(tree, r == REG_NOMATCH || m[0].rm_so != 0);
-    }
+    return eval_value(tree, !pattern_full_match(rhs.s, lhs.s));
   }
   throw std::runtime_error("unsupported comparison operator");
 }
@@ -771,9 +867,13 @@ eval_value boolev(field_source &src, char *tree) {
     auto rhs = boolev(src, tree);
     tree = rhs.tree;
 
-    if (fux::compat::is221 && (lhs.missing() || rhs.missing())) {
-      // 22.x: arithmetic on a missing field yields 0 for the expression
-      return eval_value(tree, 0L);
+    if (lhs.missing() || rhs.missing()) {
+      // 22.x yields 0 for the whole expression. 12.x does the same in
+      // the boolean evaluator but treats the missing field as 0 in
+      // numeric evaluation (Ffloatev32)
+      if (fux::compat::is221 || src.boolean_context()) {
+        return eval_value(tree, 0L);
+      }
     }
 
     if (op == multiplication) {
@@ -859,7 +959,7 @@ double Ffloatev32(FBFR32 *fbfr, char *tree) {
     }
     return -1;
   }
-  fml_source src(fbfr);
+  fml_source src(fbfr, false);
   auto v = boolev(src, tree + 4);
   return v.to_double();
 }
