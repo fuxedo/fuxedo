@@ -409,6 +409,10 @@ FLDID Fldid(char *name) {
   return BADFLDID;
 }
 
+int Fldtype(FLDID id) { return (int)(((unsigned short)(id) >> 13) & 0x7); }
+
+FLDOCC Fldno(FLDID id) { return (FLDOCC)((unsigned short)(id)&0x1FFF); }
+
 char *Ftype(FLDID fieldid) {
   // same contract as the 32-bit Ftype32: known types answer with
   // their name, reserved type 7 fails FTYPERR
