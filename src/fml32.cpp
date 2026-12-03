@@ -446,11 +446,12 @@ long Fchksum32(FBFR32 *fbfr) {
 
 
 // The platform's double->string conversion (pinned on Oracle 12.2.2):
-// fixed notation with prec = max(0, 15 - floor(log10|x|)) inside a
+// fixed notation with prec = max(0, sig-1 - floor(log10|x|)) inside a
 // window around 1e+-98, scientific %.17e outside it, and plain %f for
-// zero. std::to_string's uniform %f diverges wildly (666.0 prints as
-// "666.000000" there, "666.0000000000000" on the platform).
-static std::string dtostr(double v) {
+// zero. sig is 16 for doubles and 7 for floats (their C float
+// precision). std::to_string's uniform %f diverges wildly (666.0
+// prints as "666.000000" there, "666.0000000000000" on the platform).
+static std::string dtostr(double v, int sig) {
   if (v == 0.0) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%f", v);
@@ -465,7 +466,7 @@ static std::string dtostr(double v) {
   char ebuf[32];
   snprintf(ebuf, sizeof(ebuf), "%.16e", a);
   int exp10 = atoi(strchr(ebuf, 'e') + 1);
-  int prec = 15 - exp10;
+  int prec = sig - 1 - exp10;
   if (prec < 0) {
     prec = 0;
   }
@@ -476,8 +477,10 @@ static std::string dtostr(double v) {
   return out;
 }
 
-static std::string numtostr(double v) { return dtostr(v); }
-static std::string numtostr(float v) { return dtostr(v); }
+static std::string numtostr(double v) { return dtostr(v, 16); }
+// floats print with 7 significant digits and never reach the
+// scientific window (pinned on 12.2.2: 1234.5f -> "1234.500")
+static std::string numtostr(float v) { return dtostr(v, 7); }
 template <typename T>
 static std::string numtostr(T v) {
   return std::to_string(v);
