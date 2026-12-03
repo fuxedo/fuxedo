@@ -3,6 +3,22 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- The FML32 buffer layout now uses the platform's field encodings
+  behind a leaner header: fields form one array sorted by field id,
+  fixed-size values are packed the way the platform packs them (a long
+  field takes 12 bytes, not 16) and variable fields pad to 4 bytes.
+  The header is 12 bytes (magic, used, allocated) against the
+  platform's 24, so buffers are strictly smaller: any content that
+  fits without growing on the platform also fits here, and code that
+  silently depended on buffers never moving keeps working after
+  migration. Finit32 rejects buffers under 24 bytes like the platform.
+  Flat files written by Fwrite32 and queued /Q messages from older
+  fuxedo builds are not readable by this build; drain queues before
+  upgrading.
+
 ## [1.0.12] - 2026-12-03
 
 ### Added
