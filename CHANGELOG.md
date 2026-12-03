@@ -5,6 +5,14 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Successful FML32 calls no longer clear Ferror32: the platform leaves
+  Ferror untouched on success across the family (Fname32, Fldid32,
+  Ffind32, CFget32, Foccur32, Fsizeof32, Flen32, pinned on 12.2.2) and
+  only failure paths set it. Code that reads Fstrerror32(Ferror32)
+  after a failed call while formatting an error message got an empty
+  text before, because the formatting calls themselves reset Ferror.
+
 ### Changed
 - The FML32 buffer layout now uses the platform's field encodings
   behind a leaner header: fields form one array sorted by field id,

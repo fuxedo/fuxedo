@@ -29,7 +29,10 @@ void reset_Ferror32();
 template <typename F>
 void exception_boundary(F &&f) noexcept {
   try {
-    reset_Ferror32();
+    // no Ferror reset at entry: the platform leaves Ferror untouched
+    // on success across the FML32 family (probed: Fname32, Fldid32,
+    // Ffind32, CFget32, Foccur32, Fsizeof32, Flen32) and only failure
+    // paths set it, via FERROR
     f();
   } catch (const std::exception &e) {
     FERROR(-1, "Unhandled exception [%s]", e.what());
@@ -39,7 +42,6 @@ void exception_boundary(F &&f) noexcept {
 template <typename F, typename R>
 auto exception_boundary(F &&f, R &&r) noexcept -> decltype(f()) {
   try {
-    reset_Ferror32();
     return f();
   } catch (const std::exception &e) {
     FERROR(-1, "Unhandled exception [%s]", e.what());
