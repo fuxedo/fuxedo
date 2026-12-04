@@ -8,6 +8,7 @@
 #include <xatmi.h>
 
 #include <cmath>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 
@@ -315,4 +316,35 @@ TEST_CASE("Finit floor, default size and function exports", "[fml16]") {
   auto id = Fmkfldid(FLD_LONG, 3);
   REQUIRE(ft(id) == FLD_LONG);
   REQUIRE(fn(id) == 3);
+}
+
+TEST_CASE("16-bit field boundary values", "[fml16]") {
+  auto fb = Falloc(8, 1024);
+  REQUIRE(fb != nullptr);
+  auto S = Fmkfldid(FLD_SHORT, 1);
+  auto L = Fmkfldid(FLD_LONG, 2);
+
+  short s = SHRT_MIN;
+  REQUIRE(Fadd(fb, S, reinterpret_cast<char *>(&s), 0) == 1);
+  s = SHRT_MAX;
+  REQUIRE(Fadd(fb, S, reinterpret_cast<char *>(&s), 0) == 1);
+  long l = LONG_MAX;
+  REQUIRE(Fadd(fb, L, reinterpret_cast<char *>(&l), 0) == 1);
+  l = LONG_MIN;
+  REQUIRE(Fadd(fb, L, reinterpret_cast<char *>(&l), 0) == 1);
+
+  FLDLEN len = sizeof(s);
+  REQUIRE(Fget(fb, S, 0, reinterpret_cast<char *>(&s), &len) == 1);
+  REQUIRE(s == SHRT_MIN);
+  len = sizeof(s);
+  REQUIRE(Fget(fb, S, 1, reinterpret_cast<char *>(&s), &len) == 1);
+  REQUIRE(s == SHRT_MAX);
+  len = sizeof(l);
+  REQUIRE(Fget(fb, L, 0, reinterpret_cast<char *>(&l), &len) == 1);
+  REQUIRE(l == LONG_MAX);
+  len = sizeof(l);
+  REQUIRE(Fget(fb, L, 1, reinterpret_cast<char *>(&l), &len) == 1);
+  REQUIRE(l == LONG_MIN);
+
+  Ffree(fb);
 }
