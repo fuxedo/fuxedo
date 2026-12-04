@@ -1129,7 +1129,10 @@ back as 4294967295. Either way, a value that must survive an export
 unchanged stays inside 32 bits or splits across two fields. Embedded
 buffers narrow recursively. TPEX_XDR64LONG (22.x) keeps 64 bits in
 the export; note the 22.1 tpimport misreads that form, so the flag
-serves exports toward other 22.x components, not round trips.</p>""",
+serves exports toward other 22.x components, not round trips. The
+same 32-bit narrowing applies on workstation (/WS) links - pinned on
+a live 12.2.2 WSL: a wider value fails the call with TPESYSTEM and
+the connection survives.</p>""",
         "versions": "Unknown flag bits are rejected with TPEINVAL on "
                     "12.2 and accepted on 22.1. TPEX_XDR64LONG only "
                     "exists in the 22.x headers. The 32-bit narrowing "

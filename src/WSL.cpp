@@ -49,6 +49,10 @@ struct wslink {
   std::unique_ptr<client> cl;
   std::string cltname;
   std::set<int> pending;  // outstanding reply descriptors
+  // local call descriptor -> the remote client's descriptor; the two
+  // sides allocate independently and drift apart whenever a remote
+  // request never reaches us (e.g. a client-side encode failure)
+  std::map<int, uint32_t> cdmap;
   // the connection's current transaction (dotted xid, empty when none);
   // this process is the transaction's agent inside the domain
   std::string tx;
@@ -280,6 +284,7 @@ void handle_request(int fd, fux::link::frame &f) {
   tpfree(buf);
   if (!(call_flags & TPNOREPLY)) {
     l.pending.insert(rcd);
+    l.cdmap[rcd] = cd;
   }
 }
 
@@ -430,11 +435,18 @@ void drain_replies() {
                   "(first %d)",
                   fd, l.pending.size(), *l.pending.begin());
           l.pending.clear();
+          l.cdmap.clear();
         }
         tpfree(buf);
         break;  // nothing ready right now
       }
       l.pending.erase(cd);
+      uint32_t wire_cd = static_cast<uint32_t>(cd);
+      auto m = l.cdmap.find(cd);
+      if (m != l.cdmap.end()) {
+        wire_cd = m->second;
+        l.cdmap.erase(m);
+      }
 
       long rcode = tpurcode;
       long rval = TPMINVAL;
@@ -447,7 +459,7 @@ void drain_replies() {
 
       std::vector<char> reply;
       fux::wire::writer w(reply);
-      w.u32(static_cast<uint32_t>(cd));
+      w.u32(wire_cd);
       w.u32(static_cast<uint32_t>(rval));
       w.u64(static_cast<uint64_t>(rcode));
       w.bytes(wire.data(), wire.size());

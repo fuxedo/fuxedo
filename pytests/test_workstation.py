@@ -50,6 +50,7 @@ import tuxedo as t
 class Server:
     def tpsvrinit(self, args):
         t.tpadvertise("PING")
+        t.tpadvertise("ECHOF")
         return 0
 
     def tpsvrdone(self):
@@ -59,6 +60,9 @@ class Server:
         # rcode carries the transaction level so the caller can verify
         # the call ran inside its transaction
         return t.tpreturn(t.TPSUCCESS, 7 + t.tpgetlev(), b"PONG")
+
+    def ECHOF(self, args):
+        return t.tpreturn(t.TPSUCCESS, 0, args)
 
 
 if __name__ == "__main__":
@@ -76,6 +80,16 @@ assert out.rcode == 7, out.rcode
 # a second call exercises reply correlation on a warm link
 out = t.tpcall("PING", b"again")
 assert out.data == b"PONG", out.data
+
+# a client-side encode failure (>32-bit long over the 32-bit wire)
+# must not desync the connection's reply descriptors
+try:
+    t.tpcall("ECHOF", {"TA_SRVID": 0x123456789})
+    raise AssertionError("a >32-bit long must fail the WS export")
+except t.XatmiException as e:
+    assert e.code == t.TPESYSTEM, e.code
+out = t.tpcall("ECHOF", {"TA_SRVID": 42})
+assert out.data["TA_SRVID"] == [42], out.data
 
 # workstation transactions: begin on the connection, the WSL drives
 # the two-phase commit domain-side
