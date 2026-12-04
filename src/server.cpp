@@ -572,11 +572,12 @@ static void execute(server_thread *tp) {
       main_ptr->advertisements.end()) {
     // Possible on a shared MSSQ queue when set members do not advertise
     // identical services; cycle the message like Tuxedo does. The
-    // re-typed message must sit ABOVE the narrowed window: at
-    // (1<<30)-1 it stayed visible to this very server and the bounce
-    // could ping-pong between non-target servers until the caller
-    // timed out
-    tp->req->mtype = 1L << 30;
+    // re-typed message must stay VISIBLE to narrowed windows: typing it
+    // above them strands it once every non-target member has bounced
+    // something (observed as tmshutdown hanging on a TMS group, where
+    // all members bounce each other's .stop). Progress comes from the
+    // kernel waking the longest-waiting receiver
+    tp->req->mtype = (1L << 30) - 1;
     main_ptr->narrow_window();
     fux::ipc::qsend(main_ptr->request_queue, tp->req, 0,
                     fux::ipc::flags::notime);
@@ -700,10 +701,10 @@ static void dispatch() {
             main_thread_ptr->reply_to_shutdown = true;
             continue;
           }
-          // return for processing by other MSSQ servers: re-type above
-          // the narrowed window so this server no longer matches it
+          // return for processing by other MSSQ servers; the re-type
+          // stays visible to narrowed windows (see execute())
           userlog("Not the target receiver of message, put back in queue");
-          thread_ptr->req->mtype = 1L << 30;
+          thread_ptr->req->mtype = (1L << 30) - 1;
           main_ptr->narrow_window();
           fux::ipc::qsend(main_ptr->request_queue, thread_ptr->req, 0,
                           fux::ipc::flags::notime);
