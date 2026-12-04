@@ -26,21 +26,32 @@ struct tptype {
   void (*reinit)(void *mem, size_t size);
   void (*finit)(void *mem);
   size_t (*used)(void *mem);
+  // byte-order fixup for a buffer imported from a peer of the other
+  // endianness; nullptr when the type carries no host-order fields
+  void (*to_host)(void *mem);
 };
+
+void fml32tohost(void *mem) {
+  reinterpret_cast<Fbfr32 *>(mem)->to_host();
+}
 
 size_t strused(void *ptr) { return strlen(reinterpret_cast<char *>(ptr)) + 1; }
 
 static tptype _tptypes[] = {
-    tptype{"TPINIT", "*", TPINITNEED(0), nullptr, nullptr, nullptr, nullptr},
-    tptype{"CARRAY", "*", 0, nullptr, nullptr, nullptr, nullptr},
-    tptype{"STRING", "*", 512, nullptr, nullptr, nullptr, strused},
-    tptype{"FML32", "*", 1024, fml32init, fml32reinit, fml32finit, fml32used},
-    tptype{"FML", "*", 1024, fml16init, fml16reinit, nullptr, fml16used},
-    tptype{"VIEW", "*", 1024, nullptr, nullptr, nullptr, view16used},
-    tptype{"VIEW32", "*", 1024, nullptr, nullptr, nullptr, view32used},
-    tptype{"X_OCTET", "*", 0, nullptr, nullptr, nullptr, nullptr},
-    tptype{"X_COMMON", "*", 1024, nullptr, nullptr, nullptr, view16used},
-    tptype{"XML", "*", 0, nullptr, nullptr, nullptr, strused}};
+    tptype{"TPINIT", "*", TPINITNEED(0), nullptr, nullptr, nullptr, nullptr,
+           nullptr},
+    tptype{"CARRAY", "*", 0, nullptr, nullptr, nullptr, nullptr, nullptr},
+    tptype{"STRING", "*", 512, nullptr, nullptr, nullptr, strused, nullptr},
+    tptype{"FML32", "*", 1024, fml32init, fml32reinit, fml32finit, fml32used,
+           fml32tohost},
+    tptype{"FML", "*", 1024, fml16init, fml16reinit, nullptr, fml16used,
+           fml16tohost},
+    tptype{"VIEW", "*", 1024, nullptr, nullptr, nullptr, view16used, nullptr},
+    tptype{"VIEW32", "*", 1024, nullptr, nullptr, nullptr, view32used,
+           nullptr},
+    tptype{"X_OCTET", "*", 0, nullptr, nullptr, nullptr, nullptr, nullptr},
+    tptype{"X_COMMON", "*", 1024, nullptr, nullptr, nullptr, view16used, nullptr},
+    tptype{"XML", "*", 0, nullptr, nullptr, nullptr, strused, nullptr}};
 
 static tpmem *memptr(char *ptr) {
   return (tpmem *)(ptr - offsetof(struct tpmem, data));
@@ -294,6 +305,11 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
   }
   if (tptype->reinit != nullptr) {
     tptype->reinit(omem->data, omem->size);
+  }
+  if (tptype->to_host != nullptr) {
+    // a peer of the other byte order exports its buffers in its own
+    // order; the receiver converts (the buffer magic says which)
+    tptype->to_host(omem->data);
   }
 
   if (olen != nullptr) {

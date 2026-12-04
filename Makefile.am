@@ -310,7 +310,7 @@ fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env src/version.h
 
-TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/compat/fml16 tests/compat/view16
+TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/compat/fml16 tests/compat/view16 tests/impl/endian
 check_PROGRAMS = $(TESTS)
 
 AM_TESTS_ENVIRONMENT = FLDTBLDIR32=.:src:tests FIELDTBLS32=dummy,fields \
@@ -337,6 +337,8 @@ tests_compat_base64_SOURCES = tests/compat/base64.cpp tests/tests-main.cpp
 tests_compat_base64_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_compat_base64_DEPENDENCIES = src/libfuxedo_internal.la
 
+tests_impl_endian_SOURCES = tests/endian.cpp tests/tests-main.cpp
+tests_impl_endian_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_impl_ipcq_SOURCES = tests/impl/ipcq.cpp tests/tests-main.cpp
 tests_impl_ipcq_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_impl_ipcq_DEPENDENCIES = src/libfuxedo_internal.la

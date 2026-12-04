@@ -93,6 +93,7 @@ tmp/
 /tests/compat/fml16
 /tests/compat/view16
 /tests/impl/mib
+/tests/impl/endian
 /tests/impl/ipcq
 /tests/impl/tlog
 /tests/impl/qmtx

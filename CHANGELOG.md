@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- tpimport converts FML32/FML16 buffers from a peer of the other byte
+  order: the buffer magic doubles as the endianness marker and the
+  receiver swaps the header and every field value to host order
+  (nested buffers recursively), so a big-endian BBL and a
+  little-endian client can exchange FML buffers. Golden big-endian
+  wire images anchor the conversion in tests/impl/endian.
 - Runtime T_SERVER SET through the .TMIB service while the
   application runs (pinned on 12.2.2): TA_STATE=INA stops a server
   gracefully, DEA kills it (the reply carries no TA_ERROR, a platform
