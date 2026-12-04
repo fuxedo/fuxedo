@@ -6,6 +6,11 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [1.0.14] - 2026-12-04
 
 ### Added
+- The /Q MIB classes match the platform's APPQ_MIB field names: T_APPQ
+  GET reports the per-queue message count as TA_CURMSG, T_APPQMSG GET
+  carries the full message id string as TA_APPQMSGID, and T_APPQMSG
+  SET with TA_STATE=INV + TA_APPQMSGID deletes a message by id (the
+  queue-clearing diagnostic flow).
 - tpimport converts FML32/FML16 buffers from a peer of the other byte
   order: the buffer magic doubles as the endianness marker and the
   receiver swaps the header and every field value to host order

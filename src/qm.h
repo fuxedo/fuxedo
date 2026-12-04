@@ -92,6 +92,10 @@ struct dequeue_result {
 dequeue_result dequeue(const std::string &qspace, const std::string &qname,
                        const TPQCTL *ctl, bool peek, long wait_ms);
 
+// delete one message by its id (the file name); false when absent
+bool delete_msg(const std::string &qspace, const std::string &qname,
+                const std::string &id);
+
 std::vector<msg> list_msgs(const std::string &qspace,
                            const std::string &qname, bool with_payload);
 std::vector<std::string> list_queues(const std::string &qspace);

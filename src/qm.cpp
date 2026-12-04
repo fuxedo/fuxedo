@@ -621,6 +621,17 @@ dequeue_result dequeue(const std::string &qspace, const std::string &qname,
   }
 }
 
+bool delete_msg(const std::string &qspace, const std::string &qname,
+                const std::string &id) {
+  auto qdir = queue_dir(qspace, qname);
+  if (!is_msg_file(id)) {
+    return false;
+  }
+  flock_guard lock(qdir / LOCK_FILE, true);
+  std::error_code ec;
+  return fs::remove(qdir / id, ec) && !ec;
+}
+
 std::vector<msg> list_msgs(const std::string &qspace, const std::string &qname,
                            bool with_payload) {
   auto qdir = queue_dir(qspace, qname);
