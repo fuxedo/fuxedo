@@ -6,6 +6,15 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Runtime T_SERVER SET through the .TMIB service while the
+  application runs (pinned on 12.2.2): TA_STATE=INA stops a server
+  gracefully, DEA kills it (the reply carries no TA_ERROR, a platform
+  quirk), ACT boots it again, and TA_RESTART/TA_MAXGEN/TA_GRACE update
+  the live entry; unknown keys or values fail with TPESVCFAIL and
+  TA_ERROR=TAEINVAL. The C tpadmcall keeps refusing runtime SETs with
+  TPEPROTO, like the platform's library. Live T_SERVER GET accepts a
+  TA_SERVERNAME filter and replies carry TA_MORE, and a re-booted
+  server re-activates advertisements that a MIB stop had hidden.
 - tmboot honors DEPENDSON and SEQUENCE (pinned on 12.2.2):
   administrative servers boot first and alone, TMS before application
   servers, SEQUENCE low to high, and dependencies before dependents.

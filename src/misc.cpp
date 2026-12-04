@@ -116,3 +116,27 @@ std::string string_format(const char *fmt, ...) {
   }
   return out;
 }
+
+std::vector<std::string> split_clopt(const std::string &clopt) {
+  std::vector<std::string> tokens;
+  std::string cur;
+  bool inq = false;
+  for (char c : clopt) {
+    if (c == '"') {
+      inq = !inq;
+      continue;
+    }
+    if (::isspace(c) && !inq) {
+      if (!cur.empty()) {
+        tokens.push_back(cur);
+        cur.clear();
+      }
+    } else {
+      cur += c;
+    }
+  }
+  if (!cur.empty()) {
+    tokens.push_back(cur);
+  }
+  return tokens;
+}

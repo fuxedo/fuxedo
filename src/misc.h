@@ -38,6 +38,8 @@ void checked_copy(const char *src, char (&dst)[N]) {
   std::copy_n(src, size, dst);
 }
 
+std::vector<std::string> split_clopt(const std::string &clopt);
+
 template <typename T>
 std::string join(const T &container, const std::string &sep) {
   std::string result;
