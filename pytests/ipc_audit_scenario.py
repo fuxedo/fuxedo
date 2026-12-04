@@ -49,13 +49,13 @@ async def _conv():
     s2 = await post.msgsnd(msgsz__gt=0, msgsz__lt=2048)
     _record("first_data_send", lambda: _succeeded(s2))
 
-    r1 = await post.msgrcv(msgsz__gt=0, msgsz__lt=2048)
+    r1 = await post.msgrcv(retval__gt=0, retval__lt=2048)
     _record("first_reply", lambda: _succeeded(r1))
 
     s3 = await post.msgsnd(msgsz__gt=0, msgsz__lt=2048)
     _record("second_data_send", lambda: _succeeded(s3))
 
-    r2 = await post.msgrcv(msgsz__gt=0, msgsz__lt=2048)
+    r2 = await post.msgrcv(retval__gt=0, retval__lt=2048)
     _record("second_reply", lambda: _succeeded(r2))
 
     # a conversational exchange never touches the spill path
@@ -121,7 +121,7 @@ async def _fullq():
             break
     _record("file_message_fits",
             lambda: _succeeded(sent))
-    reply = await post.msgrcv(msgsz__gt=0)
+    reply = await post.msgrcv(retval__gt=0)
     _record("reply_arrives", lambda: _succeeded(reply))
 
 
