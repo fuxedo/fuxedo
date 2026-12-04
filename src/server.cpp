@@ -265,6 +265,10 @@ struct server_main {
 
 static std::unique_ptr<server_main> main_ptr;
 
+int fux::current_server_mib_index() {
+  return main_ptr ? static_cast<int>(main_ptr->mib_server) : -1;
+}
+
 namespace fux {
 bool is_server() { return main_ptr.get() != nullptr; }
 void (*poll_hook)() = nullptr;
@@ -637,8 +641,10 @@ static void execute(server_thread *tp) {
   } else {
     fux::callinfo::set_dispatch(nullptr);
   }
+  auto &srvrec = main_ptr->m_.servers().at(main_ptr->mib_server);
+  checked_copy(tpsvcinfo.name, srvrec.currservice);
   if (setjmp(tp->tpreturn_env) == 0) {
-    auto &tracerec = main_ptr->m_.servers().at(main_ptr->mib_server);
+    auto &tracerec = srvrec;
     fux::trace::enable(tracerec.tracelvl[0] != '\0');
     fux::trace::event("{ tpservice({\"%s\", %ld, %ld})", tpsvcinfo.name,
                       tpsvcinfo.flags, tpsvcinfo.len);
@@ -650,6 +656,9 @@ static void execute(server_thread *tp) {
   }
   fux::callinfo::set_dispatch(nullptr);
   fux::trace::event("} tpservice");
+  srvrec.currservice[0] = '\0';
+  __sync_add_and_fetch(&srvrec.numreq, 1);
+  main_ptr->m_.stats().numreq++;
 }
 
 static void dispatch() {

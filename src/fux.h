@@ -124,6 +124,11 @@ struct identity {
 // SETs apply to the live application instead of being refused
 int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags);
 
+// the calling process's own server entry in the bulletin board, or -1
+// in a client (server.cpp); lets the transaction layer attribute
+// per-server statistics
+int current_server_mib_index();
+
 class fml32buf {
  public:
   fml32buf() {}

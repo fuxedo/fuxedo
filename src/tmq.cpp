@@ -134,6 +134,12 @@ int exec_enqueue(const char *qspace, const char *qname, TPQCTL *ctl,
       std::copy_n(id.c_str(), std::min(id.size(), (size_t)TMMSGIDLEN - 1),
                   ctl->msgid);
     }
+    // /Q works without a bulletin board too; count only when one is
+    // attached
+    try {
+      getmib().stats().numenq++;
+    } catch (const std::exception &) {
+    }
     fux::atmi::reset_tperrno();
     return 0;
   } catch (const fux::qm::qm_error &e) {
@@ -171,6 +177,10 @@ int exec_dequeue(const char *qspace, const char *qname, TPQCTL *ctl,
     }
     if (len != nullptr) {
       *len = result.m.payload.size();
+    }
+    try {
+      getmib().stats().numdeq++;
+    } catch (const std::exception &) {
     }
 
     if ((ctl->flags & TPQMSGID) != 0) {

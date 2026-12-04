@@ -6,6 +6,19 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [1.0.14] - 2026-12-04
 
 ### Added
+- The MIB exposes IPC queue and runtime statistics the way the
+  platform's TM_MIB does. A new T_MSG class reports every queue's
+  msqid, message count, current and maximum bytes, and last
+  send/receive pids, read straight from msgctl and /proc/sysvipc/msg
+  with no fuxedo-side accounting. T_MACHINE carries the domain
+  counters (requests dispatched, enqueues, dequeues, transactions
+  begun/committed/aborted) and the current accesser/client/GTT counts;
+  T_DOMAIN reports the defined queue/service/server counts; T_SERVER
+  gains the request and reply queue ids, per-server request and
+  transaction counters, and the service currently dispatching. The
+  counters live in the bulletin board and are maintained at the
+  dispatch, transaction, and /Q choke points; tuxmon runs against
+  fuxedo unmodified.
 - The /Q MIB classes match the platform's APPQ_MIB field names: T_APPQ
   GET reports the per-queue message count as TA_CURMSG, T_APPQMSG GET
   carries the full message id string as TA_APPQMSGID, and T_APPQMSG

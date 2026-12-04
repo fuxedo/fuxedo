@@ -677,6 +677,7 @@ static uint64_t fingerprint_of(const fux::cfg::domain &cfg) {
     fp *= 1099511628211ULL;
   };
   mix(cfg.ipckey);
+  mix(sizeof(mibmem));  // a layout change must not attach to a stale segment
   mix(cfg.maxservers);
   mix(cfg.maxservices);
   mix(cfg.maxqueues);
