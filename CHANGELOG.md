@@ -6,6 +6,19 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Field tables accept the ptr, view32, and mbstring type names the
+  platform allows, so application tables declaring them load instead
+  of failing every Fldid32 with a parse error; buffer operations on
+  those types report a clean error rather than undefined behavior.
+
+### Fixed
+- CFchg32/CFget32 conversions to and from CARRAY follow the platform
+  byte for byte (pinned on 12.2.2): a carray target keeps the exact
+  length with no string terminator (an 11-byte value with embedded
+  NULs survives a round trip as 11 bytes), a number converted to
+  carray is its decimal text without a terminator, and a string field
+  read as carray strips its terminator. Before, carray round trips
+  grew by one or two bytes.
 - The bundle ships udataobj/Usysfl32, the system field table
   (SRVCNM and friends), so FIELDTBLS32=Usysfl32 resolves the way
   applications and generated tool wrappers expect.

@@ -517,9 +517,13 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
     COPY_N(static_cast<long>(from));                         \
   } else if (totype == FLD_DOUBLE) {                         \
     COPY_N(static_cast<double>(from));                       \
-  } else if (totype == FLD_STRING || totype == FLD_CARRAY) { \
+  } else if (totype == FLD_STRING) {                         \
     toval = numtostr(from);                                  \
     *tolen = toval.size() + 1;                               \
+  } else if (totype == FLD_CARRAY) {                         \
+    /* carray is opaque bytes: exact length, no terminator */ \
+    toval = numtostr(from);                                  \
+    *tolen = toval.size();                                   \
   } else {                                                   \
     FERROR(FEBADOP, "");                                     \
     return nullptr;                                          \
@@ -536,9 +540,13 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
     COPY_N(static_cast<long>(atol(from.c_str())));           \
   } else if (totype == FLD_DOUBLE) {                         \
     COPY_N(static_cast<double>(atof(from.c_str())));         \
-  } else if (totype == FLD_STRING || totype == FLD_CARRAY) { \
+  } else if (totype == FLD_STRING) {                         \
     toval = from;                                            \
     *tolen = from.size() + 1;                                \
+  } else if (totype == FLD_CARRAY) {                         \
+    /* carray is opaque bytes: exact length, no terminator */ \
+    toval = from;                                            \
+    *tolen = from.size();                                    \
   } else {                                                   \
     FERROR(FEBADOP, "");                                     \
     return nullptr;                                          \
@@ -549,10 +557,14 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
         if (fromtype == FLD_SHORT) {
           TYPCVT(*reinterpret_cast<short *>(fromval));
         } else if (fromtype == FLD_CHAR) {
-          if (totype == FLD_STRING || totype == FLD_CARRAY) {
+          if (totype == FLD_STRING) {
             toval.resize(1);
             toval[0] = *fromval;
             *tolen = toval.size() + 1;
+          } else if (totype == FLD_CARRAY) {
+            toval.resize(1);
+            toval[0] = *fromval;
+            *tolen = 1;
           } else {
             TYPCVT(*reinterpret_cast<char *>(fromval));
           }

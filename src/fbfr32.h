@@ -771,8 +771,8 @@ struct Fbfr32 {
         return flen;
       case FLD_FML32:
         return Fused32(reinterpret_cast<FBFR32 *>(data));
-      default:                    // LCOV_EXCL_LINE
-        __builtin_unreachable();  // LCOV_EXCL_LINE
+      default:
+        throw std::runtime_error("unsupported field type");
     }
   }
 
@@ -813,8 +813,8 @@ struct Fbfr32 {
       case FLD_CARRAY:
       case FLD_FML32:
         return reinterpret_cast<fieldn *>(field)->flen;
-      default:                    // LCOV_EXCL_LINE
-        __builtin_unreachable();  // LCOV_EXCL_LINE
+      default:
+        throw std::runtime_error("unsupported field type");
     }
   }
 

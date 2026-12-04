@@ -2306,3 +2306,46 @@ TEST_CASE("Fextread32 error conventions", "[fml32]") {
 
   tpfree(reinterpret_cast<char *>(fbfr));
 }
+
+TEST_CASE("CFchg32/CFget32 carray conversion lengths", "[fml32]") {
+  // pinned on 12.2.2: carray is opaque bytes - conversions to a carray
+  // target keep the exact length with no string terminator, and a
+  // string field read as carray strips its terminator
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 4096);
+  auto CA = Fmkfldid32(FLD_CARRAY, 6);
+  auto ST = Fmkfldid32(FLD_STRING, 5);
+  char data[11] = "string";
+  data[6] = 0;
+  memcpy(data + 7, "hren", 4);
+  char out[64];
+  FLDLEN32 len;
+
+  REQUIRE(CFchg32(fbfr, CA, 0, data, 11, FLD_CARRAY) == 1);
+  len = sizeof(out);
+  REQUIRE(CFget32(fbfr, CA, 0, out, &len, FLD_CARRAY) == 1);
+  REQUIRE(len == 11);
+  REQUIRE(memcmp(out, data, 11) == 0);
+
+  long l = 42;
+  REQUIRE(CFchg32(fbfr, CA, 0, reinterpret_cast<char *>(&l), 0, FLD_LONG) ==
+          1);
+  len = sizeof(out);
+  REQUIRE(CFget32(fbfr, CA, 0, out, &len, FLD_CARRAY) == 1);
+  REQUIRE(len == 2);
+  REQUIRE(memcmp(out, "42", 2) == 0);
+
+  REQUIRE(CFchg32(fbfr, ST, 0, DECONST("abc"), 3, FLD_CARRAY) == 1);
+  len = sizeof(out);
+  REQUIRE(CFget32(fbfr, ST, 0, out, &len, FLD_CARRAY) == 1);
+  REQUIRE(len == 3);
+  REQUIRE(memcmp(out, "abc", 3) == 0);
+
+  char nonul[3] = {'x', 'y', 'z'};
+  REQUIRE(CFchg32(fbfr, CA, 0, nonul, 3, FLD_CARRAY) == 1);
+  len = sizeof(out);
+  REQUIRE(CFget32(fbfr, CA, 0, out, &len, FLD_CARRAY) == 1);
+  REQUIRE(len == 3);
+  REQUIRE(memcmp(out, nonul, 3) == 0);
+
+  tpfree(reinterpret_cast<char *>(fbfr));
+}
