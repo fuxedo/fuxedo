@@ -141,6 +141,27 @@ surface, and the API reference documents each call with tested
 examples.</td></tr>
 </table>
 
+<h3>Boot and shutdown ordering</h3>
+<p>tmboot brings the domain up the way the platform does (pinned on
+12.2.2): administrative servers first and alone, TMS servers before
+their group's application servers, servers with a SEQUENCE parameter
+low to high, and DEPENDSON dependencies before their dependents.
+DEPENDSON takes comma-separated tokens - <code>GRP.SRV</code>, a bare
+server name from the same group, or a bare group name for all its
+servers. <code>tmboot -p num</code> boots up to num servers in
+parallel (0 means 32) without breaking dependency order, and
+<code>tmboot -w</code> skips the per-server initialization wait
+entirely. When a server with dependents fails to boot, tmboot asks
+before starting them - the platform's -y does not answer that prompt,
+and neither does ours.</p>
+<p>tmshutdown walks the other way: application servers without
+SEQUENCE in reverse configuration order, SEQUENCE servers high to
+low, TMS, administrative servers last. The default per-server wait is
+unbounded, like the platform's; <code>tmshutdown -w delay</code>
+bounds it and escalates to SIGTERM and then SIGKILL, reporting the
+timeout and the escalation per server and exiting non-zero when force
+was needed.</p>
+
 <h2>Not prioritized yet</h2>
 
 <p>Nothing on this list is refused work; it is work ordered by demand.

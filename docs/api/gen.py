@@ -1118,7 +1118,14 @@ the full 64 bits; only the exported representation narrows.</p>""",
                           "encoding."),
             ("TPEOS", "Platform failure, including a short ostr."),
         ],
-        "notes": None,
+        "notes": """
+<p><strong>The 32-bit long trap.</strong> A FLD_LONG is a C long
+(64-bit) in memory and on local calls, but the portable encoding
+carries 32 bits: 2147483648 exports fine and reads back as
+-2147483648, and a value outside [-2^31, 2^32-1] fails the export
+with TPESYSTEM. If a value must survive an export unchanged, keep it
+inside 32 bits or split it across two fields. Embedded buffers narrow
+recursively. TPEX_XDR64LONG (22.x) disables the narrowing.</p>""",
         "versions": "Unknown flag bits are rejected with TPEINVAL on "
                     "12.2 and accepted on 22.1. TPEX_XDR64LONG only "
                     "exists in the 22.x headers. The 32-bit long "
