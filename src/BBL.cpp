@@ -230,7 +230,10 @@ extern "C" void TMIB(TPSVCINFO *svcinfo) {
   fux::fml32buf rq(svcinfo);
   fux::fml32buf rs;
 
-  tpadmcall(rq.ptr(), rs.ptrptr(), 0);
+  // MIB failures fail the call; the reply carries TA_ERROR/TA_STATUS
+  if (tpadmcall(rq.ptr(), rs.ptrptr(), 0) == -1) {
+    fux::tpreturn(TPFAIL, 0, rs);
+  }
 
   fux::tpreturn(TPSUCCESS, 0, rs);
 }

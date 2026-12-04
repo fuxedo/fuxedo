@@ -1093,7 +1093,12 @@ service chain reads the reply queue from the dequeued message.</p>""",
 suitable for files, pipes, or byte streams; <code>tpimport()</code>
 rebuilds the buffer from that form. *olen carries the size of ostr on
 entry and receives the written length. The export preserves the type,
-so the rebuilt buffer needs no tpalloc from the caller.</p>""",
+so the rebuilt buffer needs no tpalloc from the caller.</p>
+<p>The portable form carries FLD_LONG values as 32 bits, like the
+platform: anything in [-2^31, 2^32-1] exports and reads back
+sign-extended from bit 31 (2147483648 round-trips to -2147483648),
+and a wider value fails the export. Local calls and /Q storage keep
+the full 64 bits; only the exported representation narrows.</p>""",
         "args": [
             ("ibuf, ilen", "Source buffer and length; ilen 0 for "
                            "self-describing types."),
@@ -1104,18 +1109,24 @@ so the rebuilt buffer needs no tpalloc from the caller.</p>""",
         "flags": [
             ("TPEX_STRING", "Export in the readable text form instead "
                             "of the binary form."),
-            ("TPEX_XDR64LONG", "64-bit long encoding (22.x headers "
-                               "only)."),
+            ("TPEX_XDR64LONG", "Keep 64-bit longs in the export "
+                               "(22.x only)."),
         ],
         "errors": [
             ("TPEINVAL", "Bad buffer, sizes, or flags."),
-            ("TPEOS, TPESYSTEM", "Platform failure, including a short "
-                                 "ostr."),
+            ("TPESYSTEM", "A FLD_LONG value does not fit the 32-bit "
+                          "encoding."),
+            ("TPEOS", "Platform failure, including a short ostr."),
         ],
         "notes": None,
         "versions": "Unknown flag bits are rejected with TPEINVAL on "
                     "12.2 and accepted on 22.1. TPEX_XDR64LONG only "
-                    "exists in the 22.x headers.",
+                    "exists in the 22.x headers. The 32-bit long "
+                    "narrowing is pinned on 12.2 for FML32 and FML, "
+                    "embedded buffers included. The byte-level encoding "
+                    "itself is fuxedo's own: exported data is not "
+                    "interchangeable with the platform's files, only "
+                    "the value semantics match.",
         "example": ("buffers.c", "tpexport"),
         "see_also": ["tpimport", "tpalloc"],
     },
@@ -1588,17 +1599,22 @@ the author's blog</a>.</p>""",
                     "maxlen);",
         "description": """
 <p>Fget32() copies the value of one occurrence into the caller's
-storage. loc must hold the field's value (for STRING, maxlen bytes);
-fixed-size fields ignore maxlen. Returns -1 with Ferror32 FNOTPRES
-when the occurrence does not exist.</p>""",
+storage. maxlen is the size of loc: a value that does not fit fails
+with FNOSPACE and leaves *maxlen untouched. A maxlen of zero means
+"no limit" and a NULL maxlen is accepted for every field type - the
+caller vouches for the storage then. On success *maxlen receives the
+value's length. Returns -1 with Ferror32 FNOTPRES when the occurrence
+does not exist.</p>""",
         "args": [
             ("fbfr", "The FML32 buffer."),
             ("fieldid, oc", "Field and zero-based occurrence."),
-            ("loc, maxlen", "Output storage and its size."),
+            ("loc, maxlen", "Output storage and its size; zero or NULL "
+                            "maxlen disables the size check."),
         ],
         "flags": None,
         "errors": [
             ("FNOTPRES", "The field or occurrence is not present."),
+            ("FNOSPACE", "The value does not fit in *maxlen bytes."),
             ("FEINVAL", "Bad field id."),
             ("FNOTFLD", "fbfr is not an FML32 buffer."),
         ],
@@ -1607,7 +1623,8 @@ when the occurrence does not exist.</p>""",
 in Ferror32. The portable check is <code>!= -1</code>; see the
 <a href="/api/fml32/">FML32 model</a> for why a boolean test is
 wrong here.</p>""",
-        "versions": None,
+        "versions": "The zero/NULL maxlen handling and the "
+                    "untouched-on-failure rule are pinned on 12.2.2.",
         "example": ("fmldemo.c", "Fget32"),
         "see_also": ["Fnext32", "Flen32", "Fchg32"],
     },

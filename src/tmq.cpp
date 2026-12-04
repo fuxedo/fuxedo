@@ -235,7 +235,7 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
       return -1;
     }
     payload.resize(used);
-    if (tpexport(data, len, &payload[0], &used, 0) == -1) {
+    if (fux::mem::tpexport_raw(data, len, &payload[0], &used, 0) == -1) {
       return -1;
     }
     payload.resize(used);

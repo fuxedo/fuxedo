@@ -171,7 +171,7 @@ static void forward_loop() {
       long used = fux::mem::bufsize(data, len);
       if (used > 0) {
         wire.resize(used);
-        if (tpexport(data, len, &wire[0], &used, 0) != -1) {
+        if (fux::mem::tpexport_raw(data, len, &wire[0], &used, 0) != -1) {
           wire.resize(used);
           TPQCTL rctl = {};
           fux::tmq::exec_enqueue(g_qspace.c_str(), ctl.replyqueue, &rctl,

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <vector>
 
 #include "callinfo.h"
 #include "tpmem.h"
@@ -302,15 +303,24 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
   return 1;
 }
 
-int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
+namespace {
+
+// The machine-independent encoding narrows FLD_LONG to 32 bits (see
+// fml32narrow32); applied to a staged copy, never the caller's buffer.
+int narrow_image(const char *type, char *data) {
+  if (strncmp(type, "FML32", sizeof(((tpmem *)nullptr)->type)) == 0) {
+    return fml32narrow32(reinterpret_cast<Fbfr32 *>(data));
+  }
+  if (strncmp(type, "FML", sizeof(((tpmem *)nullptr)->type)) == 0) {
+    return fml16narrow32(data);
+  }
+  return 1;
+}
+
+int export_common(char *ibuf, long ilen, char *ostr, long *olen, long flags,
+                  bool narrow) {
   if (ibuf == nullptr || ostr == nullptr || olen == nullptr) {
     TPERROR(TPEINVAL, "Invalid arguments");
-    return -1;
-  }
-  if (!fux::compat::is221 && (flags & ~TPEX_STRING) != 0) {
-    // 12.x rejects unknown flag bits (including 22.x-only TPEX_XDR64LONG);
-    // 22.x accepts and ignores them
-    TPERROR(TPEINVAL, "Invalid flags");
     return -1;
   }
 
@@ -333,18 +343,47 @@ int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
     return -1;
   }
 
+  const char *image = reinterpret_cast<char *>(mem) + offsetof(tpmem, type);
   if (flags & TPEX_STRING) {
-    auto n = base64encode(reinterpret_cast<char *>(mem) + offsetof(tpmem, type),
-                          used, ostr, *olen);
+    std::vector<char> stage(used);
+    std::copy_n(image, used, stage.data());
+    if (narrow &&
+        narrow_image(mem->type, stage.data() + fux::mem::headersize()) == -1) {
+      TPERROR(TPESYSTEM, "FLD_LONG value does not fit 32 bits");
+      return -1;
+    }
+    auto n = base64encode(stage.data(), used, ostr, *olen);
     ostr[n] = '\0';
   } else {
-    std::copy_n(reinterpret_cast<char *>(mem) + offsetof(tpmem, type), used,
-                ostr);
+    std::copy_n(image, used, ostr);
+    if (narrow &&
+        narrow_image(mem->type, ostr + fux::mem::headersize()) == -1) {
+      TPERROR(TPESYSTEM, "FLD_LONG value does not fit 32 bits");
+      return -1;
+    }
   }
 
   *olen = needed;
   fux::atmi::reset_tperrno();
   return 1;
+}
+
+}  // namespace
+
+int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
+  if (!fux::compat::is221 && (flags & ~TPEX_STRING) != 0) {
+    // 12.x rejects unknown flag bits (including 22.x-only TPEX_XDR64LONG);
+    // 22.x accepts and ignores them
+    TPERROR(TPEINVAL, "Invalid flags");
+    return -1;
+  }
+  // 22.x's TPEX_XDR64LONG opts out of the 32-bit long encoding
+  bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
+  return export_common(ibuf, ilen, ostr, olen, flags, narrow);
+}
+
+int tpexport_raw(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
+  return export_common(ibuf, ilen, ostr, olen, flags, false);
 }
 
 void setowner(char *ptr, char **owner) { memptr(ptr)->owner = owner; }

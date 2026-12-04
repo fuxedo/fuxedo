@@ -121,6 +121,24 @@ def test_set_updates_and_invalid_deletes():
         assert out["TA_SRVGRP"] == ["GROUP1"]
 
 
+def test_offline_states_and_no_synthesized_servers():
+    # pinned on Oracle 12.2.2 with the application down: the file view
+    # reports INACTIVE everywhere and lists only the configured SERVERS
+    # entries - no BBL/TMS rows (those appear once the domain boots)
+    with scratch("tpadmcall-offline") as dir:
+        tuxconfig = dir / "tuxconfig"
+        os.environ["TUXCONFIG"] = str(tuxconfig)
+        _populate()
+
+        out = t.tpadmcall({"TA_CLASS": "T_MACHINE", "TA_OPERATION": "GET"}).data
+        assert out["TA_STATE"] == ["INACTIVE"]
+        out = t.tpadmcall({"TA_CLASS": "T_DOMAIN", "TA_OPERATION": "GET"}).data
+        assert out["TA_STATE"] == ["INACTIVE"]
+        out = t.tpadmcall({"TA_CLASS": "T_SERVER", "TA_OPERATION": "GET"}).data
+        assert set(out["TA_SRVID"]) == {1, 2}
+        assert set(out["TA_STATE"]) == {"INACTIVE"}
+
+
 def _populate():
     t.tpadmcall({
         "TA_CLASS": "T_DOMAIN", "TA_OPERATION": "SET", "TA_STATE": "NEW",

@@ -145,16 +145,19 @@ int Fget32(FBFR32 *fbfr, FLDID32 fieldid,
 <h2>Description</h2>
 
 <p>Fget32() copies the value of one occurrence into the caller's
-storage. loc must hold the field's value (for STRING, maxlen bytes);
-fixed-size fields ignore maxlen. Returns -1 with Ferror32 FNOTPRES
-when the occurrence does not exist.</p>
+storage. maxlen is the size of loc: a value that does not fit fails
+with FNOSPACE and leaves *maxlen untouched. A maxlen of zero means
+"no limit" and a NULL maxlen is accepted for every field type - the
+caller vouches for the storage then. On success *maxlen receives the
+value's length. Returns -1 with Ferror32 FNOTPRES when the occurrence
+does not exist.</p>
 
 <h2>Arguments</h2>
 <table>
 <tr><th>Argument</th><th>Description</th></tr>
 <tr><td>fbfr</td><td>The FML32 buffer.</td></tr>
 <tr><td>fieldid, oc</td><td>Field and zero-based occurrence.</td></tr>
-<tr><td>loc, maxlen</td><td>Output storage and its size.</td></tr>
+<tr><td>loc, maxlen</td><td>Output storage and its size; zero or NULL maxlen disables the size check.</td></tr>
 </table>
 
 
@@ -162,6 +165,7 @@ when the occurrence does not exist.</p>
 <table>
 <tr><th>Code</th><th>Description</th></tr>
 <tr><td>FNOTPRES</td><td>The field or occurrence is not present.</td></tr>
+<tr><td>FNOSPACE</td><td>The value does not fit in *maxlen bytes.</td></tr>
 <tr><td>FEINVAL</td><td>Bad field id.</td></tr>
 <tr><td>FNOTFLD</td><td>fbfr is not an FML32 buffer.</td></tr>
 </table>
@@ -173,6 +177,8 @@ in Ferror32. The portable check is <code>!= -1</code>; see the
 <a href="/api/fml32/">FML32 model</a> for why a boolean test is
 wrong here.</p>
 
+<h2>12.2 vs 22.1</h2>
+<p>The zero/NULL maxlen handling and the untouched-on-failure rule are pinned on 12.2.2.</p>
 
 <h2>Example</h2>
 <p class="example-file">Full source: <code>docs/api/examples/fmldemo.c</code>

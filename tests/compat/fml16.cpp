@@ -348,3 +348,47 @@ TEST_CASE("16-bit field boundary values", "[fml16]") {
 
   Ffree(fb);
 }
+
+TEST_CASE("tpexport narrows FLD_LONG to 32 bits", "[fml16]") {
+  auto *fb = (FBFR *)tpalloc((char *)"FML", (char *)"*", 2048);
+  REQUIRE(fb != nullptr);
+  auto *copy = (FBFR *)tpalloc((char *)"FML", (char *)"*", 2048);
+  REQUIRE(copy != nullptr);
+
+  // same 32-bit wire encoding as FML32: [-2^31, 2^32-1] exports and
+  // reads back sign-extended from bit 31, wider values fail
+  FLDID id = mk(FLD_LONG, 21);
+  struct {
+    long in;
+    long out;
+  } cases[] = {
+      {2147483647L, 2147483647L},  {-1L, -1L},
+      {2147483648L, -2147483648L}, {4294967295L, -1L},
+      {-2147483648L, -2147483648L},
+  };
+  char ostr[4 * 1024];
+  for (auto &c : cases) {
+    REQUIRE(Fchg(fb, id, 0, reinterpret_cast<char *>(&c.in), 0) == 1);
+    long olen = sizeof(ostr);
+    REQUIRE(tpexport((char *)fb, 0, ostr, &olen, 0) == 1);
+    long ilen = 0;
+    REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
+            -1);
+    long v = 0;
+    FLDLEN len = 0;
+    REQUIRE(Fget(copy, id, 0, reinterpret_cast<char *>(&v), &len) == 1);
+    REQUIRE(v == c.out);
+    REQUIRE(Fdel(fb, id, 0) == 1);
+  }
+
+  for (long bad : {4294967296L, -2147483649L, 4886718345L}) {
+    REQUIRE(Fchg(fb, id, 0, reinterpret_cast<char *>(&bad), 0) == 1);
+    long olen = sizeof(ostr);
+    REQUIRE(tpexport((char *)fb, 0, ostr, &olen, 0) == -1);
+    REQUIRE(tperrno == TPESYSTEM);
+    REQUIRE(Fdel(fb, id, 0) == 1);
+  }
+
+  tpfree((char *)fb);
+  tpfree((char *)copy);
+}

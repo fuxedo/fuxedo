@@ -48,3 +48,7 @@ inline size_t fml16used(void *mem) {
   auto *h = static_cast<fbfr16 *>(mem);
   return h->len;
 }
+
+// 32-bit long narrowing for the machine-independent encoding; defined
+// in fml16.cpp, -1 when a long value is out of range
+int fml16narrow32(void *mem);

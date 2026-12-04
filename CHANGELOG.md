@@ -10,6 +10,31 @@ All notable changes to Fuxedo are documented here. The format follows
   platform allows, so application tables declaring them load instead
   of failing every Fldid32 with a parse error; buffer operations on
   those types report a clean error rather than undefined behavior.
+- tpadm.h defines the TAE* MIB error codes (TAEAPP through TAEUNIQ).
+
+### Fixed
+- tpexport encodes FLD_LONG as 32 bits like the platform's
+  machine-independent format (pinned on 12.2.2 for FML32 and FML):
+  values in [-2^31, 2^32-1] export and read back sign-extended from
+  bit 31, so 2147483648 round-trips to -2147483648, and wider values
+  fail with TPESYSTEM. Embedded buffers narrow recursively. Local IPC
+  and /Q persistence keep the full 64 bits - only the exported
+  representation narrows. TPEX_XDR64LONG (22.x) opts out.
+- Fget32/Fget length handling matches the platform (pinned on
+  12.2.2): a zero *len means "no limit" and returns the actual
+  length, a NULL length pointer is accepted for every field type,
+  and a FNOSPACE failure leaves the caller's *len untouched. Before,
+  zero or NULL lengths failed with FNOSPACE on fixed-size fields.
+- MIB state strings are the platform's full words: T_MACHINE and
+  T_DOMAIN report ACTIVE while the application runs and INACTIVE
+  from the offline file view (they previously reported a hardcoded
+  abbreviation even with the domain up), and T_SERVER reports
+  SUSPENDED for suspended servers.
+- .TMIB answers MIB failures the way the platform does (pinned on
+  12.2.2): the call fails TPESVCFAIL and the reply carries TA_ERROR,
+  TA_STATUS, and TA_BADFLD (a missing TA_CLASS reports
+  TA_ERROR=TAEINVAL). Before, the service returned success with an
+  empty reply.
 
 ### Fixed
 - CFchg32/CFget32 conversions to and from CARRAY follow the platform

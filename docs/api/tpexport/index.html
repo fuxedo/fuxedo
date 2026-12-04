@@ -149,6 +149,11 @@ suitable for files, pipes, or byte streams; <code>tpimport()</code>
 rebuilds the buffer from that form. *olen carries the size of ostr on
 entry and receives the written length. The export preserves the type,
 so the rebuilt buffer needs no tpalloc from the caller.</p>
+<p>The portable form carries FLD_LONG values as 32 bits, like the
+platform: anything in [-2^31, 2^32-1] exports and reads back
+sign-extended from bit 31 (2147483648 round-trips to -2147483648),
+and a wider value fails the export. Local calls and /Q storage keep
+the full 64 bits; only the exported representation narrows.</p>
 
 <h2>Arguments</h2>
 <table>
@@ -162,19 +167,20 @@ so the rebuilt buffer needs no tpalloc from the caller.</p>
 <table>
 <tr><th>Flag</th><th>Description</th></tr>
 <tr><td>TPEX_STRING</td><td>Export in the readable text form instead of the binary form.</td></tr>
-<tr><td>TPEX_XDR64LONG</td><td>64-bit long encoding (22.x headers only).</td></tr>
+<tr><td>TPEX_XDR64LONG</td><td>Keep 64-bit longs in the export (22.x only).</td></tr>
 </table>
 
 <h2>Errors (tperrno)</h2>
 <table>
 <tr><th>Code</th><th>Description</th></tr>
 <tr><td>TPEINVAL</td><td>Bad buffer, sizes, or flags.</td></tr>
-<tr><td>TPEOS, TPESYSTEM</td><td>Platform failure, including a short ostr.</td></tr>
+<tr><td>TPESYSTEM</td><td>A FLD_LONG value does not fit the 32-bit encoding.</td></tr>
+<tr><td>TPEOS</td><td>Platform failure, including a short ostr.</td></tr>
 </table>
 
 
 <h2>12.2 vs 22.1</h2>
-<p>Unknown flag bits are rejected with TPEINVAL on 12.2 and accepted on 22.1. TPEX_XDR64LONG only exists in the 22.x headers.</p>
+<p>Unknown flag bits are rejected with TPEINVAL on 12.2 and accepted on 22.1. TPEX_XDR64LONG only exists in the 22.x headers. The 32-bit long narrowing is pinned on 12.2 for FML32 and FML, embedded buffers included. The byte-level encoding itself is fuxedo's own: exported data is not interchangeable with the platform's files, only the value semantics match.</p>
 
 <h2>Example</h2>
 <p class="example-file">Full source: <code>docs/api/examples/buffers.c</code>

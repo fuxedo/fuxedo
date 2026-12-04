@@ -556,8 +556,9 @@ struct Fbfr32 {
 
     auto len = flength(field);
     if (maxlen != nullptr) {
-      if (*maxlen < len) {
-        *maxlen = len;
+      // a zero *maxlen means "no limit"; on FNOSPACE the platform
+      // leaves *maxlen untouched (pinned on 12.2.2)
+      if (*maxlen != 0 && *maxlen < len) {
         FERROR(FNOSPACE, "");
         return -1;
       }
@@ -898,3 +899,35 @@ inline void fml32reinit(void *mem, size_t size) {
 inline void fml32finit(void *mem) { reinterpret_cast<Fbfr32 *>(mem)->finit(); }
 
 inline size_t fml32used(void *mem) { return reinterpret_cast<Fbfr32 *>(mem)->used(); }
+
+// The machine-independent buffer encoding (tpexport, /WS and /domain
+// links) carries FLD_LONG as 32 bits: values in [-2^31, 2^32-1] pass
+// and read back sign-extended from bit 31, wider values fail. Pinned
+// on 12.2.2. Rewrites every long in place; -1 when a value is out of
+// range and the buffer is left partially rewritten (callers stage a
+// copy, never the caller's buffer).
+inline int fml32narrow32(Fbfr32 *fb) {
+  return fb->iterate([](fieldhead *it, FLDOCC32) -> int {
+    switch (fux_fldtype32(it->fieldid)) {
+      case FLD_LONG: {
+        auto f = reinterpret_cast<field16b *>(it);
+        long v = f->l();
+        if (v < -2147483648L || v > 4294967295L) {
+          return -1;
+        }
+        long nv = static_cast<long>(static_cast<int32_t>(v));
+        memcpy(f->data, &nv, sizeof(nv));
+        return 0;
+      }
+      case FLD_FML32: {
+        auto f = reinterpret_cast<fieldn *>(it);
+        // iterate reads 1 as "buffer shrank, stay put" - only -1 may
+        // propagate
+        return fml32narrow32(reinterpret_cast<Fbfr32 *>(f->data)) == -1 ? -1
+                                                                        : 0;
+      }
+      default:
+        return 0;
+    }
+  });
+}
