@@ -63,7 +63,7 @@ static void TMQ(TPSVCINFO *svcinfo) {
       // wire carries export bytes
       std::string wire(len + 128, '\0');
       long elen = wire.size();
-      if (tpexport(data, len, &wire[0], &elen, 0) == -1) {
+      if (fux::mem::tpexport_raw(data, len, &wire[0], &elen, 0) == -1) {
         rc = -1;
         ctl.diagnostic = QMEOS;
       } else {

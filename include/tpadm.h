@@ -20,6 +20,19 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags);
 #define TAUPDATED 1
 #define TAPARTIAL 2
 
+// TA_ERROR failure codes; values match Oracle Tuxedo 12.2 tpadm.h
+#define TAEAPP -1
+#define TAECONFIG -2
+#define TAEINVAL -3
+#define TAEOS -4
+#define TAEPERM -5
+#define TAEPREIMAGE -6
+#define TAEPROTO -7
+#define TAEREQUIRED -8
+#define TAESUPPORT -9
+#define TAESYSTEM -10
+#define TAEUNIQ -11
+
 // Generic MIB(5) flags for the TA_FLAGS attribute. Values match Oracle
 // Tuxedo 12.2 tpadm.h.
 #define MIB_PREIMAGE 0x00000001

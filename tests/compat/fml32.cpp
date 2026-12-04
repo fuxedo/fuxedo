@@ -671,16 +671,17 @@ TEST_CASE_METHOD(FieldFixture, "Fget32", "[fml32]") {
 
   len = 1;
   REQUIRE((Fget32(fbfr, fld_long, 0, buf, &len) == -1 && Ferror32 == FNOSPACE));
+  // failure leaves the caller's length untouched
+  REQUIRE(len == 1);
   len = sizeof(buf);
   REQUIRE(Fget32(fbfr, fld_long, 0, buf, &len) == 1);
   REQUIRE(reinterpret<long>(buf) == l);
 
+  // a zero length means "no limit" and the actual length comes back
   len = 0;
-  // FIXME
-  // Tuxedo does not check len==0 for FLD_CHAR
-  //  REQUIRE(Fget32(fbfr, fld_char, 0, buf, &len) == -1);
-  //  REQUIRE(Ferror32 == FNOSPACE);
-  //  REQUIRE(len == sizeof(char));
+  REQUIRE(Fget32(fbfr, fld_char, 0, buf, &len) == 1);
+  REQUIRE(len == sizeof(char));
+  REQUIRE(reinterpret<char>(buf) == c);
   len = sizeof(buf);
   REQUIRE(Fget32(fbfr, fld_char, 0, buf, &len) == 1);
   REQUIRE(reinterpret<char>(buf) == c);
@@ -2025,6 +2026,79 @@ TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport binary into smaller buffer",
 #ifndef ATMI_H
   REQUIRE(fbuffers_equal(fbfr, copy));
 #endif
+}
+
+TEST_CASE_METHOD(FieldFixture, "tpexport narrows FLD_LONG to 32 bits",
+                 "[fml32]") {
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 2 * 1024);
+  REQUIRE(fbfr != nullptr);
+  auto copy = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 2 * 1024);
+  REQUIRE(copy != nullptr);
+
+  // the machine-independent encoding carries longs as 32 bits: values
+  // in [-2^31, 2^32-1] export and read back sign-extended from bit 31
+  struct {
+    long in;
+    long out;
+  } cases[] = {
+      {2147483647L, 2147483647L},   {-1L, -1L},
+      {2147483648L, -2147483648L},  {4294967295L, -1L},
+      {-2147483648L, -2147483648L},
+  };
+  char ostr[4 * 1024];
+  for (auto &c : cases) {
+    REQUIRE(Fchg32(fbfr, fld_long, 0, reinterpret_cast<char *>(&c.in), 0) == 1);
+    long olen = sizeof(ostr);
+    REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == 1);
+    long ilen = 0;
+    REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
+            -1);
+    long v = 0;
+    REQUIRE(Fget32(copy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
+    REQUIRE(v == c.out);
+    REQUIRE(Fdel32(fbfr, fld_long, 0) == 1);
+  }
+
+  // wider values do not export at all
+  for (long bad : {4294967296L, -2147483649L, 4886718345L}) {
+    REQUIRE(Fchg32(fbfr, fld_long, 0, reinterpret_cast<char *>(&bad), 0) == 1);
+    long olen = sizeof(ostr);
+    REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == -1);
+    REQUIRE(tperrno == TPESYSTEM);
+    REQUIRE(Fdel32(fbfr, fld_long, 0) == 1);
+  }
+
+  // embedded buffers narrow recursively
+  auto nest = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  REQUIRE(nest != nullptr);
+  FLDID32 fld_nest = Fmkfldid32(FLD_FML32, 31);
+  long big = 2147483648L;
+  REQUIRE(Fchg32(nest, fld_long, 0, reinterpret_cast<char *>(&big), 0) == 1);
+  REQUIRE(Fchg32(fbfr, fld_nest, 0, reinterpret_cast<char *>(nest), 0) == 1);
+  long olen = sizeof(ostr);
+  REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == 1);
+  long ilen = 0;
+  REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
+          -1);
+  FBFR32 *ncopy = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  REQUIRE(ncopy != nullptr);
+  REQUIRE(Fget32(copy, fld_nest, 0, reinterpret_cast<char *>(ncopy), NULL) ==
+          1);
+  long v = 0;
+  REQUIRE(Fget32(ncopy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
+  REQUIRE(v == -2147483648L);
+
+  long wide = 4886718345L;
+  REQUIRE(Fchg32(nest, fld_long, 0, reinterpret_cast<char *>(&wide), 0) == 1);
+  REQUIRE(Fchg32(fbfr, fld_nest, 0, reinterpret_cast<char *>(nest), 0) == 1);
+  olen = sizeof(ostr);
+  REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == -1);
+  REQUIRE(tperrno == TPESYSTEM);
+
+  tpfree(reinterpret_cast<char *>(ncopy));
+  tpfree(reinterpret_cast<char *>(nest));
+  tpfree(reinterpret_cast<char *>(copy));
+  tpfree(reinterpret_cast<char *>(fbfr));
 }
 
 TEST_CASE("tpexport & tpimport STRING binary", "[mem]") {

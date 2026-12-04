@@ -204,6 +204,18 @@ def test_online_updates():
             # --- runtime changes are temporary: gone after a reboot ---
             tmadmin(env, "unadv -g G1 -i 1 ECHO", dir)
             assert call("ECHO") == t.TPENOENT
+
+            # --- machine reports ACTIVE while the domain runs (12.2 pin) ---
+            out = t.tpadmcall({
+                "TA_CLASS": "T_MACHINE", "TA_OPERATION": "GET"}).data
+            assert out["TA_STATE"] == ["ACTIVE"]
+
+            # --- .TMIB without TA_CLASS fails with the error in the reply ---
+            # (12.2 pin: TPESVCFAIL, TA_ERROR=-3/TAEINVAL, TA_BADFLD=TA_CLASS)
+            r = t.tpcall(".TMIB", {"TA_OPERATION": "GET"})
+            assert r.rval == t.TPESVCFAIL, r.rval
+            assert r.data["TA_ERROR"] == [-3]
+            assert r.data["TA_BADFLD"] == [t.Fldid32("TA_CLASS")]
         finally:
             run(["tmshutdown", "-y"], env=env, cwd=dir)
 

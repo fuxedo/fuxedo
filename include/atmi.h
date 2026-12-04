@@ -19,6 +19,7 @@ void tpfree(char *ptr);
 long tptypes(char *ptr, char *type, char *subtype);
 
 #define TPEX_STRING 1
+#define TPEX_XDR64LONG 2
 int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags);
 int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags);
 

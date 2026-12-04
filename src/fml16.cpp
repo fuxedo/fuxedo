@@ -307,18 +307,18 @@ int Fget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len) {
   if (v == nullptr) {
     return -1;
   }
-  // pinned on Oracle 12.2.2: a NULL length pointer is accepted for
-  // STRING fields (the terminator bounds the copy); classic code such
-  // as bankapp relies on it. Other types still need the length
-  if (len == nullptr) {
-    if (Fldtype(fieldid) == FLD_STRING && value != nullptr) {
-      memcpy(value, v, vlen);
-      return 1;
-    }
-    F16ERROR(FNOSPACE, "value length required");
+  if (value == nullptr) {
+    F16ERROR(FNOSPACE, "value buffer too small");
     return -1;
   }
-  if (value == nullptr || *len < vlen) {
+  // pinned on Oracle 12.2.2: a NULL length pointer is accepted for
+  // every type (classic code such as bankapp relies on it), a zero
+  // *len means "no limit", and a failure leaves *len untouched
+  if (len == nullptr) {
+    memcpy(value, v, vlen);
+    return 1;
+  }
+  if (*len != 0 && *len < vlen) {
     F16ERROR(FNOSPACE, "value buffer too small");
     return -1;
   }
@@ -588,4 +588,23 @@ int CFget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len,
           int usrdtyp) {
   (void)usrdtyp;
   return Fget(fb, fieldid, occ, value, len);
+}
+
+// see fml32narrow32 in fbfr32.h for the encoding contract; FML16 longs
+// narrow the same way (pinned on 12.2.2)
+int fml16narrow32(void *mem) {
+  auto *h = static_cast<fbfr16 *>(mem);
+  char *end = reinterpret_cast<char *>(h) + h->len;
+  for (char *p = h->records; p < end; p += recsize(p)) {
+    if (((rd16(p) >> 13) & 0x7) == FLD_LONG) {
+      long v;
+      memcpy(&v, p + 2, sizeof(v));
+      if (v < -2147483648L || v > 4294967295L) {
+        return -1;
+      }
+      long nv = static_cast<long>(static_cast<int32_t>(v));
+      memcpy(p + 2, &nv, sizeof(nv));
+    }
+  }
+  return 1;
 }

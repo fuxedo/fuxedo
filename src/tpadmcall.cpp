@@ -31,7 +31,8 @@ using fux::fml32buf;
 namespace {
 
 constexpr const char *STATE_NEW = "NEW";
-constexpr const char *STATE_INA = "INA";
+constexpr const char *STATE_INA = "INACTIVE";
+constexpr const char *STATE_ACT = "ACTIVE";
 
 fux::cfg::tables load(bool *exists) {
   auto path = fux::util::getenv("TUXCONFIG", "");
@@ -77,7 +78,8 @@ bool is_new(fml32buf &in) {
   return in.get(TA_STATE, 0, "") == STATE_NEW;
 }
 
-void get_domain(const fux::cfg::tables &t, fml32buf &out) {
+void get_domain(const fux::cfg::tables &t, fml32buf &out,
+                bool running) {
   out.put(TA_IPCKEY, 0, (long)t.dom.ipckey);
   out.put(TA_MASTER, 0, t.dom.master);
   out.put(TA_MODEL, 0, t.dom.model);
@@ -90,10 +92,11 @@ void get_domain(const fux::cfg::tables &t, fml32buf &out) {
   out.put(TA_MAXSERVICES, 0, (long)t.dom.maxservices);
   out.put(TA_MAXGROUPS, 0, (long)t.dom.maxgroups);
   out.put(TA_MAXQUEUES, 0, (long)t.dom.maxqueues);
-  out.put(TA_STATE, 0, STATE_INA);
+  out.put(TA_STATE, 0, running ? STATE_ACT : STATE_INA);
 }
 
-void get_machine(const fux::cfg::tables &t, fml32buf &out) {
+void get_machine(const fux::cfg::tables &t, fml32buf &out,
+                 bool running) {
   out.put(TA_PMID, 0, t.mach.pmid);
   out.put(TA_LMID, 0, t.mach.lmid);
   out.put(TA_APPDIR, 0, t.mach.appdir);
@@ -105,7 +108,7 @@ void get_machine(const fux::cfg::tables &t, fml32buf &out) {
   if (!t.mach.tlogdevice.empty()) {
     out.put(TA_TLOGDEVICE, 0, t.mach.tlogdevice);
   }
-  out.put(TA_STATE, 0, STATE_INA);
+  out.put(TA_STATE, 0, running ? STATE_ACT : STATE_INA);
 }
 
 void get_group(const fux::cfg::group &g, FLDOCC32 oc, fml32buf &out) {
@@ -447,7 +450,9 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
     out.put(TA_SRVID, oc, (long)s.srvid);
     out.put(TA_SERVERNAME, oc, s.servername);
     out.put(TA_STATE, oc,
-            s.state == state_t::ACTive ? "ACTIVE" : "INACTIVE");
+            s.state == state_t::ACTive     ? "ACTIVE"
+            : s.state == state_t::SUSpended ? "SUSPENDED"
+                                            : "INACTIVE");
     out.put(TA_GENERATION, oc, (long)s.generation);
     out.put(TA_MAXGEN, oc, (long)s.maxgen);
     out.put(TA_RESTART, oc, s.restart ? "Y" : "N");
@@ -472,7 +477,7 @@ static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
     auto &s = m.servers().at(q.server_idx);
     out.put(TA_RQADDR, oc, q.rqaddr);
     out.put(TA_SERVERNAME, oc, s.servername);
-    out.put(TA_STATE, oc, "ACT");
+    out.put(TA_STATE, oc, "ACTIVE");
     out.put(TA_GRACE, oc, s.grace);
     out.put(TA_MAXGEN, oc, s.maxgen);
     out.put(TA_RCMD, oc, s.rcmd);
@@ -663,8 +668,20 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
         fml32buf in(&inbuf);
         fml32buf out(outbuf);
 
-        auto klass = in.get<std::string>(TA_CLASS, 0);
-        auto operation = in.get<std::string>(TA_OPERATION, 0);
+        auto klass = in.get<std::string>(TA_CLASS, 0, "");
+        auto operation = in.get<std::string>(TA_OPERATION, 0, "");
+
+        // MIB failures answer with the error detail in the reply buffer
+        // and TPESVCFAIL at the caller (pinned on 12.2.2 via .TMIB)
+        if (klass.empty()) {
+          out.put(TA_BADFLD, 0, (long)TA_CLASS);
+          out.put(TA_ERROR, 0, (long)TAEINVAL);
+          out.put(TA_STATUS, 0, "TA_CLASS is missing or empty");
+          TPERROR(TPEINVAL, "TA_CLASS is missing or empty");
+          return -1;
+        }
+
+        try {
 
         // Runtime T_SERVER view comes from the bulletin board when the
         // application is running; otherwise fall through to the file view.
@@ -721,10 +738,12 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
             throw std::runtime_error("No TUXCONFIG at " +
                                      fux::util::getenv("TUXCONFIG", ""));
           }
+          bool running =
+              mib::check_node(tables.dom.ipckey) == node_state::running;
           if (klass == "T_DOMAIN") {
-            get_domain(tables, out);
+            get_domain(tables, out, running);
           } else if (klass == "T_MACHINE") {
-            get_machine(tables, out);
+            get_machine(tables, out, running);
           } else if (klass == "T_GROUP") {
             FLDOCC32 oc = 0;
             for (auto &g : tables.groups) {
@@ -794,6 +813,15 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
         }
 
         throw std::logic_error("Unsupported TA_OPERATION " + operation);
+        } catch (const std::logic_error &e) {
+          out.put(TA_ERROR, 0, (long)TAEINVAL);
+          out.put(TA_STATUS, 0, e.what());
+          throw;
+        } catch (const std::exception &e) {
+          out.put(TA_ERROR, 0, (long)TAESYSTEM);
+          out.put(TA_STATUS, 0, e.what());
+          throw;
+        }
       },
       -1);
 }

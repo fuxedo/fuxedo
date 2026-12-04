@@ -364,7 +364,7 @@ void msg::set_data(char *data, long len) {
   }
   auto needed = fux::mem::bufsize(data, len);
   resize_data(needed);
-  if (tpexport(data, len, (*this)->data, &needed, 0) == -1) {
+  if (fux::mem::tpexport_raw(data, len, (*this)->data, &needed, 0) == -1) {
     throw std::runtime_error("tpexport failed");
   }
 }

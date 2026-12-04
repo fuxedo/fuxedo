@@ -87,6 +87,10 @@ namespace mem {
 void setowner(char *ptr, char **owner);
 long bufsize(char *ptr, long used = -1);
 
+// tpexport without the 32-bit FLD_LONG narrowing the public encoding
+// implies; local IPC and /Q persistence keep full 64-bit longs
+int tpexport_raw(char *ibuf, long ilen, char *ostr, long *olen, long flags);
+
 // Size of the typed-buffer bookkeeping prefix that bufsize() includes;
 // data-only length is bufsize(ptr, -1) - headersize().
 long headersize();
