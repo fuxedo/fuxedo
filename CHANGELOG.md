@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.13] - 2026-12-04
 
 - Successful FML32 calls no longer clear Ferror32: the platform leaves
   Ferror untouched on success across the family (Fname32, Fldid32,
