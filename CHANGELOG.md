@@ -41,6 +41,13 @@ All notable changes to Fuxedo are documented here. The format follows
 - tpadm.h defines the TAE* MIB error codes (TAEAPP through TAEUNIQ).
 
 ### Fixed
+- A workstation call that fails client-side (e.g. a >32-bit long
+  hitting the 32-bit wire encoding) no longer poisons the connection:
+  the WSL answered with its own local call descriptors, which only
+  matched the client's while both sides allocated in lockstep. The
+  WSL now maps its descriptors to the client's, so the next call on
+  the connection gets its reply (pinned against a live 12.2.2 WSL,
+  where the session survives the failed call).
 - tmboot -h/--help and tmipcrm -h print usage and exit instead of
   proceeding to boot or remove IPC resources (mkfldhdr, mkfldhdr32
   and fux had the same fall-through).
