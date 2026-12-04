@@ -4,6 +4,8 @@
 #include <tpadm.h>
 #include <xatmi.h>
 
+#include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <cstring>
@@ -27,6 +29,9 @@ namespace fs = std::experimental::filesystem;
 #include "qm.h"
 
 using fux::fml32buf;
+
+int tpacall_queue(int msqid, const char *svc, char *data, long len,
+                  long flags);
 
 namespace {
 
@@ -438,6 +443,7 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
 
   auto grpfilter = in.get<std::string>(TA_SRVGRP, 0, "");
   auto srvid = in.get<long>(TA_SRVID, 0, -1);
+  auto namefilter = in.get<std::string>(TA_SERVERNAME, 0, "");
 
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < servers.length(); i++) {
@@ -448,6 +454,9 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
       continue;
     }
     if (srvid != -1 && srvid != s.srvid) {
+      continue;
+    }
+    if (!namefilter.empty() && namefilter != s.servername) {
       continue;
     }
     out.put(TA_SRVGRP, oc, grpname);
@@ -472,6 +481,171 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
 
   out.put(TA_ERROR, 0, TAOK);
   out.put(TA_OCCURS, 0, oc);
+  // no pagination: every matching row fits in one reply
+  out.put(TA_MORE, 0, 0L);
+}
+
+// Runtime T_SERVER SET, reached through the .TMIB service while the
+// application runs (the platform's C tpadmcall refuses these with
+// TPEPROTO; the service applies them, pinned on 12.2.2). TA_STATE
+// takes the short forms: ACT boots, INA stops gracefully, DEA kills;
+// TA_RESTART/TA_MAXGEN/TA_GRACE update the live entry.
+static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
+  auto grpname = in.get<std::string>(TA_SRVGRP, 0, "");
+  long srvid = in.get<long>(TA_SRVID, 0, -1);
+  size_t gidx = grpname.empty() ? mib::badoff : m.group_index(grpname);
+  size_t sidx = mib::badoff;
+  if (gidx != mib::badoff && srvid != -1) {
+    sidx = m.find_server(srvid, m.groups().at(gidx).grpno);
+  }
+  if (sidx == mib::badoff) {
+    throw std::logic_error("SET keys do not match an existing T_SERVER");
+  }
+  auto &srv = m.servers().at(sidx);
+  long timeout = in.get<long>(TA_MIBTIMEOUT, 0, 30);
+  if (timeout <= 0) {
+    timeout = 30;
+  }
+
+  bool updated = false;
+  auto state = in.get<std::string>(TA_STATE, 0, "");
+  if (!state.empty()) {
+    if (state == "ACT") {
+      if (srv.state != state_t::ACTive || !alive(srv.pid)) {
+        // boot the server the way tmboot does
+        std::vector<const char *> argv;
+        argv.push_back(srv.servername);
+        argv.push_back("-g");
+        auto grpno = std::to_string(srv.grpno);
+        argv.push_back(grpno.c_str());
+        argv.push_back("-i");
+        auto id = std::to_string(srv.srvid);
+        argv.push_back(id.c_str());
+        auto clopt = split_clopt(srv.clopt);
+        for (auto &tok : clopt) {
+          argv.push_back(tok.c_str());
+        }
+        argv.push_back(nullptr);
+
+        std::ostringstream path;
+        path << m.mach().tuxdir << "/bin:" << m.mach().appdir << ":"
+             << std::getenv("PATH");
+        setenv("PATH", path.str().c_str(), 1);
+
+        pid_t pid = -1;
+        {
+          auto lock = m.data_lock();
+          if (srv.pid != 0 && alive(srv.pid)) {
+            pid = 0;  // lost the race against tmboot/BBL
+          } else {
+            srv.state = state_t::INActive;
+            pid = fork();
+            if (pid == 0) {
+              if (freopen("/dev/null", "r", stdin) == nullptr ||
+                  freopen("stdout", "a", stdout) == nullptr ||
+                  freopen("stderr", "a", stderr) == nullptr) {
+                exit(-1);
+              }
+              if (execvp(srv.servername, (char *const *)&argv[0]) == -1) {
+                exit(-1);
+              }
+            } else if (pid > 0) {
+              srv.pid = pid;
+            }
+          }
+        }
+        if (pid < 0) {
+          throw std::runtime_error("fork failed");
+        }
+        if (pid > 0) {
+          for (long t = 0; t < timeout * 10; t++) {
+            if (srv.state == state_t::ACTive) {
+              break;
+            }
+            if (!alive(pid)) {
+              break;
+            }
+            struct timespec req = {0, 100000000};
+            nanosleep(&req, nullptr);
+          }
+          if (srv.state != state_t::ACTive) {
+            srv.pid = 0;
+            throw std::runtime_error(std::string("server ") +
+                                     srv.servername + " failed to boot");
+          }
+        }
+        updated = true;
+      }
+    } else if (state == "INA") {
+      if (srv.state == state_t::ACTive && alive(srv.pid)) {
+        // hide the services first so new calls fail fast, then stop
+        m.set_server_advertisements_active(sidx, false);
+        m.set_server_state(sidx, state_t::SUSpended);
+        auto &q = m.queues().at(srv.rqaddr);
+        fux::fml32buf buf;
+        buf.put(TA_SRVID, 0, (long)srv.srvid);
+        buf.put(TA_GRPNO, 0, (long)srv.grpno);
+        int cd = tpacall_queue(q.msqid, ".stop",
+                               reinterpret_cast<char *>(*buf.ptrptr()), 0,
+                               TPNOTRAN);
+        if (cd == -1) {
+          throw std::runtime_error(std::string("cannot reach server: ") +
+                                   tpstrerror(tperrno));
+        }
+        bool stopped = false;
+        for (long t = 0; t < timeout * 10; t++) {
+          if (srv.is_inactive() || !alive(srv.pid)) {
+            stopped = true;
+            break;
+          }
+          struct timespec req = {0, 100000000};
+          nanosleep(&req, nullptr);
+        }
+        if (!stopped) {
+          throw std::runtime_error(std::string("server ") +
+                                   srv.servername + " did not stop");
+        }
+        // drain the .stop reply so it does not pile up in our queue
+        tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
+                  TPNOTIME | TPNOBLOCK);
+        updated = true;
+      }
+    } else if (state == "DEA") {
+      if (srv.state == state_t::ACTive && alive(srv.pid)) {
+        {
+          auto lock = m.data_lock();
+          m.set_server_advertisements_active(sidx, false);
+          m.set_server_state(sidx, state_t::INActive);
+          kill(srv.pid, SIGKILL);
+          srv.pid = 0;
+        }
+        // pinned on 12.2.2: the DEA reply carries no TA_ERROR
+        out.put(TA_OCCURS, 0, 1L);
+        return;
+      }
+    } else {
+      throw std::logic_error("Invalid TA_STATE value " + state);
+    }
+  }
+
+  if (in.count(TA_RESTART) > 0) {
+    srv.restart = in.get<std::string>(TA_RESTART, 0, "") == "Y";
+    updated = true;
+    if (srv.restart && srv.maxgen <= 1) {
+      out.put(TA_STATUS, 0, "WARNING: RESTART=Y with MAXGEN=1");
+    }
+  }
+  if (in.count(TA_MAXGEN) > 0) {
+    srv.maxgen = in.get<long>(TA_MAXGEN, 0, srv.maxgen);
+    updated = true;
+  }
+  if (in.count(TA_GRACE) > 0) {
+    srv.grace = in.get<long>(TA_GRACE, 0, srv.grace);
+    updated = true;
+  }
+
+  out.put(TA_OCCURS, 0, 1L);
+  out.put(TA_ERROR, 0, updated ? TAUPDATED : TAOK);
 }
 
 static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
@@ -661,7 +835,8 @@ static void t_appqmsg_get(fml32buf &in, fml32buf &out) {
 
 }  // namespace
 
-int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
+static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
+                          bool via_service) {
   return fux::atmi::exception_boundary(
       [&] {
         // the platform requires a preallocated FML32 output buffer and
@@ -766,6 +941,7 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
             }
             out.put(TA_OCCURS, 0, (long)oc);
             out.put(TA_ERROR, 0, TAOK);
+            out.put(TA_MORE, 0, 0L);
             return 0;
           } else {
             throw std::logic_error("Unsupported TA_CLASS " + klass);
@@ -782,25 +958,37 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
           }
           getnext(tables, klass, in, out);
           out.put(TA_ERROR, 0, TAOK);
+          out.put(TA_MORE, 0, 0L);
           return 0;
         }
 
         if (operation == "SET") {
-          // Runtime configuration is changed through tmadmin, never
-          // through the MIB from a plain client: report TPEPROTO like
-          // the platform does. Offline (no bulletin board) SETs keep
-          // operating on the TUXCONFIG file.
+          // Runtime configuration from a plain client is refused with
+          // TPEPROTO like the platform's C tpadmcall; the .TMIB service
+          // applies T_SERVER SETs to the running application (pinned on
+          // 12.2.2). Offline (no bulletin board) SETs keep operating on
+          // the TUXCONFIG file.
+          bool running = false;
           try {
             bool exists = false;
             auto tables = load(&exists);
-            if (exists &&
-                mib::check_node(tables.dom.ipckey) == node_state::running) {
-              TPERROR(TPEPROTO, "SET not allowed while the application is running");
-              return -1;
-            }
+            running = exists &&
+                      mib::check_node(tables.dom.ipckey) == node_state::running;
           } catch (const std::exception &) {
             // no readable TUXCONFIG: fall through to the offline path,
             // which reports the real problem
+          }
+          if (running) {
+            if (via_service && klass == "T_SERVER") {
+              t_server_set_live(getmib(), in, out);
+              return 0;
+            }
+            out.put(TA_ERROR, 0, (long)TAEPROTO);
+            out.put(TA_STATUS, 0,
+                    "SET on a running application requires the .TMIB "
+                    "service");
+            TPERROR(TPEPROTO, "SET not allowed while the application is running");
+            return -1;
           }
           if (klass == "T_DOMAIN") {
             set_domain(tables, exists, in, out);
@@ -832,3 +1020,15 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/) {
       },
       -1);
 }
+
+int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
+  return tpadmcall_impl(inbuf, outbuf, flags, false);
+}
+
+namespace fux {
+// the .TMIB service entry: same dispatch, but runtime T_SERVER SETs
+// are applied to the live application instead of refused
+int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
+  return tpadmcall_impl(inbuf, outbuf, flags, true);
+}
+}  // namespace fux

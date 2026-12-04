@@ -216,6 +216,49 @@ def test_online_updates():
             assert r.rval == t.TPESVCFAIL, r.rval
             assert r.data["TA_ERROR"] == [-3]
             assert r.data["TA_BADFLD"] == [t.Fldid32("TA_CLASS")]
+
+            # --- runtime T_SERVER SET through .TMIB (12.2 pins) ---
+            def mib_set(**kv):
+                req = {"TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
+                       "TA_SRVGRP": "G1", "TA_SRVID": 1}
+                req.update(kv)
+                return t.tpcall(".TMIB", req)
+
+            # INA stops the server gracefully
+            r = mib_set(TA_STATE="INA")
+            assert r.rval == 0 and r.data["TA_ERROR"] == [1], r.data
+            assert server_state(env) == "INACTIVE"
+            assert call("PING") == t.TPENOENT
+            # ACT boots it again
+            r = mib_set(TA_STATE="ACT")
+            assert r.rval == 0 and r.data["TA_ERROR"] == [1], r.data
+            assert server_state(env) == "ACTIVE"
+            assert call("PING") == "PONG"
+            # ACT on a running server is a no-op
+            r = mib_set(TA_STATE="ACT")
+            assert r.rval == 0 and r.data["TA_ERROR"] == [0], r.data
+            # SUS is not a valid SET value
+            r = mib_set(TA_STATE="SUS")
+            assert r.rval == t.TPESVCFAIL and r.data["TA_ERROR"] == [-3], \
+                r.data
+            # DEA kills; the reply carries no TA_ERROR (platform quirk)
+            r = mib_set(TA_STATE="DEA")
+            assert r.rval == 0 and "TA_ERROR" not in r.data, r.data
+            assert server_state(env) == "INACTIVE"
+            r = mib_set(TA_STATE="ACT")
+            assert r.data["TA_ERROR"] == [1]
+            assert call("PING") == "PONG"
+            # attribute update with the MAXGEN warning
+            r = mib_set(TA_RESTART="Y")
+            assert r.rval == 0 and r.data["TA_ERROR"] == [1], r.data
+            assert "WARNING" in r.data["TA_STATUS"][0]
+            # unknown keys fail
+            r = t.tpcall(".TMIB", {"TA_CLASS": "T_SERVER",
+                                   "TA_OPERATION": "SET",
+                                   "TA_SRVGRP": "G1", "TA_SRVID": 99,
+                                   "TA_STATE": "ACT"})
+            assert r.rval == t.TPESVCFAIL and r.data["TA_ERROR"] == [-3], \
+                r.data
         finally:
             run(["tmshutdown", "-y"], env=env, cwd=dir)
 

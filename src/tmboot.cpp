@@ -21,30 +21,6 @@
 #include <userlog.h>
 
 
-static std::vector<std::string> split_clopt(const std::string &clopt) {
-  std::vector<std::string> tokens;
-  std::string cur;
-  bool inq = false;
-  for (char c : clopt) {
-    if (c == '"') {
-      inq = !inq;
-      continue;
-    }
-    if (::isspace(c) && !inq) {
-      if (!cur.empty()) {
-        tokens.push_back(cur);
-        cur.clear();
-      }
-    } else {
-      cur += c;
-    }
-  }
-  if (!cur.empty()) {
-    tokens.push_back(cur);
-  }
-  return tokens;
-}
-
 // fork+exec one server; the caller reports and waits. Returns the pid,
 // 0 when the entry was skipped as a duplicate.
 static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,

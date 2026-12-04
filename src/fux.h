@@ -120,6 +120,10 @@ struct identity {
   typedef T type;
 };
 
+// the .TMIB service entry point (tpadmcall.cpp): runtime T_SERVER
+// SETs apply to the live application instead of being refused
+int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags);
+
 class fml32buf {
  public:
   fml32buf() {}
