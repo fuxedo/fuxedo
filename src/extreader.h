@@ -17,6 +17,10 @@ class extreader : public basic_parser {
   extreader(FILE *f) : basic_parser(f) {}
 
   bool parse() {
+    if (deferred_) {
+      deferred_ = false;
+      next();
+    }
     if (eof()) {
       return false;
     }
@@ -30,6 +34,7 @@ class extreader : public basic_parser {
       throw basic_parser_error("incomplete input", row_, col_,
                                "expected blank line before end of input");
     }
+    deferred_ = true;
     return true;
   }
   FBFR32 *get() { return buf.get(); }
@@ -38,10 +43,18 @@ class extreader : public basic_parser {
   // "n" starts a new buffer, a blank line sends the current buffer and
   // returns true. At EOF the pending buffer is dropped.
   bool parse_ud(fux::fml32ptr &fml) {
+    if (deferred_) {
+      // a previous buffer ended at a blank line that was consumed
+      // without reading ahead; read the next character now
+      deferred_ = false;
+      next();
+    }
     while (sym_ != EOF) {
       if (sym_ == '\n') {
-        // send: do not read past the blank line, the caller may keep
-        // the pipe open and the next parse_ud picks up after it
+        // send: the blank line is consumed but the read-ahead is
+        // deferred, so a held-open pipe does not block the completed
+        // buffer and the next parse_ud resumes after the blank
+        deferred_ = true;
         return true;
       }
       if (sym_ == 'n') {
@@ -61,6 +74,7 @@ class extreader : public basic_parser {
   }
 
  private:
+  bool deferred_ = false;
   fux::fml32ptr buf;
   fux::fml32ptr parse_buf(int indent) {
     auto fml = fux::fml32ptr();
