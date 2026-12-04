@@ -504,6 +504,10 @@ FLDID Fldid(char *name) {
   return BADFLDID;
 }
 
+FLDID Fmkfldid(int type, FLDID num) {
+  return (FLDID)((((unsigned short)(type)&0x7) << 13) | ((num)&0x1FFF));
+}
+
 int Fldtype(FLDID id) { return (int)(((unsigned short)(id) >> 13) & 0x7); }
 
 FLDOCC Fldno(FLDID id) { return (FLDOCC)((unsigned short)(id)&0x1FFF); }

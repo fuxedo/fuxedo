@@ -43,13 +43,11 @@ extern "C" {
 #endif
 
 /* field id: value type in the top 3 bits, number in the low 13 */
-#define Fmkfldid(type, num) \
-  (FLDID)((((unsigned short)(type)&0x7) << 13) | ((num)&0x1FFF))
-
 typedef unsigned short FLDID;
 typedef unsigned short FLDLEN;
 typedef int FLDOCC;
 
+FLDID Fmkfldid(int type, FLDID num);
 int Fldtype(FLDID id);
 FLDOCC Fldno(FLDID id);
 
