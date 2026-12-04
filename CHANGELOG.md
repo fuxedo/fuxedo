@@ -45,12 +45,16 @@ All notable changes to Fuxedo are documented here. The format follows
   proceeding to boot or remove IPC resources (mkfldhdr, mkfldhdr32
   and fux had the same fall-through).
 - tpexport encodes FLD_LONG as 32 bits like the platform's
-  machine-independent format (pinned on 12.2.2 for FML32 and FML):
-  values in [-2^31, 2^32-1] export and read back sign-extended from
-  bit 31, so 2147483648 round-trips to -2147483648, and wider values
-  fail with TPESYSTEM. Embedded buffers narrow recursively. Local IPC
-  and /Q persistence keep the full 64 bits - only the exported
-  representation narrows. TPEX_XDR64LONG (22.x) opts out.
+  machine-independent format (pinned on 12.2.2 and 22.1.1 for FML32
+  and FML): 12.x accepts values in [-2^31, 2^32-1] and reads them
+  back sign-extended from bit 31 (2147483648 round-trips to
+  -2147483648) with wider values failing TPESYSTEM; 22.x truncates
+  any value to the low 32 bits and zero-extends on read (-1 becomes
+  4294967295). Embedded buffers narrow recursively. Local IPC and /Q
+  persistence keep the full 64 bits - only the exported
+  representation narrows. TPEX_XDR64LONG (22.x) keeps 64 bits in the
+  export; the 22.1 tpimport misreads that form, so fuxedo round-trips
+  it correctly as a superset.
 - Fget32/Fget length handling matches the platform (pinned on
   12.2.2): a zero *len means "no limit" and returns the actual
   length, a NULL length pointer is accepted for every field type,

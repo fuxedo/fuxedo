@@ -355,37 +355,68 @@ TEST_CASE("tpexport narrows FLD_LONG to 32 bits", "[fml16]") {
   auto *copy = (FBFR *)tpalloc((char *)"FML", (char *)"*", 2048);
   REQUIRE(copy != nullptr);
 
-  // same 32-bit wire encoding as FML32: [-2^31, 2^32-1] exports and
-  // reads back sign-extended from bit 31, wider values fail
+  // same 32-bit wire encoding as FML32; the import extension differs
+  // by platform version (12.x sign, 22.x zero - pinned on 12.2.2 and
+  // 22.1.1), detected from the -1 round trip
   FLDID id = mk(FLD_LONG, 21);
+  long minus_one = -1L;
+  REQUIRE(Fchg(fb, id, 0, reinterpret_cast<char *>(&minus_one), 0) == 1);
+  char ostr[4 * 1024];
+  long olen = sizeof(ostr);
+  REQUIRE(tpexport((char *)fb, 0, ostr, &olen, 0) == 1);
+  long ilen = 0;
+  REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
+          -1);
+  long v = 0;
+  FLDLEN len = 0;
+  REQUIRE(Fget(copy, id, 0, reinterpret_cast<char *>(&v), &len) == 1);
+  REQUIRE((v == -1L || v == 4294967295L));
+  bool zero_extend = v == 4294967295L;
+  REQUIRE(Fdel(fb, id, 0) == 1);
+
   struct {
     long in;
-    long out;
+    long sign;
+    long zero;
   } cases[] = {
-      {2147483647L, 2147483647L},  {-1L, -1L},
-      {2147483648L, -2147483648L}, {4294967295L, -1L},
-      {-2147483648L, -2147483648L},
+      {2147483647L, 2147483647L, 2147483647L},
+      {2147483648L, -2147483648L, 2147483648L},
+      {4294967295L, -1L, 4294967295L},
+      {-2147483648L, -2147483648L, 2147483648L},
   };
-  char ostr[4 * 1024];
   for (auto &c : cases) {
     REQUIRE(Fchg(fb, id, 0, reinterpret_cast<char *>(&c.in), 0) == 1);
-    long olen = sizeof(ostr);
+    olen = sizeof(ostr);
     REQUIRE(tpexport((char *)fb, 0, ostr, &olen, 0) == 1);
-    long ilen = 0;
+    ilen = 0;
     REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
             -1);
-    long v = 0;
-    FLDLEN len = 0;
+    v = 0;
+    len = 0;
     REQUIRE(Fget(copy, id, 0, reinterpret_cast<char *>(&v), &len) == 1);
-    REQUIRE(v == c.out);
+    REQUIRE(v == (zero_extend ? c.zero : c.sign));
     REQUIRE(Fdel(fb, id, 0) == 1);
   }
 
+  // wider values: 12.x fails the export, 22.x truncates and
+  // zero-extends
   for (long bad : {4294967296L, -2147483649L, 4886718345L}) {
     REQUIRE(Fchg(fb, id, 0, reinterpret_cast<char *>(&bad), 0) == 1);
-    long olen = sizeof(ostr);
-    REQUIRE(tpexport((char *)fb, 0, ostr, &olen, 0) == -1);
-    REQUIRE(tperrno == TPESYSTEM);
+    olen = sizeof(ostr);
+    int rc = tpexport((char *)fb, 0, ostr, &olen, 0);
+    if (zero_extend) {
+      REQUIRE(rc == 1);
+      ilen = 0;
+      REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen,
+                       0) != -1);
+      v = 0;
+      len = 0;
+      REQUIRE(Fget(copy, id, 0, reinterpret_cast<char *>(&v), &len) == 1);
+      REQUIRE(v == static_cast<long>(static_cast<uint32_t>(bad)));
+    } else {
+      REQUIRE(rc == -1);
+      REQUIRE(tperrno == TPESYSTEM);
+    }
     REQUIRE(Fdel(fb, id, 0) == 1);
   }
 

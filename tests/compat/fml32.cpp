@@ -2035,36 +2035,68 @@ TEST_CASE_METHOD(FieldFixture, "tpexport narrows FLD_LONG to 32 bits",
   auto copy = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 2 * 1024);
   REQUIRE(copy != nullptr);
 
-  // the machine-independent encoding carries longs as 32 bits: values
-  // in [-2^31, 2^32-1] export and read back sign-extended from bit 31
+  // The portable encoding carries longs as 32 bits, but the import
+  // extension differs by platform version: 12.x sign-extends from bit
+  // 31 and rejects wider values, 22.x zero-extends and truncates
+  // silently (pinned on 12.2.2 and 22.1.1). Detect which one this
+  // stack does from the -1 round trip.
+  long minus_one = -1L;
+  REQUIRE(Fchg32(fbfr, fld_long, 0, reinterpret_cast<char *>(&minus_one), 0) ==
+          1);
+  char ostr[4 * 1024];
+  long olen = sizeof(ostr);
+  REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == 1);
+  long ilen = 0;
+  REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
+          -1);
+  long v = 0;
+  REQUIRE(Fget32(copy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
+  REQUIRE((v == -1L || v == 4294967295L));
+  bool zero_extend = v == 4294967295L;
+  REQUIRE(Fdel32(fbfr, fld_long, 0) == 1);
+
   struct {
     long in;
-    long out;
+    long sign;
+    long zero;
   } cases[] = {
-      {2147483647L, 2147483647L},   {-1L, -1L},
-      {2147483648L, -2147483648L},  {4294967295L, -1L},
-      {-2147483648L, -2147483648L},
+      {2147483647L, 2147483647L, 2147483647L},
+      {2147483648L, -2147483648L, 2147483648L},
+      {4294967295L, -1L, 4294967295L},
+      {-2147483648L, -2147483648L, 2147483648L},
   };
-  char ostr[4 * 1024];
   for (auto &c : cases) {
     REQUIRE(Fchg32(fbfr, fld_long, 0, reinterpret_cast<char *>(&c.in), 0) == 1);
-    long olen = sizeof(ostr);
+    olen = sizeof(ostr);
     REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == 1);
-    long ilen = 0;
+    ilen = 0;
     REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
             -1);
-    long v = 0;
+    v = 0;
     REQUIRE(Fget32(copy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
-    REQUIRE(v == c.out);
+    REQUIRE(v == (zero_extend ? c.zero : c.sign));
     REQUIRE(Fdel32(fbfr, fld_long, 0) == 1);
   }
 
-  // wider values do not export at all
+  // wider values: 12.x fails the export, 22.x truncates to the low 32
+  // bits and zero-extends
   for (long bad : {4294967296L, -2147483649L, 4886718345L}) {
     REQUIRE(Fchg32(fbfr, fld_long, 0, reinterpret_cast<char *>(&bad), 0) == 1);
-    long olen = sizeof(ostr);
-    REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == -1);
-    REQUIRE(tperrno == TPESYSTEM);
+    olen = sizeof(ostr);
+    int rc = tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0);
+    if (zero_extend) {
+      REQUIRE(rc == 1);
+      ilen = 0;
+      REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen,
+                       0) != -1);
+      v = 0;
+      REQUIRE(Fget32(copy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) ==
+              1);
+      REQUIRE(v == static_cast<long>(static_cast<uint32_t>(bad)));
+    } else {
+      REQUIRE(rc == -1);
+      REQUIRE(tperrno == TPESYSTEM);
+    }
     REQUIRE(Fdel32(fbfr, fld_long, 0) == 1);
   }
 
@@ -2075,25 +2107,58 @@ TEST_CASE_METHOD(FieldFixture, "tpexport narrows FLD_LONG to 32 bits",
   long big = 2147483648L;
   REQUIRE(Fchg32(nest, fld_long, 0, reinterpret_cast<char *>(&big), 0) == 1);
   REQUIRE(Fchg32(fbfr, fld_nest, 0, reinterpret_cast<char *>(nest), 0) == 1);
-  long olen = sizeof(ostr);
+  olen = sizeof(ostr);
   REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == 1);
-  long ilen = 0;
+  ilen = 0;
   REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen, 0) !=
           -1);
   FBFR32 *ncopy = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
   REQUIRE(ncopy != nullptr);
   REQUIRE(Fget32(copy, fld_nest, 0, reinterpret_cast<char *>(ncopy), NULL) ==
           1);
-  long v = 0;
+  v = 0;
   REQUIRE(Fget32(ncopy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
-  REQUIRE(v == -2147483648L);
+  REQUIRE(v == (zero_extend ? 2147483648L : -2147483648L));
 
   long wide = 4886718345L;
   REQUIRE(Fchg32(nest, fld_long, 0, reinterpret_cast<char *>(&wide), 0) == 1);
   REQUIRE(Fchg32(fbfr, fld_nest, 0, reinterpret_cast<char *>(nest), 0) == 1);
   olen = sizeof(ostr);
-  REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0) == -1);
-  REQUIRE(tperrno == TPESYSTEM);
+  int rc = tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen, 0);
+  if (zero_extend) {
+    REQUIRE(rc == 1);
+  } else {
+    REQUIRE(rc == -1);
+    REQUIRE(tperrno == TPESYSTEM);
+  }
+
+#ifdef TPEX_XDR64LONG
+  // 22.x: TPEX_XDR64LONG keeps the full 64 bits in the export. The
+  // platform's tpimport misreads the 64-bit field, so the read-back
+  // assert is fuxedo-only.
+  REQUIRE(Fchg32(fbfr, fld_nest, 0, reinterpret_cast<char *>(nest), 0) == 1);
+  olen = sizeof(ostr);
+  int rc64 = tpexport(reinterpret_cast<char *>(fbfr), 0, ostr, &olen,
+                      TPEX_XDR64LONG);
+  if (rc64 == -1) {
+    // 12.x-mode stacks reject the flag bit (pinned on 12.2.2)
+    REQUIRE(tperrno == TPEINVAL);
+  } else {
+    REQUIRE(rc64 == 1);
+  }
+  if (rc64 == 1) {
+#ifdef FUXEDO_TUX_COMPAT
+  ilen = 0;
+  REQUIRE(tpimport(ostr, olen, reinterpret_cast<char **>(&copy), &ilen,
+                   TPEX_XDR64LONG) != -1);
+  REQUIRE(Fget32(copy, fld_nest, 0, reinterpret_cast<char *>(ncopy), NULL) ==
+          1);
+  v = 0;
+  REQUIRE(Fget32(ncopy, fld_long, 0, reinterpret_cast<char *>(&v), NULL) == 1);
+  REQUIRE(v == 4886718345L);
+#endif
+  }
+#endif
 
   tpfree(reinterpret_cast<char *>(ncopy));
   tpfree(reinterpret_cast<char *>(nest));
