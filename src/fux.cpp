@@ -16,6 +16,10 @@ extern "C" int _fux_main(int argc, char *argv[]) {
                 clara::Arg(file, "tuxconfig")("configuration file to load");
 
   auto result = parser.parse(clara::Args(argc, argv));
+  if (show_help) {
+    std::cout << parser;
+    return 0;
+  }
   if (!result || result.value().type() != clara::ParseResultType::Matched) {
     std::cerr << parser;
     return -1;

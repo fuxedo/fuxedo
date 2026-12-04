@@ -125,6 +125,8 @@ tables build(const ubbconfig &ubb) {
     }
     s.envfile = param(srvconf.second, "ENVFILE");
     s.dependson = param(srvconf.second, "DEPENDSON");
+    s.sequence = to_long(param(srvconf.second, "SEQUENCE"), "SEQUENCE", 1,
+                         9999, 0);
     s.rcmd = param(srvconf.second, "RCMD");
     s.rqaddr = param(srvconf.second, "RQADDR");
     s.grace = to_long(param(srvconf.second, "GRACE"), "GRACE", 0, 86400, 86400);
@@ -254,6 +256,9 @@ std::string emit(const tables &t) {
       }
       if (!s.dependson.empty()) {
         out += " DEPENDSON=\"" + s.dependson + "\"";
+      }
+      if (s.sequence != 0) {
+        out += " SEQUENCE=" + std::to_string(s.sequence);
       }
       if (!s.rcmd.empty()) {
         out += " RCMD=\"" + s.rcmd + "\"";

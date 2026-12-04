@@ -10,6 +10,7 @@ check:
 	make -C build
 	make -C server
 	make -C tmshutdown
+	make -C bootorder
 	make -C tpinit
 	make -C tpcall
 	make -C tpacall
@@ -74,6 +75,7 @@ clean:
 	make -C build clean
 	make -C server clean
 	make -C tmshutdown clean
+	make -C bootorder clean
 	make -C tpinit clean
 	make -C tpcall clean
 	make -C tpacall clean

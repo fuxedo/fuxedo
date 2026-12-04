@@ -2,6 +2,7 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <clara.hpp>
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -33,7 +34,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
   std::string ksig;
   bool admin_only = false;
   bool tms_only = false;
-  bool noop_wait = false;
+  long wdelay = -1;
   bool noop_pause = false;
   long noop_seq = 0;
   std::string errcmd;
@@ -48,8 +49,9 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           "command to run when a server does not shut down") |
       clara::Opt(noop_seq, "sequence")["-o"](
           "shutdown sequence number (accepted for compatibility; ignored)") |
-      clara::Opt(noop_wait)["-w"](
-          "wait for the shutdown to complete (default behavior; accepted)") |
+      clara::Opt(wdelay, "delay")["-w"](
+          "wait up to delay seconds for each server, then force the "
+          "shutdown with SIGTERM and SIGKILL") |
       clara::Opt(noop_pause)["-p"](
           "pause between server shutdowns (accepted for compatibility; "
           "ignored)") |
@@ -94,19 +96,54 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       }
     }
 
-    for (int i = servers->len - 1; i >= 0; i--) {
-      auto &server = servers[i];
-      bool is_admin = strcmp(server.servername, "BBL") == 0 ||
-                      strcmp(server.servername, "GWADM") == 0 ||
-                      strcmp(server.servername, "DMADM") == 0;
-      // transaction manager servers are TMS or TMS_<name>; a plain TMS*
-      // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
-      bool is_tms = strcmp(server.servername, "TMS") == 0 ||
-                    strncmp(server.servername, "TMS_", 4) == 0;
-      if (admin_only && !is_admin) {
+    auto is_admin = [](server &s) {
+      return strcmp(s.servername, "BBL") == 0 ||
+             strcmp(s.servername, "GWADM") == 0 ||
+             strcmp(s.servername, "DMADM") == 0;
+    };
+    // transaction manager servers are TMS or TMS_<name>; a plain TMS*
+    // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
+    auto is_tms = [](server &s) {
+      return strcmp(s.servername, "TMS") == 0 ||
+             strncmp(s.servername, "TMS_", 4) == 0;
+    };
+
+    // shutdown order (platform rule): application servers without
+    // SEQUENCE in reverse configuration order, then SEQUENCE servers
+    // high to low, then TMS, and administrative servers last
+    std::vector<size_t> order;
+    auto rank = [&](server &s) {
+      if (is_admin(s)) {
+        return 3;
+      }
+      if (is_tms(s)) {
+        return 2;
+      }
+      return s.sequence != 0 ? 1 : 0;
+    };
+    for (int r = 0; r < 4; r++) {
+      std::vector<size_t> bucket;
+      for (int i = servers->len - 1; i >= 0; i--) {
+        if (rank(servers[i]) == r) {
+          bucket.push_back(i);
+        }
+      }
+      if (r == 1) {
+        std::stable_sort(bucket.begin(), bucket.end(), [&](size_t a, size_t b) {
+          return servers[a].sequence > servers[b].sequence;
+        });
+      }
+      order.insert(order.end(), bucket.begin(), bucket.end());
+    }
+
+    for (auto oi : order) {
+      auto &server = servers[oi];
+      bool is_admin_srv = is_admin(server);
+      bool is_tms_srv = is_tms(server);
+      if (admin_only && !is_admin_srv) {
         continue;
       }
-      if (tms_only && !is_tms) {
+      if (tms_only && !is_tms_srv) {
         continue;
       }
       if (srvid != -1 && srvid != server.srvid) {
@@ -126,10 +163,9 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         server.pid = 0;
         continue;
       }
-      if (server.is_inactive()) {
-        continue;
-      }
-      m.set_server_state(i, state_t::SUSpended);
+      // a live but not-yet-ACTive server is still booting: the .stop
+      // request queues and is honored once tpsvrinit returns
+      m.set_server_state(oi, state_t::SUSpended);
 
       // resource manager servers (SRVID >= 30000) are reported on a
       // Group Id row without the Server Id prefix; third-party
@@ -184,6 +220,37 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         std::cout << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
                   << std::endl;
         any_failed = true;
+      } else if (wdelay >= 0) {
+        // bounded wait, then force: SIGTERM, another delay, SIGKILL
+        auto deadline = [&](long secs) {
+          for (long t = 0; t < secs * 10; t++) {
+            if (server.is_inactive() || !alive(server.pid)) {
+              return true;
+            }
+            struct timespec req = {0, 100000000};
+            nanosleep(&req, nullptr);
+          }
+          return server.is_inactive() || !alive(server.pid);
+        };
+        if (deadline(wdelay)) {
+          std::cout << ":  shutdown succeeded" << std::endl;
+        } else {
+          std::cout << ":  timeout" << std::endl;
+          std::cout << "\tServer Id = " << server.srvid
+                    << " Group Id = " << server.grpno;
+          kill(server.pid, SIGTERM);
+          if (!deadline(wdelay)) {
+            kill(server.pid, SIGKILL);
+          }
+          deadline(5);
+          if (alive(server.pid)) {
+            std::cout << ":  shutdown failed (?)" << std::endl;
+          } else {
+            std::cout << ":  SIGTERM ... SIGKILL" << std::endl;
+          }
+          server.pid = 0;
+          any_failed = true;
+        }
       } else {
         // pinned on Oracle 12.2.2: the polite shutdown wait is
         // unbounded - tmshutdown sits in the reply wait until the
@@ -210,10 +277,9 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     if (srvid == -1 && grpname.empty() && srvname.empty()) {
       m.remove();
     }
+    return any_failed ? 1 : 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << std::endl;
     return -1;
   }
-
-  return 0;
 }

@@ -144,6 +144,9 @@ void get_server(const fux::cfg::server &s, FLDOCC32 oc, fml32buf &out) {
   out.put(TA_MAXGEN, oc, (long)s.maxgen);
   out.put(TA_RESTART, oc, s.restart ? "Y" : "N");
   out.put(TA_GRACE, oc, s.grace);
+  if (s.sequence != 0) {
+    out.put(TA_SEQUENCE, oc, (long)s.sequence);
+  }
   if (!s.envfile.empty()) {
     out.put(TA_ENVFILE, oc, s.envfile);
   }
@@ -351,6 +354,7 @@ void set_server(fux::cfg::tables &t, fml32buf &in, fml32buf & /*out*/) {
   }
   it->grace = in.get<long>(TA_GRACE, 0, it->grace);
   it->maxgen = in.get<long>(TA_MAXGEN, 0, it->maxgen);
+  it->sequence = in.get<long>(TA_SEQUENCE, 0, it->sequence);
   it->restart = in.get<std::string>(TA_RESTART, 0, it->restart ? "Y" : "N") == "Y";
   it->replyq = in.get<std::string>(TA_REPLYQ, 0, it->replyq ? "Y" : "N") != "N";
   it->secondaryrq =
@@ -457,6 +461,9 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
     out.put(TA_MAXGEN, oc, (long)s.maxgen);
     out.put(TA_RESTART, oc, s.restart ? "Y" : "N");
     out.put(TA_GRACE, oc, s.grace);
+    if (s.sequence != 0) {
+      out.put(TA_SEQUENCE, oc, (long)s.sequence);
+    }
     out.put(TA_RQADDR, oc, m.queues().at(s.rqaddr).rqaddr);
     out.put(TA_PID, oc, (long)s.pid);
     out.put(TA_LMID, oc, m.mach().lmid);

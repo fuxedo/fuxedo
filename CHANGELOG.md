@@ -6,6 +6,25 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- tmboot honors DEPENDSON and SEQUENCE (pinned on 12.2.2):
+  administrative servers boot first and alone, TMS before application
+  servers, SEQUENCE low to high, and dependencies before dependents.
+  tmboot -p num boots up to num servers in parallel (0 means 32) and
+  tmboot -w boots without waiting for initialization; the two are
+  mutually exclusive like the platform. A failed server with
+  dependents asks before booting them (the platform's -y does not
+  answer that prompt), and -w logs a warning when a dependency is not
+  up yet.
+- tmshutdown -w delay waits up to delay seconds per server, then
+  forces the shutdown with SIGTERM and SIGKILL (pinned on 12.2.2,
+  including the timeout and escalation report lines and the non-zero
+  exit when force was needed). Shutdown order now follows the
+  platform: application servers without SEQUENCE in reverse
+  configuration order, SEQUENCE servers high to low, TMS servers, and
+  administrative servers last.
+- UBBCONFIG SERVERS accepts SEQUENCE (1-9999) and DEPENDSON; both
+  survive a tmloadcf/tmunloadcf round trip and are visible as
+  TA_SEQUENCE/TA_DEPENDSON through the MIB.
 - Field tables accept the ptr, view32, and mbstring type names the
   platform allows, so application tables declaring them load instead
   of failing every Fldid32 with a parse error; buffer operations on
@@ -13,6 +32,9 @@ All notable changes to Fuxedo are documented here. The format follows
 - tpadm.h defines the TAE* MIB error codes (TAEAPP through TAEUNIQ).
 
 ### Fixed
+- tmboot -h/--help and tmipcrm -h print usage and exit instead of
+  proceeding to boot or remove IPC resources (mkfldhdr, mkfldhdr32
+  and fux had the same fall-through).
 - tpexport encodes FLD_LONG as 32 bits like the platform's
   machine-independent format (pinned on 12.2.2 for FML32 and FML):
   values in [-2^31, 2^32-1] export and read back sign-extended from
