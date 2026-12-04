@@ -232,6 +232,30 @@ long time_left_ms() {
 }
 }  // namespace fux::tx
 
+// runtime statistics (T_MACHINE/T_SERVER): transactions begun,
+// committed, aborted - domain-wide and, inside a server, per-server
+static void stat_tx(int which) {
+  auto &m = getmib();
+  if (which == 0) {
+    m.stats().numtran++;
+  } else if (which == 1) {
+    m.stats().numtrancmt++;
+  } else {
+    m.stats().numtranabt++;
+  }
+  int sidx = fux::current_server_mib_index();
+  if (sidx >= 0) {
+    auto &srv = m.servers().at(sidx);
+    if (which == 0) {
+      __sync_add_and_fetch(&srv.numtran, 1);
+    } else if (which == 1) {
+      __sync_add_and_fetch(&srv.numtrancmt, 1);
+    } else {
+      __sync_add_and_fetch(&srv.numtranabt, 1);
+    }
+  }
+}
+
 int tx_begin() {
   if (TMREGISTER) {
     // return TX_OK;
@@ -274,6 +298,9 @@ int tx_begin() {
     } else {
       getctxt().has_deadline = false;
     }
+  }
+  if (rc == TX_OK) {
+    stat_tx(0);
   }
   return rc;
 }
@@ -411,6 +438,7 @@ int tx_commit() {
   // (the workstation listener) drive other transactions through
   // fux::tm::drive() the same way.
   if (fux::tm::drive(&info.xid)) {
+    stat_tx(1);
     return change_state(TX_OK);
   }
   return change_state(TX_FAIL);
@@ -483,6 +511,7 @@ int tx_rollback() {
   } catch (const std::out_of_range &) {
   }
 
+  stat_tx(2);
   return change_state(TX_OK);
 }
 

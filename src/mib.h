@@ -148,6 +148,14 @@ struct server {
   // changetrace level ("" = off); dye label is the part after the last ':'
   char tracelvl[64];
 
+  // runtime statistics (T_SERVER): requests dispatched, transactions
+  // begun/committed/aborted here, and the service currently running
+  long numreq;
+  long numtran;
+  long numtrancmt;
+  long numtranabt;
+  char currservice[128];
+
   // MAXGEN restarts are allowed per sliding window of grace seconds.
   // Advances the window and consumes one restart slot; false = budget
   // exhausted, do not restart.
@@ -289,6 +297,17 @@ struct mibmem {
   t_domain domain;
   t_machine mach;
 
+  // domain-wide runtime counters (T_MACHINE): requests dispatched,
+  // enqueues, dequeues, transactions begun/committed/aborted
+  struct {
+    std::atomic<long> numreq;
+    std::atomic<long> numenq;
+    std::atomic<long> numdeq;
+    std::atomic<long> numtran;
+    std::atomic<long> numtrancmt;
+    std::atomic<long> numtranabt;
+  } stats;
+
   mibarr<group> groups;
   mibarr<server> servers;
   mibarr<queue> queues;
@@ -365,6 +384,7 @@ class mib {
   const fux::cfg::domain &cfg() { return cfg_; }
   auto &domain() { return mem_->domain; }
   auto &mach() { return mem_->mach; }
+  auto &stats() { return mem_->stats; }
   auto groups() { return mibarrptr<group>(&mem_->groups); }
   auto servers() { return mibarrptr<server>(&mem_->servers); }
   auto queues() { return mibarrptr<queue>(&mem_->queues); }

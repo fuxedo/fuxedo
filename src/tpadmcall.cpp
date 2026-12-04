@@ -5,6 +5,8 @@
 #include <xatmi.h>
 
 #include <signal.h>
+#include <sys/ipc.h>
+#include <sys/msg.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -27,6 +29,7 @@ namespace fs = std::experimental::filesystem;
 #include "errors.h"
 #include "misc.h"
 #include "qm.h"
+#include "trx.h"
 
 using fux::fml32buf;
 
@@ -98,6 +101,12 @@ void get_domain(const fux::cfg::tables &t, fml32buf &out,
   out.put(TA_MAXGROUPS, 0, (long)t.dom.maxgroups);
   out.put(TA_MAXQUEUES, 0, (long)t.dom.maxqueues);
   out.put(TA_STATE, 0, running ? STATE_ACT : STATE_INA);
+  if (running) {
+    auto &m = getmib();
+    out.put(TA_CURQUEUES, 0, (long)m.queues()->len);
+    out.put(TA_CURSERVICES, 0, (long)m.services()->len);
+    out.put(TA_CURSERVERS, 0, (long)m.servers()->len);
+  }
 }
 
 void get_machine(const fux::cfg::tables &t, fml32buf &out,
@@ -114,6 +123,42 @@ void get_machine(const fux::cfg::tables &t, fml32buf &out,
     out.put(TA_TLOGDEVICE, 0, t.mach.tlogdevice);
   }
   out.put(TA_STATE, 0, running ? STATE_ACT : STATE_INA);
+
+  long numreq = 0, numenq = 0, numdeq = 0, numtran = 0, numtrancmt = 0,
+       numtranabt = 0, curaccessers = 0, curclients = 0, curgtt = 0;
+  if (running) {
+    auto &m = getmib();
+    numreq = m.stats().numreq;
+    numenq = m.stats().numenq;
+    numdeq = m.stats().numdeq;
+    numtran = m.stats().numtran;
+    numtrancmt = m.stats().numtrancmt;
+    numtranabt = m.stats().numtranabt;
+    auto acc = m.accessers();
+    for (size_t i = 0; i < acc->len; i++) {
+      if (acc[i].valid()) {
+        curclients++;
+      }
+    }
+    auto srv = m.servers();
+    long actservers = 0;
+    for (size_t i = 0; i < srv->len; i++) {
+      if (srv[i].state == state_t::ACTive) {
+        actservers++;
+      }
+    }
+    curaccessers = curclients + actservers;
+    curgtt = (long)m.transactions().len;
+  }
+  out.put(TA_NUMREQ, 0, numreq);
+  out.put(TA_NUMENQUEUE, 0, numenq);
+  out.put(TA_NUMDEQUEUE, 0, numdeq);
+  out.put(TA_NUMTRAN, 0, numtran);
+  out.put(TA_NUMTRANCMT, 0, numtrancmt);
+  out.put(TA_NUMTRANABT, 0, numtranabt);
+  out.put(TA_CURACCESSERS, 0, curaccessers);
+  out.put(TA_CURCLIENTS, 0, curclients);
+  out.put(TA_CURGTT, 0, curgtt);
 }
 
 void get_group(const fux::cfg::group &g, FLDOCC32 oc, fml32buf &out) {
@@ -476,6 +521,14 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
     out.put(TA_RQADDR, oc, m.queues().at(s.rqaddr).rqaddr);
     out.put(TA_PID, oc, (long)s.pid);
     out.put(TA_LMID, oc, m.mach().lmid);
+    out.put(TA_RQID, oc, (long)m.queues().at(s.rqaddr).msqid);
+    out.put(TA_RPID, oc, (long)s.reply_msqid);
+    out.put(TA_NUMREQ, oc, s.numreq);
+    out.put(TA_NUMTRAN, oc, s.numtran);
+    out.put(TA_NUMTRANABT, oc, s.numtranabt);
+    out.put(TA_NUMTRANCMT, oc, s.numtrancmt);
+    out.put(TA_CURRSERVICE, oc, s.currservice);
+    out.put(TA_TOTREQC, oc, s.numreq);
     oc++;
   }
 
@@ -646,6 +699,49 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
 
   out.put(TA_OCCURS, 0, 1L);
   out.put(TA_ERROR, 0, updated ? TAUPDATED : TAOK);
+}
+
+// current bytes in a SysV queue: msgctl does not expose it, but the
+// kernel tracks it for the msg_qbytes limit and shows it in
+// /proc/sysvipc/msg
+static long queue_cbytes(int msqid) {
+  std::ifstream in("/proc/sysvipc/msg");
+  std::string line;
+  std::getline(in, line);  // header
+  while (std::getline(in, line)) {
+    std::istringstream ls(line);
+    long key, id, perms, cbytes;
+    if (ls >> key >> id >> perms >> cbytes && id == msqid) {
+      return cbytes;
+    }
+  }
+  return 0;
+}
+
+static void t_msg_get(fml32buf & /*in*/, fml32buf &out) {
+  auto &m = getmib();
+  auto queues = m.queues();
+  FLDOCC32 oc = 0;
+  for (size_t i = 0; i < queues.length(); i++) {
+    auto &q = queues.at(i);
+    if (q.msqid < 0) {
+      continue;
+    }
+    struct msqid_ds ds;
+    if (msgctl(q.msqid, IPC_STAT, &ds) == -1) {
+      continue;
+    }
+    out.put(TA_MSGID, oc, (long)q.msqid);
+    out.put(TA_MSG_QNUM, oc, (long)ds.msg_qnum);
+    out.put(TA_MSG_QBYTES, oc, (long)ds.msg_qbytes);
+    out.put(TA_MSG_LSPID, oc, (long)ds.msg_lspid);
+    out.put(TA_MSG_LRPID, oc, (long)ds.msg_lrpid);
+    out.put(TA_MSG_CBYTES, oc, queue_cbytes(q.msqid));
+    oc++;
+  }
+  out.put(TA_ERROR, 0, TAOK);
+  out.put(TA_OCCURS, 0, oc);
+  out.put(TA_MORE, 0, 0L);
 }
 
 static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
@@ -882,9 +978,12 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
         }
 
-        if (klass == "T_QUEUE" || klass == "T_SVCGRP" || klass == "T_SERVICE") {
+        if (klass == "T_QUEUE" || klass == "T_SVCGRP" ||
+            klass == "T_SERVICE" || klass == "T_MSG") {
           if (operation == "GET") {
-            if (klass == "T_QUEUE") {
+            if (klass == "T_MSG") {
+              t_msg_get(in, out);
+            } else if (klass == "T_QUEUE") {
               t_queue_get(in, out);
             } else if (klass == "T_SVCGRP") {
               t_svcgrp_get(in, out);
@@ -954,6 +1053,7 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             }
             out.put(TA_OCCURS, 0, (long)oc);
             out.put(TA_ERROR, 0, TAOK);
+            out.put(TA_MORE, 0, 0L);
             return 0;
           } else if (klass == "T_SERVER") {
             FLDOCC32 oc = 0;
@@ -969,6 +1069,7 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           out.put(TA_OCCURS, 0, 1L);
           out.put(TA_ERROR, 0, TAOK);
+          out.put(TA_MORE, 0, 0L);
           return 0;
         }
 

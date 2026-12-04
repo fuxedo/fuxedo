@@ -472,6 +472,7 @@ install-exec-hook:
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libfml32.so)
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libengine.so)
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libwsc.so)
+	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libqm.so)
 
 uninstall-hook:
 	(cd $(DESTDIR)${libdir}; rm -f libtmib.so)
@@ -481,3 +482,4 @@ uninstall-hook:
 	(cd $(DESTDIR)${libdir}; rm -f libfml32.so)
 	(cd $(DESTDIR)${libdir}; rm -f libengine.so)
 	(cd $(DESTDIR)${libdir}; rm -f libwsc.so)
+	(cd $(DESTDIR)${libdir}; rm -f libqm.so)
