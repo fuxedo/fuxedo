@@ -113,3 +113,11 @@ orarm/ENVFILE
 
 # mssq suite binaries
 /mssq/srv
+
+# bootorder suite binaries and logs
+/bootorder/SVCA
+/bootorder/SVCB
+/bootorder/SVCC
+/bootorder/SVCD
+/bootorder/*.log
+/bootorder/done_sleep.txt

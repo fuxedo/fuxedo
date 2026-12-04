@@ -144,6 +144,8 @@ void ubb2mib(ubbconfig &u, mib &m) {
       server.grace = checked_get(srvconf.second, "GRACE", 0, 86400, 86400);
       server.maxgen = checked_get(srvconf.second, "MAXGEN", 1, 1000, 1);
       server.restart = srvconf.second["RESTART"] == "Y";
+      server.sequence = checked_get(srvconf.second, "SEQUENCE", 1, 9999, 0);
+      checked_copy(srvconf.second["DEPENDSON"], server.dependson);
     }
   }
 

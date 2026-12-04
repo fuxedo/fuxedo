@@ -54,6 +54,10 @@ extern "C" int _tmipcrm_main(int argc, char *argv[]) {
     std::cerr << parser;
     return 1;
   }
+  if (show_help) {
+    std::cout << parser;
+    return 0;
+  }
 
   try {
     if (!tuxconfig_file.empty()) {

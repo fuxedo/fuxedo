@@ -1,0 +1,59 @@
+include ../mk/domain.mk
+
+# Boot/shutdown ordering: SEQUENCE low to high first, then DEPENDSON
+# before dependents, administrative servers first at boot and last at
+# shutdown; -p parallel boot, -w no-wait boot, tmshutdown -w escalation.
+
+check: server tuxconfig
+	-rm -f ULOG.* done_sleep.txt
+	-tmipcrm -y
+	# default boot: SVCC,SVCD (SEQUENCE) then SVCA,SVCB (DEPENDSON)
+	timeout 60 tmboot -y > boot.log 2>&1
+	test "$$(grep -oE 'exec SVC[A-D]' boot.log | tr '\n' ' ')" = \
+	    "exec SVCC exec SVCD exec SVCA exec SVCB "
+	# default shutdown: reverse for plain servers, SEQUENCE high to low,
+	# BBL last
+	timeout 60 tmshutdown -y > shut.log 2>&1
+	test "$$(grep -oE 'Server Id = [0-9]+' shut.log | tr '\n' ' ')" = \
+	    "Server Id = 1 Server Id = 2 Server Id = 4 Server Id = 3 Server Id = 0 "
+	# -w boots without waiting for the 5s of init sleeps and warns
+	# about the not-yet-active dependency
+	-rm -f ULOG.*
+	timeout 4 tmboot -y -w > bootw.log 2>&1
+	grep -q 'WARNING: GRP1.SVCB depends on GRP1.SVCA' bootw.log
+	sleep 6
+	timeout 60 tmshutdown -y > /dev/null 2>&1
+	# -p 2 boots in parallel but SVCB still waits for SVCA
+	-rm -f ULOG.*
+	timeout 60 tmboot -y -p 2 > bootp.log 2>&1
+	test "$$(grep -oE 'exec SVC[A-D]' bootp.log | tr '\n' ' ')" = \
+	    "exec SVCC exec SVCD exec SVCA exec SVCB "
+	# -h prints usage and does not touch IPC
+	tmboot -h > help.log 2>&1
+	! grep -q '^exec ' help.log
+	# tmshutdown -w 2 escalates wedged servers to SIGTERM/SIGKILL
+	echo 8 > done_sleep.txt
+	timeout 60 tmboot -y > /dev/null 2>&1
+	! timeout 90 tmshutdown -y -w 2 > shutw.log 2>&1
+	grep -q 'Server Id = 1 Group Id = 1:  timeout' shutw.log
+	grep -q 'Server Id = 1 Group Id = 1:  SIGTERM ... SIGKILL' shutw.log
+	rm -f done_sleep.txt
+	# a failed server with dependents asks before booting them; EOF
+	# answers no and the dependent is skipped
+	-tmipcrm -y
+	tmloadcf -y ubbconfig
+	mv SVCA SVCA.bak
+	timeout 60 tmboot -y < /dev/null > bootfail.log 2>&1
+	grep -q 'boot dependent servers anyway' bootfail.log
+	! grep -q 'exec SVCB' bootfail.log
+	mv SVCA.bak SVCA
+	-tmshutdown -y -k KILL
+	-tmipcrm -y
+
+server: server.c
+	buildserver -o $@ -f $< -s ECHO -v -f "-Wl,--no-as-needed"
+	for n in SVCA SVCB SVCC SVCD; do cp server $$n; done
+
+clean:
+	-rm -f *.o ubbconfig tuxconfig server SVCA SVCB SVCC SVCD ULOG.* \
+	    stdout stderr access.* boot*.log shut*.log help.log done_sleep.txt

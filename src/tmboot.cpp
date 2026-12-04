@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include <algorithm>
 #include <clara.hpp>
 #include <cstdlib>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include "fux.h"
 #include "mib.h"
 #include "misc.h"
+#include <userlog.h>
 
 
 static std::vector<std::string> split_clopt(const std::string &clopt) {
@@ -43,8 +45,10 @@ static std::vector<std::string> split_clopt(const std::string &clopt) {
   return tokens;
 }
 
-static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
-  std::vector<std::string> clopt = split_clopt(srv.clopt);
+// fork+exec one server; the caller reports and waits. Returns the pid,
+// 0 when the entry was skipped as a duplicate.
+static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
+                   bool no, bool d1) {
   std::vector<const char *> argv;
   argv.push_back(srv.servername);
   argv.push_back("-g");
@@ -53,11 +57,7 @@ static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
   argv.push_back("-i");
   auto srvid = std::to_string(srv.srvid);
   argv.push_back(srvid.c_str());
-  std::vector<std::string> quoted;
   for (auto &tok : clopt) {
-    quoted.push_back(tok);
-  }
-  for (auto &tok : quoted) {
     argv.push_back(tok.c_str());
   }
 
@@ -68,7 +68,7 @@ static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
               << std::endl;
   }
   if (no) {
-    return;
+    return 0;
   }
 
   pid_t pid = -1;
@@ -80,7 +80,7 @@ static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
     auto lock = m.data_lock();
     if (srv.pid != 0 && alive(srv.pid)) {
       std::cout << "\tINFO: Duplicate server." << std::endl;
-      return;
+      return 0;
     }
 
     srv.state = state_t::INActive;
@@ -101,30 +101,97 @@ static void start(mib &m, server &srv, bool no, bool d1, bool &failed) {
       srv.pid = pid;
     }
   }
-  if (pid > 0) {
-    for (;;) {
-      if (srv.state == state_t::ACTive) {
-        break;
-      }
-      if (int n = waitpid(pid, nullptr, WNOHANG); n == pid || n == -1) {
-        break;
-      }
+  return pid;
+}
 
-      struct timespec req = {0, 100000000};
-      if (nanosleep(&req, nullptr) == -1) {
-        throw std::system_error(errno, std::system_category());
-      }
-    }
-    if (alive(pid)) {
-      std::cout << "\tprocess id=" << srv.pid << " ... Started." << std::endl;
-    } else {
-      srv.pid = 0;
-      failed = true;
-      std::cout << "\tFailed." << std::endl;
-    }
-  } else {
-    failed = true;
+// a booted server is done when it registers ACTive or its process dies
+static bool boot_finished(server &srv, pid_t pid) {
+  if (srv.state == state_t::ACTive) {
+    return true;
   }
+  if (int n = waitpid(pid, nullptr, WNOHANG); n == pid || n == -1) {
+    return true;
+  }
+  return false;
+}
+
+static bool boot_ok(pid_t pid) { return alive(pid); }
+
+// DEPENDSON tokens are comma-separated: "GRP.SRV", "SRV" (same group),
+// or a bare group name meaning every autostart server of that group.
+// Resolves to indices in the servers table; unknown or MIN=0 targets
+// resolve to nothing (they can never become ACTive, so they must not
+// block anything).
+static std::vector<size_t> dep_indices(mib &m, server &srv) {
+  std::vector<size_t> out;
+  std::string deps = srv.dependson;
+  auto groups = m.groups();
+  auto servers = m.servers();
+  size_t pos = 0;
+  while (pos <= deps.size()) {
+    auto comma = deps.find(',', pos);
+    auto tok = deps.substr(pos, comma == std::string::npos
+                                    ? std::string::npos
+                                    : comma - pos);
+    pos = comma == std::string::npos ? deps.size() + 1 : comma + 1;
+    auto b = tok.find_first_not_of(" \t");
+    auto e = tok.find_last_not_of(" \t");
+    if (b == std::string::npos) {
+      continue;
+    }
+    tok = tok.substr(b, e - b + 1);
+
+    std::string grpname, srvname;
+    auto dot = tok.find('.');
+    if (dot != std::string::npos) {
+      grpname = tok.substr(0, dot);
+      srvname = tok.substr(dot + 1);
+    } else {
+      srvname = tok;
+    }
+
+    for (size_t i = 0; i < servers->len; i++) {
+      auto &cand = servers[i];
+      if (!cand.autostart) {
+        continue;
+      }
+      auto &cg = groups.at(cand.group_idx);
+      if (dot != std::string::npos) {
+        if (cg.srvgrp != grpname || srvname != cand.servername) {
+          continue;
+        }
+      } else {
+        // bare token: a server of the same group, or a whole group
+        bool same_group_server = cand.group_idx == srv.group_idx &&
+                                 srvname == cand.servername;
+        bool whole_group = srvname == cg.srvgrp;
+        if (!same_group_server && !whole_group) {
+          continue;
+        }
+      }
+      out.push_back(i);
+    }
+  }
+  return out;
+}
+
+// Returns false and names a blocker while a dependency is configured
+// to boot but not ACTive yet.
+static bool deps_active(mib &m, server &srv, std::string *blocker) {
+  auto servers = m.servers();
+  auto groups = m.groups();
+  for (auto i : dep_indices(m, srv)) {
+    auto &cand = servers[i];
+    if (cand.state != state_t::ACTive) {
+      if (blocker != nullptr) {
+        *blocker =
+            std::string(groups.at(cand.group_idx).srvgrp) + "." +
+            cand.servername;
+      }
+      return false;
+    }
+  }
+  return true;
 }
 
 extern "C" int _tmboot_main(int argc, char *argv[]) {
@@ -138,19 +205,12 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
   int srvid = -1;
   bool admin_only = false;
   bool tms_only = false;
-  bool noop_wait = false;
-  bool noop_pause = false;
+  bool nowait = false;
+  long parallel = -1;
   long noop_seq = 0;
   long noop_minsrvs = 0;
   std::string errcmd;
 
-  /*
-  Usage: tmboot [-w(ait)] [-n(oexec)] [-q(uiet)] [-y] [-c(heck)] [-d1]
-               [{-A | -B loc | -M}] [{-S | [-l lmid] | -s aout |
-               [-g grpname | -i srvid | -g grpname -i srvid]]} [-m minsrvs]]
-               [-o sequence-#] [-T group-name] [-E envlabel] [-e errcmd] [-t
-  timeout]
-     */
   auto parser =
       clara::Help(show_help) |
       clara::Opt(yes)["-y"]("answer Yes to all questions") |
@@ -165,11 +225,10 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
           "boot sequence number (accepted for compatibility; ignored)") |
       clara::Opt(noop_minsrvs, "minsrvs")["-m"](
           "minimum servers to boot (accepted for compatibility; ignored)") |
-      clara::Opt(noop_wait)["-w"](
-          "wait for the boot to complete (default behavior; accepted)") |
-      clara::Opt(noop_pause)["-p"](
-          "pause between server boots (accepted for compatibility; "
-          "ignored)") |
+      clara::Opt(nowait)["-w"](
+          "boot without waiting for servers to complete initialization") |
+      clara::Opt(parallel, "num")["-p"](
+          "boot up to num servers in parallel (0 means 32)") |
       clara::Opt(dlevel, "debug level")["-d"](
           "causes command line options to be printed on the standard output") |
       clara::Opt(srvid, "srvid")["-i"]("server's SRVID in TUXCONFIG") |
@@ -180,6 +239,14 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
   auto result = parser.parse(clara::Args(argc, argv));
   if (!result) {
     std::cerr << parser;
+    return -1;
+  }
+  if (show_help) {
+    std::cout << parser;
+    return 0;
+  }
+  if (nowait && parallel != -1) {
+    std::cerr << "tmboot: -w cannot be combined with -p" << std::endl;
     return -1;
   }
   bool d1 = !dlevel.empty() && dlevel != "0";
@@ -222,23 +289,30 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
         return -1;
       }
     }
-    bool any_failed = false;
+
+    auto is_admin = [](server &srv) {
+      return strcmp(srv.servername, "BBL") == 0 ||
+             strcmp(srv.servername, "GWADM") == 0 ||
+             strcmp(srv.servername, "DMADM") == 0;
+    };
+    // transaction manager servers are TMS or TMS_<name>; a plain TMS*
+    // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
+    auto is_tms = [](server &srv) {
+      return strcmp(srv.servername, "TMS") == 0 ||
+             strncmp(srv.servername, "TMS_", 4) == 0;
+    };
+
+    // candidates in configuration order
+    std::vector<size_t> candidates;
     for (size_t i = 0; i < servers->len; i++) {
       auto &srv = servers[i];
       if (!srv.autostart) {
         continue;
       }
-      bool is_admin = strcmp(srv.servername, "BBL") == 0 ||
-                      strcmp(srv.servername, "GWADM") == 0 ||
-                      strcmp(srv.servername, "DMADM") == 0;
-      // transaction manager servers are TMS or TMS_<name>; a plain TMS*
-      // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
-      bool is_tms = strcmp(srv.servername, "TMS") == 0 ||
-                    strncmp(srv.servername, "TMS_", 4) == 0;
-      if (admin_only && !is_admin) {
+      if (admin_only && !is_admin(srv)) {
         continue;
       }
-      if (tms_only && !is_tms) {
+      if (tms_only && !is_tms(srv)) {
         continue;
       }
       if (srvid != -1 && srv.srvid != srvid) {
@@ -250,8 +324,289 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       if (!srvname.empty() && srvname != srv.servername) {
         continue;
       }
-      start(m, srv, no, d1, any_failed);
+      candidates.push_back(i);
     }
+
+    // boot plan: administrative servers first, then TMS, then servers
+    // with a SEQUENCE low to high, then the rest in configuration
+    // order. A filtered boot (-i/-s/-g) keeps configuration order and
+    // ignores DEPENDSON, like the platform.
+    bool filtered =
+        srvid != -1 || !srvname.empty() || grpfilter != mib::badoff;
+    std::vector<size_t> plan;
+    if (filtered) {
+      plan = candidates;
+    } else {
+      auto rank = [&](size_t i) {
+        auto &srv = servers[i];
+        if (is_admin(srv)) {
+          return 0;
+        }
+        if (is_tms(srv)) {
+          return 1;
+        }
+        return srv.sequence != 0 ? 2 : 3;
+      };
+      plan = candidates;
+      std::stable_sort(plan.begin(), plan.end(), [&](size_t a, size_t b) {
+        auto ra = rank(a), rb = rank(b);
+        if (ra != rb) {
+          return ra < rb;
+        }
+        if (ra == 2) {
+          return servers[a].sequence < servers[b].sequence;
+        }
+        return false;
+      });
+
+      // DEPENDSON takes priority over SEQUENCE and file order: move
+      // every dependency ahead of its dependents, keeping the base
+      // order otherwise (Kahn with base-order tie-breaking)
+      std::vector<size_t> topo;
+      std::vector<bool> placed(servers->len, false);
+      std::vector<std::vector<size_t>> needs(servers->len);
+      for (auto i : plan) {
+        for (auto d : dep_indices(m, servers[i])) {
+          needs[i].push_back(d);
+        }
+      }
+      while (topo.size() < plan.size()) {
+        bool progress = false;
+        for (auto i : plan) {
+          if (placed[i]) {
+            continue;
+          }
+          bool ready = true;
+          for (auto d : needs[i]) {
+            if (!placed[d] && std::find(plan.begin(), plan.end(), d) !=
+                                  plan.end()) {
+              ready = false;
+              break;
+            }
+          }
+          if (ready) {
+            topo.push_back(i);
+            placed[i] = true;
+            progress = true;
+          }
+        }
+        if (!progress) {
+          // a dependency cycle: keep the base order for the rest
+          for (auto i : plan) {
+            if (!placed[i]) {
+              topo.push_back(i);
+              placed[i] = true;
+            }
+          }
+        }
+      }
+      plan = topo;
+    }
+
+    // slots: 1 by default (each server reaches ACTive before the next
+    // starts), num with -p, unlimited with -w (spawn and move on)
+    size_t slots = 1;
+    if (parallel != -1) {
+      slots = parallel == 0 ? 32 : parallel;
+      if (slots > 1024) {
+        slots = 1024;
+      }
+    }
+    if (nowait) {
+      slots = SIZE_MAX;
+    }
+
+    bool any_failed = false;
+    std::vector<bool> pending(plan.size(), true);
+    std::vector<bool> skipped(plan.size(), false);
+    std::vector<std::pair<size_t, pid_t>> inflight;  // plan pos, pid
+    size_t remaining = plan.size();
+
+    auto report_done = [&](size_t pos, pid_t pid) {
+      auto &srv = servers[plan[pos]];
+      if (boot_ok(pid)) {
+        if (slots > 1 && !nowait) {
+          std::cout << srv.servername << " process id=" << srv.pid
+                    << " ... Started." << std::endl;
+        } else {
+          std::cout << "\tprocess id=" << srv.pid << " ... Started."
+                    << std::endl;
+        }
+      } else {
+        srv.pid = 0;
+        any_failed = true;
+        if (slots > 1 && !nowait) {
+          std::cout << srv.servername << " Failed." << std::endl;
+        } else {
+          std::cout << "\tFailed." << std::endl;
+        }
+        // a failed server holds back its dependents: ask once, the
+        // platform's -y does not answer this prompt
+        if (!nowait) {
+          bool has_dependents = false;
+          for (size_t j = 0; j < plan.size(); j++) {
+            if (!pending[j] || j == pos) {
+              continue;
+            }
+            std::string blocker;
+            auto &cand = servers[plan[j]];
+            if (cand.dependson[0] != '\0' &&
+                !deps_active(m, cand, &blocker) &&
+                blocker == std::string(m.groups().at(srv.group_idx).srvgrp) +
+                               "." + srv.servername) {
+              has_dependents = true;
+              break;
+            }
+          }
+          if (has_dependents) {
+            std::cout << "tmboot: server " << srv.servername
+                      << " failed to boot; boot dependent servers anyway? "
+                         "(y/n) "
+                      << std::flush;
+            std::string ans;
+            std::getline(std::cin, ans);
+            if (ans != "y" && ans != "Y") {
+              // skip the dependents, transitively: anything waiting on
+              // a skipped or failed server never starts either
+              bool changed = true;
+              while (changed) {
+                changed = false;
+                for (size_t j = 0; j < plan.size(); j++) {
+                  if (!pending[j] || skipped[j]) {
+                    continue;
+                  }
+                  auto &cand = servers[plan[j]];
+                  if (cand.dependson[0] == '\0') {
+                    continue;
+                  }
+                  std::string blocker;
+                  if (!deps_active(m, cand, &blocker)) {
+                    // blocker names group.server; find that server and
+                    // check whether it failed or was skipped
+                    for (size_t k = 0; k < plan.size(); k++) {
+                      auto &dep = servers[plan[k]];
+                      auto &dg = m.groups().at(dep.group_idx);
+                      if (std::string(dg.srvgrp) + "." + dep.servername ==
+                              blocker &&
+                          (dep.pid == 0 && dep.state != state_t::ACTive)) {
+                        skipped[j] = true;
+                        pending[j] = false;
+                        remaining--;
+                        changed = true;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    };
+
+    while (remaining > 0) {
+      bool spawned = false;
+      for (size_t pos = 0; pos < plan.size(); pos++) {
+        if (!pending[pos]) {
+          continue;
+        }
+        if (inflight.size() >= slots) {
+          break;
+        }
+        auto &srv = servers[plan[pos]];
+        // administrative servers boot alone: everything else waits
+        // for a live BBL, and an admin never shares a boot slot
+        if (!inflight.empty() &&
+            (is_admin(srv) ||
+             is_admin(servers[plan[inflight.front().first]]))) {
+          break;
+        }
+        if (!filtered && srv.dependson[0] != '\0') {
+          std::string blocker;
+          if (!deps_active(m, srv, &blocker)) {
+            if (nowait) {
+              std::cout << "tmboot: WARNING: "
+                        << m.groups().at(srv.group_idx).srvgrp << "."
+                        << srv.servername << " depends on " << blocker
+                        << " which is not started" << std::endl;
+              userlog("WARNING: %s.%s depends on %s which is not started",
+                      m.groups().at(srv.group_idx).srvgrp, srv.servername,
+                      blocker.c_str());
+            } else {
+              continue;  // wait for the dependency
+            }
+          }
+        }
+        pending[pos] = false;
+        remaining--;
+        auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1);
+        spawned = true;
+        if (no || pid == 0) {
+          continue;  // -n printout or a duplicate: nothing to wait for
+        }
+        if (nowait) {
+          std::cout << "\tprocess id=" << pid << " ... Started."
+                    << std::endl;
+          continue;
+        }
+        inflight.emplace_back(pos, pid);
+      }
+
+      if (inflight.empty()) {
+        if (remaining > 0 && !spawned) {
+          // nothing runnable and nothing in flight: the rest wait on
+          // servers that will never be ACTive (failed or skipped)
+          for (size_t pos = 0; pos < plan.size(); pos++) {
+            if (!pending[pos]) {
+              continue;
+            }
+            auto &srv = servers[plan[pos]];
+            std::string blocker;
+            userlog("WARNING: %s.%s depends on %s which is not started",
+                    m.groups().at(srv.group_idx).srvgrp, srv.servername,
+                    blocker.c_str());
+            pending[pos] = false;
+            remaining--;
+            auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1);
+            if (!no && pid > 0) {
+              inflight.emplace_back(pos, pid);
+            }
+          }
+          if (inflight.empty()) {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+
+      // with work still pending, wait for at least one completion
+      // (a slot frees, a dependency turns ACTive, or an admin server
+      // finishes); drain fully when the plan is dispatched
+      size_t want =
+          remaining > 0 && !inflight.empty() ? inflight.size() - 1 : 0;
+      while (!inflight.empty() && inflight.size() > want) {
+        bool reaped = false;
+        for (size_t k = 0; k < inflight.size(); k++) {
+          auto [pos, pid] = inflight[k];
+          auto &srv = servers[plan[pos]];
+          if (boot_finished(srv, pid)) {
+            report_done(pos, pid);
+            inflight.erase(inflight.begin() + k);
+            k--;
+            reaped = true;
+          }
+        }
+        if (!reaped) {
+          struct timespec req = {0, 100000000};
+          if (nanosleep(&req, nullptr) == -1) {
+            throw std::system_error(errno, std::system_category());
+          }
+        }
+      }
+    }
+
     // 22.x tmboot exits non-zero when any server initialization failed;
     // 12.x exits 0 either way
     if (fux::compat::is221 && any_failed) {

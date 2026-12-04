@@ -77,6 +77,7 @@ struct server {
   bool replyq = true;  // REPLYQ=N unsupported for now
   bool secondaryrq = false;
   bool autostart = true;
+  uint16_t sequence = 0;  // SEQUENCE, 0 = unset
 
   bool operator==(const server &o) const {
     return srvgrp == o.srvgrp && servername == o.servername &&
@@ -87,7 +88,8 @@ struct server {
            rcmd == o.rcmd && rqaddr == o.rqaddr && grace == o.grace &&
            maxgen == o.maxgen && threadstacksize == o.threadstacksize &&
            restart == o.restart && replyq == o.replyq &&
-           secondaryrq == o.secondaryrq && autostart == o.autostart;
+           secondaryrq == o.secondaryrq && autostart == o.autostart &&
+           sequence == o.sequence;
   }
 };
 

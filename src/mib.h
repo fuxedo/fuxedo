@@ -118,6 +118,7 @@ struct server {
   uint16_t basesrvid;
   uint16_t min;
   uint16_t max;
+  uint16_t sequence;  // SEQUENCE, 0 = unset
   bool autostart;
   pid_t pid;
   time_t last_alive_time;
