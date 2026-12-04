@@ -2274,3 +2274,35 @@ TEST_CASE("tpalloc default size", "[fml32]") {
   REQUIRE(Fsizeof32(fbfr) == 1024);
   tpfree(reinterpret_cast<char *>(fbfr));
 }
+
+TEST_CASE("Fextread32 error conventions", "[fml32]") {
+  // pinned on 12.2.2: end of input is FEUNIX with a clear errno (so
+  // tools can tell EOF from failure), an unknown field name is
+  // FBADNAME, and malformed input is FSYNTAX
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+
+  FILE *f = fmemopen(const_cast<char *>("NAME\tx\n\n"), 8, "r");
+  REQUIRE(Fextread32(fbfr, f) == 1);
+  errno = 0;
+  Ferror32 = 0;
+  REQUIRE(Fextread32(fbfr, f) == -1);
+  REQUIRE(Ferror32 == FEUNIX);
+  REQUIRE(errno == 0);
+  fclose(f);
+
+  const char *bad = "NOSUCHFIELDXX\tvalue\n\n";
+  f = fmemopen(const_cast<char *>(bad), strlen(bad), "r");
+  Ferror32 = 0;
+  REQUIRE(Fextread32(fbfr, f) == -1);
+  REQUIRE(Ferror32 == FBADNAME);
+  fclose(f);
+
+  const char *malformed = "NAME";
+  f = fmemopen(const_cast<char *>(malformed), strlen(malformed), "r");
+  Ferror32 = 0;
+  REQUIRE(Fextread32(fbfr, f) == -1);
+  REQUIRE(Ferror32 == FSYNTAX);
+  fclose(f);
+
+  tpfree(reinterpret_cast<char *>(fbfr));
+}

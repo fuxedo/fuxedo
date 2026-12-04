@@ -3,6 +3,26 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- The bundle ships udataobj/Usysfl32, the system field table
+  (SRVCNM and friends), so FIELDTBLS32=Usysfl32 resolves the way
+  applications and generated tool wrappers expect.
+
+### Fixed
+- Fextread32 follows the platform's error conventions, all pinned on
+  12.2.2: end of input answers FEUNIX (errno untouched) so tools can
+  tell EOF from failure, an unknown field name answers FBADNAME, and
+  malformed input answers FSYNTAX; nested buffers must be terminated
+  by blank lines like the platform requires. Before, all three
+  surfaced as an unhelpful Ferror -1.
+- The extended FML reader no longer blocks on a live pipe after the
+  terminating blank line: request/response streaming against a
+  long-running echo or ud-style peer works, and consecutive
+  Fextread32 calls on one stream pick up exactly where the previous
+  buffer ended.
+
 ## [1.0.13] - 2026-12-04
 
 ### Fixed

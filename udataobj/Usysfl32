@@ -1,0 +1,44 @@
+# Fuxedo system field table, the 32-bit companion of the built-in
+# system field list. Field names, numbers and types are fixed by the
+# platform ABI; applications resolve them by name through
+# FIELDTBLS32=Usysfl32.
+INITMSK		1	string
+CURSID		2	long
+CURSOC		3	long
+LEVKEY		4	string
+STATLIN		5	string
+FORMNAM		6	string
+UPDTMOD		7	short
+SRVCNM		8	string
+NEWFORM		9	string
+CHGATTS		10	carray
+USYS1FLD	11	string
+USYS2FLD	12	string
+USYS3FLD	13	string
+USYS4FLD	14	carray
+USYS5FLD	15	carray
+USYS6FLD	16	carray
+DESTSRVC	17	string
+MODS		18	carray
+VALONENTRY	19	string
+*base 50
+EVT_MONEVTNONTXNUM	1	long
+EVT_MONEVTTXNUM	2	long
+EVT_MONEVTSVCNUM	3	long
+EVT_MONEVTUNSOLNUM	4	long
+EVT_MONEVTQUENUM	5	long
+EVT_MONEVTCMDNUM	6	long
+EVT_MONEVTULOGNUM	7	long
+EVT_CROSSDOMAINNAME	8	string
+*base 70
+TUX_RTNCHAR	1	char
+TUX_RTNSHORT	2	short
+TUX_RTNLONG	3	long
+TUX_RTNFLOAT	4	float
+TUX_RTNDOUBLE	5	double
+*base 80
+BQCMD		1	string
+*base 90
+TPMQ_ADAPTER_ERR	1	string
+TPMQ_ADAPTER_ERR_CODE	2	string
+TPMQ_APP_ERR	3	string

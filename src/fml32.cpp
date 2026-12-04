@@ -685,7 +685,20 @@ int Fextread32(FBFR32 *fbfr, FILE *iop) {
   return fux::fml32::exception_boundary(
       [&] {
         auto p = extreader(iop);
-        if (!p.parse()) {
+        bool ok;
+        try {
+          ok = p.parse();
+        } catch (const extreader::unknown_field &) {
+          FERROR(FBADNAME, "");
+          return -1;
+        } catch (const basic_parser_error &) {
+          FERROR(FSYNTAX, "");
+          return -1;
+        }
+        if (!ok) {
+          // the platform's end-of-input convention: FEUNIX, errno left
+          // alone, so callers can tell EOF from real failures
+          FERROR(FEUNIX, "end of input");
           return -1;
         }
         return fbfr->cpy(p.get());
