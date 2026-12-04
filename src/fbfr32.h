@@ -167,6 +167,74 @@ struct Fbfr32 {
     return crc32b(reinterpret_cast<unsigned char *>(data_), len_ - min_size());
   }
 
+  static constexpr uint32_t swap32(uint32_t v) {
+    return __builtin_bswap32(v);
+  }
+  static constexpr uint16_t swap16(uint16_t v) {
+    return __builtin_bswap16(v);
+  }
+
+  // Make a buffer that arrived from a peer of the other byte order
+  // readable: the magic doubles as the endianness marker, so a buffer
+  // in host order is left alone and anything that is not a swapped
+  // fuxedo buffer is left for the usual validation to reject.
+  void to_host() {
+    if (magic_ == MAGIC) {
+      return;
+    }
+    if (magic_ != swap32(MAGIC)) {
+      return;
+    }
+    magic_ = MAGIC;
+    len_ = swap32(len_);
+    buflen_ = swap32(buflen_);
+    char *p = data_;
+    char *end = reinterpret_cast<char *>(this) + len_;
+    while (p < end) {
+      uint32_t id;
+      memcpy(&id, p, sizeof(id));
+      id = swap32(id);
+      memcpy(p, &id, sizeof(id));
+      auto t = fux_fldtype32(id);
+      if (t < FLD_SHORT || t > FLD_FML32) {
+        // not a storable field type: a corrupt or foreign buffer -
+        // stop the walk and leave the rest for validation to reject
+        break;
+      }
+      auto klass = fldclass(id);
+      if (klass == FIELD8) {
+        if (t == FLD_SHORT) {
+          uint16_t v;
+          memcpy(&v, p + sizeof(id), sizeof(v));
+          v = swap16(v);
+          memcpy(p + sizeof(id), &v, sizeof(v));
+        } else if (t == FLD_FLOAT) {
+          uint32_t v;
+          memcpy(&v, p + sizeof(id), sizeof(v));
+          v = swap32(v);
+          memcpy(p + sizeof(id), &v, sizeof(v));
+        }
+        p += sizeof(field8b);
+      } else if (klass == FIELD16) {
+        uint64_t v;
+        memcpy(&v, p + sizeof(id), sizeof(v));
+        v = __builtin_bswap64(v);
+        memcpy(p + sizeof(id), &v, sizeof(v));
+        p += sizeof(field16b);
+      } else {
+        uint32_t flen;
+        memcpy(&flen, p + sizeof(id), sizeof(flen));
+        flen = swap32(flen);
+        memcpy(p + sizeof(id), &flen, sizeof(flen));
+        auto f = reinterpret_cast<fieldn *>(p);
+        if (fux_fldtype32(id) == FLD_FML32) {
+          reinterpret_cast<Fbfr32 *>(f->data)->to_host();
+        }
+        p = f->data + fieldn::size(flen);
+      }
+    }
+  }
+
   int cpy(FBFR32 *src) {
     if (buflen_ < src->len_) {
       FERROR(FNOSPACE, "");
