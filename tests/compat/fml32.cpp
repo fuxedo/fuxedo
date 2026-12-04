@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <climits>
+#include <cfloat>
 #include <vector>
 
 #include <fstream>
@@ -2346,6 +2348,108 @@ TEST_CASE("CFchg32/CFget32 carray conversion lengths", "[fml32]") {
   REQUIRE(CFget32(fbfr, CA, 0, out, &len, FLD_CARRAY) == 1);
   REQUIRE(len == 3);
   REQUIRE(memcmp(out, nonul, 3) == 0);
+
+  tpfree(reinterpret_cast<char *>(fbfr));
+}
+
+TEST_CASE("field type boundary values", "[fml32]") {
+  // storage round trips at the extremes plus the platform's conversion
+  // edges, all pinned on 12.2.2
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 4096);
+  auto S = Fmkfldid32(FLD_SHORT, 1);
+  auto L = Fmkfldid32(FLD_LONG, 2);
+  auto C = Fmkfldid32(FLD_CHAR, 3);
+  auto F = Fmkfldid32(FLD_FLOAT, 4);
+  auto D = Fmkfldid32(FLD_DOUBLE, 5);
+
+  short s = SHRT_MIN;
+  REQUIRE(Fadd32(fbfr, S, reinterpret_cast<char *>(&s), 0) == 1);
+  s = SHRT_MAX;
+  REQUIRE(Fadd32(fbfr, S, reinterpret_cast<char *>(&s), 0) == 1);
+  long l = LONG_MAX;
+  REQUIRE(Fadd32(fbfr, L, reinterpret_cast<char *>(&l), 0) == 1);
+  l = LONG_MIN;
+  REQUIRE(Fadd32(fbfr, L, reinterpret_cast<char *>(&l), 0) == 1);
+  char c = '\0';
+  REQUIRE(Fadd32(fbfr, C, reinterpret_cast<char *>(&c), 0) == 1);
+  c = static_cast<char>(0x80);
+  REQUIRE(Fadd32(fbfr, C, reinterpret_cast<char *>(&c), 0) == 1);
+  float f = FLT_MAX;
+  REQUIRE(Fadd32(fbfr, F, reinterpret_cast<char *>(&f), 0) == 1);
+  f = -FLT_MAX;
+  REQUIRE(Fadd32(fbfr, F, reinterpret_cast<char *>(&f), 0) == 1);
+  double d = DBL_MAX;
+  REQUIRE(Fadd32(fbfr, D, reinterpret_cast<char *>(&d), 0) == 1);
+  d = -DBL_MAX;
+  REQUIRE(Fadd32(fbfr, D, reinterpret_cast<char *>(&d), 0) == 1);
+
+  short so = 0;
+  FLDLEN32 n = sizeof(so);
+  REQUIRE(CFget32(fbfr, S, 0, reinterpret_cast<char *>(&so), &n, FLD_SHORT) ==
+          1);
+  REQUIRE(so == SHRT_MIN);
+  n = sizeof(so);
+  REQUIRE(CFget32(fbfr, S, 1, reinterpret_cast<char *>(&so), &n, FLD_SHORT) ==
+          1);
+  REQUIRE(so == SHRT_MAX);
+  long lo = 0;
+  n = sizeof(lo);
+  REQUIRE(CFget32(fbfr, L, 0, reinterpret_cast<char *>(&lo), &n, FLD_LONG) ==
+          1);
+  REQUIRE(lo == LONG_MAX);
+  n = sizeof(lo);
+  REQUIRE(CFget32(fbfr, L, 1, reinterpret_cast<char *>(&lo), &n, FLD_LONG) ==
+          1);
+  REQUIRE(lo == LONG_MIN);
+  float fo = 0;
+  n = sizeof(fo);
+  REQUIRE(CFget32(fbfr, F, 0, reinterpret_cast<char *>(&fo), &n, FLD_FLOAT) ==
+          1);
+  REQUIRE(fo == FLT_MAX);
+  n = sizeof(fo);
+  REQUIRE(CFget32(fbfr, F, 1, reinterpret_cast<char *>(&fo), &n, FLD_FLOAT) ==
+          1);
+  REQUIRE(fo == -FLT_MAX);
+  double dof = 0;
+  n = sizeof(dof);
+  REQUIRE(CFget32(fbfr, D, 0, reinterpret_cast<char *>(&dof), &n,
+                  FLD_DOUBLE) == 1);
+  REQUIRE(dof == DBL_MAX);
+  n = sizeof(dof);
+  REQUIRE(CFget32(fbfr, D, 1, reinterpret_cast<char *>(&dof), &n,
+                  FLD_DOUBLE) == 1);
+  REQUIRE(dof == -DBL_MAX);
+
+  // conversion edges: narrowing wraps, double->long truncates, and an
+  // out-of-range double yields LONG_MIN (the platform's conversion)
+  l = 32768;
+  REQUIRE(CFchg32(fbfr, S, 0, reinterpret_cast<char *>(&l), 0, FLD_LONG) ==
+          1);
+  n = sizeof(so);
+  REQUIRE(CFget32(fbfr, S, 0, reinterpret_cast<char *>(&so), &n, FLD_SHORT) ==
+          1);
+  REQUIRE(so == SHRT_MIN);
+  l = -32769;
+  REQUIRE(CFchg32(fbfr, S, 0, reinterpret_cast<char *>(&l), 0, FLD_LONG) ==
+          1);
+  n = sizeof(so);
+  REQUIRE(CFget32(fbfr, S, 0, reinterpret_cast<char *>(&so), &n, FLD_SHORT) ==
+          1);
+  REQUIRE(so == SHRT_MAX);
+  d = 3.99;
+  REQUIRE(CFchg32(fbfr, L, 0, reinterpret_cast<char *>(&d), 0, FLD_DOUBLE) ==
+          1);
+  n = sizeof(lo);
+  REQUIRE(CFget32(fbfr, L, 0, reinterpret_cast<char *>(&lo), &n, FLD_LONG) ==
+          1);
+  REQUIRE(lo == 3);
+  d = 1e300;
+  REQUIRE(CFchg32(fbfr, L, 0, reinterpret_cast<char *>(&d), 0, FLD_DOUBLE) ==
+          1);
+  n = sizeof(lo);
+  REQUIRE(CFget32(fbfr, L, 0, reinterpret_cast<char *>(&lo), &n, FLD_LONG) ==
+          1);
+  REQUIRE(lo == LONG_MIN);
 
   tpfree(reinterpret_cast<char *>(fbfr));
 }
