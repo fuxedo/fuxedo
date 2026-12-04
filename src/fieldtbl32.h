@@ -12,7 +12,8 @@
 static const std::map<std::string, int> field_types = {
     {"char", FLD_CHAR},     {"short", FLD_SHORT},   {"float", FLD_FLOAT},
     {"long", FLD_LONG},     {"double", FLD_DOUBLE}, {"string", FLD_STRING},
-    {"carray", FLD_CARRAY}, {"fml32", FLD_FML32}};
+    {"carray", FLD_CARRAY}, {"ptr", FLD_PTR},       {"fml32", FLD_FML32},
+    {"view32", FLD_VIEW32}, {"mbstring", FLD_MBSTRING}};
 
 class field_table_parser : public basic_parser {
  public:
