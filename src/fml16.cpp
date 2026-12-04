@@ -591,18 +591,19 @@ int CFget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len,
 }
 
 // see fml32narrow32 in fbfr32.h for the encoding contract; FML16 longs
-// narrow the same way (pinned on 12.2.2)
-int fml16narrow32(void *mem) {
+// narrow the same way (pinned on 12.2.2 and 22.1.1)
+int fml16narrow32(void *mem, bool zero_extend) {
   auto *h = static_cast<fbfr16 *>(mem);
   char *end = reinterpret_cast<char *>(h) + h->len;
   for (char *p = h->records; p < end; p += recsize(p)) {
     if (((rd16(p) >> 13) & 0x7) == FLD_LONG) {
       long v;
       memcpy(&v, p + 2, sizeof(v));
-      if (v < -2147483648L || v > 4294967295L) {
+      if (!zero_extend && (v < -2147483648L || v > 4294967295L)) {
         return -1;
       }
-      long nv = static_cast<long>(static_cast<int32_t>(v));
+      long nv = zero_extend ? static_cast<long>(static_cast<uint32_t>(v))
+                            : static_cast<long>(static_cast<int32_t>(v));
       memcpy(p + 2, &nv, sizeof(nv));
     }
   }

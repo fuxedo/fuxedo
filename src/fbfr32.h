@@ -901,21 +901,24 @@ inline void fml32finit(void *mem) { reinterpret_cast<Fbfr32 *>(mem)->finit(); }
 inline size_t fml32used(void *mem) { return reinterpret_cast<Fbfr32 *>(mem)->used(); }
 
 // The machine-independent buffer encoding (tpexport, /WS and /domain
-// links) carries FLD_LONG as 32 bits: values in [-2^31, 2^32-1] pass
-// and read back sign-extended from bit 31, wider values fail. Pinned
-// on 12.2.2. Rewrites every long in place; -1 when a value is out of
-// range and the buffer is left partially rewritten (callers stage a
-// copy, never the caller's buffer).
-inline int fml32narrow32(Fbfr32 *fb) {
-  return fb->iterate([](fieldhead *it, FLDOCC32) -> int {
+// links) carries FLD_LONG as 32 bits. 12.x rejects values outside
+// [-2^31, 2^32-1] and reads back sign-extended from bit 31; 22.x
+// truncates silently and reads back zero-extended (both pinned, 12.2.2
+// and 22.1.1). Rewrites every long in place; -1 when a value is out of
+// range in sign mode and the buffer is left partially rewritten
+// (callers stage a copy, never the caller's buffer).
+inline int fml32narrow32(Fbfr32 *fb, bool zero_extend) {
+  return fb->iterate([zero_extend](fieldhead *it, FLDOCC32) -> int {
     switch (fux_fldtype32(it->fieldid)) {
       case FLD_LONG: {
         auto f = reinterpret_cast<field16b *>(it);
         long v = f->l();
-        if (v < -2147483648L || v > 4294967295L) {
+        if (!zero_extend && (v < -2147483648L || v > 4294967295L)) {
           return -1;
         }
-        long nv = static_cast<long>(static_cast<int32_t>(v));
+        long nv = zero_extend
+                      ? static_cast<long>(static_cast<uint32_t>(v))
+                      : static_cast<long>(static_cast<int32_t>(v));
         memcpy(f->data, &nv, sizeof(nv));
         return 0;
       }
@@ -923,8 +926,10 @@ inline int fml32narrow32(Fbfr32 *fb) {
         auto f = reinterpret_cast<fieldn *>(it);
         // iterate reads 1 as "buffer shrank, stay put" - only -1 may
         // propagate
-        return fml32narrow32(reinterpret_cast<Fbfr32 *>(f->data)) == -1 ? -1
-                                                                        : 0;
+        return fml32narrow32(reinterpret_cast<Fbfr32 *>(f->data),
+                             zero_extend) == -1
+                   ? -1
+                   : 0;
       }
       default:
         return 0;

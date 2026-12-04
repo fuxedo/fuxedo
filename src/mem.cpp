@@ -307,12 +307,14 @@ namespace {
 
 // The machine-independent encoding narrows FLD_LONG to 32 bits (see
 // fml32narrow32); applied to a staged copy, never the caller's buffer.
-int narrow_image(const char *type, char *data) {
+// 12.x fails values outside [-2^31, 2^32-1] and sign-extends on read;
+// 22.x truncates silently and zero-extends (pinned on 12.2.2/22.1.1).
+int narrow_image(const char *type, char *data, bool zero_extend) {
   if (strncmp(type, "FML32", sizeof(((tpmem *)nullptr)->type)) == 0) {
-    return fml32narrow32(reinterpret_cast<Fbfr32 *>(data));
+    return fml32narrow32(reinterpret_cast<Fbfr32 *>(data), zero_extend);
   }
   if (strncmp(type, "FML", sizeof(((tpmem *)nullptr)->type)) == 0) {
-    return fml16narrow32(data);
+    return fml16narrow32(data, zero_extend);
   }
   return 1;
 }
@@ -348,7 +350,8 @@ int export_common(char *ibuf, long ilen, char *ostr, long *olen, long flags,
     std::vector<char> stage(used);
     std::copy_n(image, used, stage.data());
     if (narrow &&
-        narrow_image(mem->type, stage.data() + fux::mem::headersize()) == -1) {
+        narrow_image(mem->type, stage.data() + fux::mem::headersize(),
+                     fux::compat::is221) == -1) {
       TPERROR(TPESYSTEM, "FLD_LONG value does not fit 32 bits");
       return -1;
     }
@@ -357,7 +360,8 @@ int export_common(char *ibuf, long ilen, char *ostr, long *olen, long flags,
   } else {
     std::copy_n(image, used, ostr);
     if (narrow &&
-        narrow_image(mem->type, ostr + fux::mem::headersize()) == -1) {
+        narrow_image(mem->type, ostr + fux::mem::headersize(),
+                     fux::compat::is221) == -1) {
       TPERROR(TPESYSTEM, "FLD_LONG value does not fit 32 bits");
       return -1;
     }
