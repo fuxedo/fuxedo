@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.14] - 2026-12-04
 
 ### Added
 - tpimport converts FML32/FML16 buffers from a peer of the other byte
@@ -83,8 +83,6 @@ All notable changes to Fuxedo are documented here. The format follows
   TA_STATUS, and TA_BADFLD (a missing TA_CLASS reports
   TA_ERROR=TAEINVAL). Before, the service returned success with an
   empty reply.
-
-### Fixed
 - CFchg32/CFget32 conversions to and from CARRAY follow the platform
   byte for byte (pinned on 12.2.2): a carray target keeps the exact
   length with no string terminator (an 11-byte value with embedded
@@ -95,8 +93,6 @@ All notable changes to Fuxedo are documented here. The format follows
 - The bundle ships udataobj/Usysfl32, the system field table
   (SRVCNM and friends), so FIELDTBLS32=Usysfl32 resolves the way
   applications and generated tool wrappers expect.
-
-### Fixed
 - Fextread32 follows the platform's error conventions, all pinned on
   12.2.2: end of input answers FEUNIX (errno untouched) so tools can
   tell EOF from failure, an unknown field name answers FBADNAME, and
