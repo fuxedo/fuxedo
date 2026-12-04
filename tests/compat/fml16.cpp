@@ -295,3 +295,24 @@ TEST_CASE("Ftype", "[fml16]") {
   REQUIRE(Ftype((FLDID)((7 << 13) | 5)) == nullptr);
   REQUIRE(Ferror == FTYPERR);
 }
+
+TEST_CASE("Finit floor, default size and function exports", "[fml16]") {
+  auto fb = (FBFR *)tpalloc(const_cast<char *>("FML"), nullptr, 0);
+  REQUIRE(fb != nullptr);
+  // tpalloc with size 0 gives the type's 1024-byte default (pinned on
+  // 12.2.2, same tmtypesw dfltsize as FML32)
+  REQUIRE(Fsizeof(fb) == 1024);
+
+  // the platform refuses Finit below its own 12-byte header
+  REQUIRE(Finit(fb, 11) == -1);
+  REQUIRE(Finit(fb, 12) == 1);
+  tpfree(reinterpret_cast<char *>(fb));
+
+  // Fldtype and Fldno are real exported functions in the platform
+  // ABI, not macros: taking their address must compile
+  int (*ft)(FLDID) = Fldtype;
+  FLDOCC (*fn)(FLDID) = Fldno;
+  auto id = Fmkfldid(FLD_LONG, 3);
+  REQUIRE(ft(id) == FLD_LONG);
+  REQUIRE(fn(id) == 3);
+}

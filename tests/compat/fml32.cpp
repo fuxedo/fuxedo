@@ -2191,3 +2191,86 @@ TEST_CASE("Ffprint32 prints doubles in %g form") {
   Ffree32(fb);
 }
 
+
+TEST_CASE("Ferror32 untouched on success", "[fml32]") {
+  // pinned on 12.2.2: the FML32 family leaves Ferror32 alone on
+  // success; only failure paths set it. Error-formatting code relies
+  // on this: Fname32/Fldid32 calls between a failure and
+  // Fstrerror32 must not clear the error being reported.
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  auto NAME = Fldid32(DECONST("NAME"));
+  REQUIRE(Fadd32(fbfr, NAME, DECONST("x"), 0) == 1);
+
+  Ferror32 = 99;
+  Fname32(NAME);
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Fldid32(DECONST("NAME"));
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Ffind32(fbfr, NAME, 0, nullptr);
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Foccur32(fbfr, NAME);
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Fsizeof32(fbfr);
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Flen32(fbfr, NAME, 0);
+  REQUIRE(Ferror32 == 99);
+  Ferror32 = 99;
+  Ftype32(NAME);
+  REQUIRE(Ferror32 == 99);
+  {
+    char out[8];
+    FLDLEN32 len = sizeof(out);
+    Ferror32 = 99;
+    REQUIRE(CFget32(fbfr, NAME, 0, out, &len, FLD_STRING) != -1);
+    REQUIRE(Ferror32 == 99);
+  }
+
+  // failures do set it
+  Ferror32 = 0;
+  REQUIRE(Fldid32(DECONST("NOSUCHFIELDXX")) == BADFLDID);
+  REQUIRE(Ferror32 == FBADNAME);
+  Ferror32 = 0;
+  REQUIRE(Ffind32(fbfr, Fldid32(DECONST("FIRSTNAME")), 0, nullptr) == nullptr);
+  REQUIRE(Ferror32 == FNOTPRES);
+
+  tpfree((char *)fbfr);
+}
+
+TEST_CASE("float to string conversion", "[fml32]") {
+  // FLD_FLOAT converts to string with 7 significant digits, the C
+  // float precision; the double scheme uses 16 (pinned on 12.2.2)
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  auto SALARY = Fldid32(DECONST("SALARY"));
+  char out[64];
+  FLDLEN32 len;
+
+  struct {
+    float in;
+    const char *out;
+  } cases[] = {
+      {1234.5f, "1234.500"},   {0.1f, "0.1000000"}, {2.5f, "2.500000"},
+      {100000.0f, "100000.0"}, {0.0f, "0.000000"},
+  };
+  for (auto &c : cases) {
+    REQUIRE(Fchg32(fbfr, SALARY, 0, reinterpret_cast<char *>(&c.in), 0) == 1);
+    len = sizeof(out);
+    REQUIRE(CFget32(fbfr, SALARY, 0, out, &len, FLD_STRING) != -1);
+    REQUIRE(std::string(out) == c.out);
+  }
+
+  tpfree((char *)fbfr);
+}
+
+TEST_CASE("tpalloc default size", "[fml32]") {
+  // tpalloc with size 0 allocates the type's default, 1024 for FML32
+  // (the platform's tmtypesw dfltsize; Fsizeof32 pinned on 12.2.2)
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), nullptr, 0);
+  REQUIRE(fbfr != nullptr);
+  REQUIRE(Fsizeof32(fbfr) == 1024);
+  tpfree(reinterpret_cast<char *>(fbfr));
+}

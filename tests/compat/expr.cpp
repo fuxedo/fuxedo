@@ -341,3 +341,100 @@ TEST_CASE("Fboolpr32", "[fml32]") {
   REQUIRE(compiled("FIRSTNAME %% 'J.*n' && SEX == 'M'") ==
           "(((FIRSTNAME[0])%%('J.*n'))&&((SEX[0])==('M')))");
 }
+
+TEST_CASE("boolean expression pattern matching", "[fml32]") {
+  // %% and !% are extended regular expressions matched against the
+  // whole field value, byte-based and case-sensitive (pinned on
+  // Oracle 12.2.2, identical under LANG=C and en_US.UTF-8)
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  auto NAME = Fldid32(DECONST("NAME"));
+
+  REQUIRE(Fadd32(fbfr, NAME, DECONST("ACQ_TOT"), 0) == 1);
+  REQUIRE(boolev(fbfr, "NAME %% 'ACQ_TOT'"));
+  REQUIRE(boolev(fbfr, "NAME %% 'ACQ.*'"));
+  REQUIRE(boolev(fbfr, "NAME %% '.*TOT'"));
+  REQUIRE(boolev(fbfr, "NAME %% '^ACQ_TOT$'"));
+  REQUIRE(boolev(fbfr, "NAME %% '(ACQ_TOT|XYZ)'"));
+  REQUIRE(!boolev(fbfr, "NAME %% 'ACQ'"));   // full match, not prefix
+  REQUIRE(!boolev(fbfr, "NAME %% 'TOT'"));   // not substring
+  REQUIRE(!boolev(fbfr, "NAME %% 'acq_tot'"));
+  REQUIRE(boolev(fbfr, "NAME !% 'ACQ'"));
+  REQUIRE(!boolev(fbfr, "NAME !% 'ACQ.*'"));
+
+  REQUIRE(Fchg32(fbfr, NAME, 0, DECONST("AAB"), 0) == 1);
+  REQUIRE(boolev(fbfr, "NAME %% 'A{2}B'"));
+  REQUIRE(boolev(fbfr, "NAME %% 'A+B'"));
+  REQUIRE(boolev(fbfr, "NAME %% 'A(A|X)B'"));
+  REQUIRE(boolev(fbfr, "NAME %% 'A{1,}B'"));
+
+  // 12.x keeps \\ verbatim in string constants, so the pattern reaches
+  // the engine as an escaped (literal) plus; 22.x quotes the next
+  // character instead and the plus becomes a quantifier
+  REQUIRE(Fchg32(fbfr, NAME, 0, DECONST("A+"), 0) == 1);
+#ifdef FUXEDO_TUX_COMPAT
+  REQUIRE(boolev(fbfr, "NAME %% 'A\\+'") == !fux::compat::is221);
+#else
+  boolev(fbfr, "NAME %% 'A\\+'");
+#endif
+
+  // an invalid pattern is rejected by Fboolco32 with FSYNTAX, not at
+  // evaluation time
+  REQUIRE((Fboolco32(DECONST("NAME %% '['")) == nullptr &&
+           Ferror32 == FSYNTAX));
+  // a numeric field on the left of %% is a compile-time FSYNTAX
+  REQUIRE((Fboolco32(DECONST("SALARY %% '1.*'")) == nullptr &&
+           Ferror32 == FSYNTAX));
+
+  tpfree((char *)fbfr);
+}
+
+TEST_CASE("boolean expression missing fields", "[fml32]") {
+  // pinned on 12.2.2: a comparison against a field absent from the
+  // buffer is false for every operator, including != and !%
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+
+  REQUIRE(!boolev(fbfr, "NAME == 'x'"));
+  REQUIRE(!boolev(fbfr, "NAME != 'x'"));
+  REQUIRE(!boolev(fbfr, "NAME > 5"));
+  REQUIRE(!boolev(fbfr, "NAME == 0"));
+  REQUIRE(!boolev(fbfr, "NAME %% '.*'"));
+  REQUIRE(!boolev(fbfr, "NAME !% 'x'"));
+
+  // the rest of the expression still evaluates normally
+  REQUIRE(boolev(fbfr, "NAME == 'x' || 1 == 1"));
+  REQUIRE(!boolev(fbfr, "1 == 1 && NAME == 'x'"));
+  REQUIRE(boolev(fbfr, "!(NAME == 'x')"));
+
+  // arithmetic on a missing field yields 0 for the subexpression in
+  // the boolean evaluator (Ffloatev32 treats the field as 0 instead,
+  // pinned above)
+  REQUIRE(!boolev(fbfr, "AGE + 5 == 5"));
+  REQUIRE(!boolev(fbfr, "AGE + 5"));
+  REQUIRE(boolev(fbfr, "!(AGE + 5)"));
+  REQUIRE(boolev(fbfr, "(AGE + 5) == 5 || 1 == 1"));
+
+  tpfree((char *)fbfr);
+}
+
+TEST_CASE("boolean expression string literals and trailing input", "[fml32]") {
+  // 12.x string constants: only \hh (two hex digits) decodes to a
+  // byte; every other backslash is an ordinary character and the
+  // string still ends at the next quote (pinned on 12.2.2)
+  auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
+  auto NAME = Fldid32(DECONST("NAME"));
+
+  REQUIRE(Fadd32(fbfr, NAME, DECONST("A\\B"), 0) == 1);
+#ifdef FUXEDO_TUX_COMPAT
+  REQUIRE(boolev(fbfr, "NAME == 'A\\B'") == !fux::compat::is221);
+#else
+  boolev(fbfr, "NAME == 'A\\B'");
+#endif
+
+  // tokens after a complete expression are a syntax error
+  REQUIRE((Fboolco32(DECONST("1 == 1 extra")) == nullptr &&
+           Ferror32 == FSYNTAX));
+  REQUIRE((Fboolco32(DECONST("NAME == 'x' 'y'")) == nullptr &&
+           Ferror32 == FSYNTAX));
+
+  tpfree((char *)fbfr);
+}

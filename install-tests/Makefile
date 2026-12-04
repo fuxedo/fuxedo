@@ -15,6 +15,7 @@ check:
 	make -C tpacall
 	make -C tpadvertise
 	make -C tpforward
+	make -C mssq
 	make -C blocktime
 	make -C eventbr
 	make -C conv
@@ -42,8 +43,8 @@ check:
 # wedges the no-recv tpreturn path there - see the version-differences
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
-              tpadvertise tpforward blocktime bbl eventbr flags callinfo \
-              routing thrinit
+              tpadvertise tpforward mssq blocktime bbl eventbr flags \
+              callinfo routing thrinit
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
 # run without an attached bulletin board, which wedges the boot-oriented
