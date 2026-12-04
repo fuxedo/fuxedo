@@ -132,6 +132,29 @@ and will time out on Fuxedo. If the test suite shows timeouts that
 never happened before, raise BLOCKTIME or the tpbegin timeout to cover
 the real duration; do not budget the slack.</p>
 
+<h2>Buffers that do not move</h2>
+
+<p>FML32 and FML16 buffers use the platform's field encodings behind a
+leaner header, so a buffer holding the same fields is strictly smaller
+here. That matters for a bug class the platform usually hides: code
+that keeps a buffer pointer across a call that can grow the buffer.
+tprealloc may move the block, and the stale pointer corrupts memory.
+On the platform the bug stays latent as long as the content happens to
+fit the initial allocation and the realloc never fires; an application
+can carry it for a decade without a single crash.</p>
+
+<p>Because the same content takes less room here, every buffer that
+fits without growing on the platform also fits without growing on
+Fuxedo, and the latent class stays latent after migration. The
+failure reports this avoids are the worst kind: crashes that appear
+only under load, only after a migration, in code nobody touched.</p>
+
+<p>One related caveat when upgrading Fuxedo itself: flat files written
+by Fwrite32, queued /Q messages, and TLOG files from builds before the
+buffer-layout rework are not readable by builds after it. Drain queues
+and recreate logs when crossing that boundary; application source and
+UBBCONFIG are unaffected.</p>
+
 <p><a href="mailto:hello@fuxedo.io">Talk to us</a> about an assessment
 for your domain: point us at your UBBCONFIG and the service inventory,
 get back a concrete migration plan and effort estimate.</p>
