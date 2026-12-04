@@ -20,8 +20,10 @@ All notable changes to Fuxedo are documented here. The format follows
 - The extended FML reader no longer blocks on a live pipe after the
   terminating blank line: request/response streaming against a
   long-running echo or ud-style peer works, and consecutive
-  Fextread32 calls on one stream pick up exactly where the previous
-  buffer ended.
+  Fextread32 or ud reads on one stream pick up exactly where the
+  previous buffer ended. The blank line itself is consumed without
+  reading ahead, so repeated reads on one reader neither block on an
+  idle pipe nor loop on an empty buffer.
 
 ## [1.0.13] - 2026-12-04
 
