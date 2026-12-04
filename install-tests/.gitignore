@@ -110,3 +110,6 @@ orarm/ENVFILE
 /tstack/tsdef
 /tstack/tssrv
 /tstack/txclamp
+
+# mssq suite binaries
+/mssq/srv
