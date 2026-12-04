@@ -3,6 +3,13 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- Fmkfldid() is an exported function like the platform declares it, so
+  binaries compiled against platform 16-bit FML headers resolve at
+  load time (same treatment Fldtype/Fldno got earlier).
+
 ## [1.0.13] - 2026-12-04
 
 - Successful FML32 calls no longer clear Ferror32: the platform leaves
