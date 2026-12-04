@@ -86,7 +86,9 @@ qcreate JOBS fifo none 2 30 100% 0% -""")
         assert queues["TA_APPQNAME"] == ["JOBS"]
         assert queues["TA_APPQORDER"] == ["fifo"]
         assert queues["TA_OUTOFORDER"] == ["none"]
-        assert queues["TA_CURQUEUES"] == [2]
+        # the per-queue message count is TA_CURMSG (the field the
+        # platform's APPQ_MIB carries and their tooling reads)
+        assert queues["TA_CURMSG"] == [2]
 
         msgs = mibget("T_APPQMSG", device)
         assert msgs["TA_OCCURS"] == [2]
@@ -99,6 +101,9 @@ qcreate JOBS fifo none 2 30 100% 0% -""")
         filtered = mibget("T_APPQMSG", device, TA_APPQNAME="JOBS")
         assert filtered["TA_OCCURS"] == [2]
 
+        # the message id string is exposed for delete-by-id tooling
+        assert len(msgs["TA_APPQMSGID"]) == 2
+
         # the future message is not dequeuable yet, the ready one is
         _, data = t.tpdequeue("QS1", "JOBS", t.TPQCTL())
         assert data == "run-now"
@@ -110,6 +115,24 @@ qcreate JOBS fifo none 2 30 100% 0% -""")
             # empty queue: TPEDIAGNOSTIC carrying QMENOMSG, pinned on
             # Oracle 12.2.2 (QmException.code is the diagnostic)
             assert e.code == t.QMENOMSG, f"unexpected diagnostic {e.code}"
+
+        # delete the remaining (future) message by id: TA_STATE=INV +
+        # TA_APPQMSGID, the queue-clearing diagnostic their tooling runs
+        msgs = mibget("T_APPQMSG", device)
+        assert msgs["TA_OCCURS"] == [1]
+        t.tpadmcall({"TA_CLASS": "T_APPQMSG", "TA_OPERATION": "SET",
+                     "TA_STATE": "INV", "TA_APPQSPACENAME": "QS1",
+                     "TA_APPQNAME": "JOBS",
+                     "TA_APPQMSGID": msgs["TA_APPQMSGID"][0]})
+        assert mibget("T_APPQMSG", device)["TA_OCCURS"] == [0]
+        # a bogus id fails
+        try:
+            t.tpadmcall({"TA_CLASS": "T_APPQMSG", "TA_OPERATION": "SET",
+                         "TA_STATE": "INV", "TA_APPQSPACENAME": "QS1",
+                         "TA_APPQNAME": "JOBS", "TA_APPQMSGID": "no.such"})
+            raise AssertionError("deleting a bogus id must fail")
+        except t.XatmiException:
+            pass
 
 
 if __name__ == "__main__":

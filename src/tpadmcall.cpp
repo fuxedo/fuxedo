@@ -781,7 +781,7 @@ static void t_appq_get(fml32buf &in, fml32buf &out) {
       out.put(TA_CMDHW, oc, meta_str(meta, "hi"));
       out.put(TA_CMDLW, oc, meta_str(meta, "lo"));
       out.put(TA_CMD, oc, meta_str(meta, "cmd"));
-      out.put(TA_CURQUEUES,
+      out.put(TA_CURMSG,
               oc, (long)fux::qm::list_msgs(space, qname, false).size());
       oc++;
     }
@@ -815,6 +815,7 @@ static void t_appqmsg_get(fml32buf &in, fml32buf &out) {
         // TA_MSGID is a long field: the numeric sequence part of the id
         auto dot = m.id.find('.');
         out.put(TA_MSGID, oc, std::stol(m.id.substr(dot + 1)));
+        out.put(TA_APPQMSGID, oc, m.id);
         out.put(TA_CORRID, oc, m.corrid);
         out.put(TA_PRIORITY, oc, m.priority);
         const char *state = "READY";
@@ -907,6 +908,26 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             } else {
               t_appqmsg_get(in, out);
             }
+            return 0;
+          }
+          if (klass == "T_APPQMSG" && operation == "SET") {
+            // delete a message by id (TA_STATE=INV + TA_APPQMSGID)
+            if (in.get<std::string>(TA_STATE, 0, "") != "INV") {
+              throw std::logic_error("T_APPQMSG SET supports TA_STATE=INV");
+            }
+            auto space = in.get<std::string>(TA_APPQSPACENAME, 0, "");
+            auto qname = in.get<std::string>(TA_APPQNAME, 0, "");
+            auto id = in.get<std::string>(TA_APPQMSGID, 0, "");
+            if (space.empty() || qname.empty() || id.empty()) {
+              throw std::logic_error(
+                  "T_APPQMSG delete needs TA_APPQSPACENAME, TA_APPQNAME and "
+                  "TA_APPQMSGID");
+            }
+            if (!fux::qm::delete_msg(space, qname, id)) {
+              throw std::logic_error("no such message " + id);
+            }
+            out.put(TA_OCCURS, 0, 1L);
+            out.put(TA_ERROR, 0, (long)TAUPDATED);
             return 0;
           }
           throw std::logic_error("Unsupported TA_OPERATION " + operation);
