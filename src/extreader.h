@@ -10,6 +10,9 @@
 
 class extreader : public basic_parser {
  public:
+  // thrown for a field name the tables do not know; the caller maps it
+  // to FBADNAME like the platform does
+  struct unknown_field {};
   extreader(std::istream &f) : basic_parser(f) {}
   extreader(FILE *f) : basic_parser(f) {}
 
@@ -17,8 +20,16 @@ class extreader : public basic_parser {
     if (eof()) {
       return false;
     }
-    while (parse_line(buf, 0))
-      ;
+    // the top-level blank line terminates the buffer and is NOT read
+    // past: with a live pipe the read after it would block, and the
+    // next Fextread32 on the same stream picks up right after it
+    while (sym_ != EOF && sym_ != '\n') {
+      parse_field(buf, 0, "");
+    }
+    if (sym_ == EOF) {
+      throw basic_parser_error("incomplete input", row_, col_,
+                               "expected blank line before end of input");
+    }
     return true;
   }
   FBFR32 *get() { return buf.get(); }
@@ -28,7 +39,9 @@ class extreader : public basic_parser {
   // returns true. At EOF the pending buffer is dropped.
   bool parse_ud(fux::fml32ptr &fml) {
     while (sym_ != EOF) {
-      if (accept('\n')) {
+      if (sym_ == '\n') {
+        // send: do not read past the blank line, the caller may keep
+        // the pipe open and the next parse_ud picks up after it
         return true;
       }
       if (sym_ == 'n') {
@@ -58,10 +71,13 @@ class extreader : public basic_parser {
 
   bool parse_line(fux::fml32ptr &fml, int indent) {
     if (sym_ == EOF) {
-      return false;
+      throw basic_parser_error("incomplete input", row_, col_,
+                               "expected blank line before end of input");
     }
-    if (accept('\n')) {
-      // empty line terminates the buffer
+    if (sym_ == '\n') {
+      // empty line terminates this (nested) buffer; consume it, the
+      // outer level continues with what follows
+      next();
       return false;
     }
     return parse_field(fml, indent, "");
@@ -105,6 +121,7 @@ class extreader : public basic_parser {
 
     auto fieldid = Fldid32(const_cast<char *>(fname.c_str()));
     if (fieldid == BADFLDID) {
+      throw unknown_field();
     }
 
     if (Fldtype32(fieldid) == FLD_FML32) {
