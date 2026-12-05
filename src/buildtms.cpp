@@ -13,11 +13,14 @@ extern "C" int _buildtms_main(int argc, char *argv[]) {
 
   std::string outfile;
   std::string rmname;
+  std::string noop_envlabel;
 
   auto parser =
       clara::Help(show_help) |
       clara::Opt(verbose)["-v"]("write compilation command to stdout") |
       clara::Opt(rmname, "rmname")["-r"]("resource manager name") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Opt(outfile, "outfile")["-o"]("output file name");
 
   auto result = parser.parse(clara::Args(argc, argv));

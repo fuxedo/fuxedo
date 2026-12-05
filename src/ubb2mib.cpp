@@ -65,6 +65,9 @@ void ubb2mib(ubbconfig &u, mib &m) {
   checked_copy(mach.second["ENVFILE"], m.mach().envfile);
 
   m.mach().blocktime = ubb_blocktime_ms(u.resources);
+  auto scan = ubb_scanunit_of(u.resources);
+  m.mach().scanunit_ms = scan.ms;
+  m.mach().scanunit_ms_units = scan.is_ms ? 1 : 0;
   m.mach().maxwsclients = std::stol(mach.second["MAXWSCLIENTS"].empty()
                                         ? "0"
                                         : mach.second["MAXWSCLIENTS"]);

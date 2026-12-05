@@ -401,10 +401,14 @@ the next blocking call, TPBLK_ALL stays in effect until changed.</p>
 <p>blktime 0 restores the platform default: wait forever is NOT the
 default: an unset timeout means the UBBCONFIG BLOCKTIME value
 applies (default about 60 seconds).</p>
-<p><strong>Units and granularity.</strong> flags carry the unit:
-TPBLK_SECOND everywhere, TPBLK_MILLISECOND on 12.x only (pinned: 22.1
-rejects millisecond and microsecond units with TPEINVAL). Whatever the
-unit, the effective granularity on the platform is SCANUNIT: BLOCKTIME
+<p><strong>Units and granularity.</strong> flags may carry the unit:
+TPBLK_SECOND (the default, value 0) or TPBLK_MILLISECOND. The
+millisecond unit is accepted only when the domain's SCANUNIT is given
+in milliseconds (SCANUNIT=100ms style); on a seconds domain a
+TPBLK_MILLISECOND set fails with TPEINVAL. Pinned identically on
+12.2.2 and 22.1.1 - the rule follows SCANUNIT, not the release.
+Whatever the unit, the effective granularity on the platform is
+SCANUNIT: BLOCKTIME
 is a multiplier of the RESOURCES SCANUNIT parameter and the BBL scans
 for timed-out blocking calls once per SCANUNIT, which defaults to 10
 seconds. Sub-SCANUNIT precision is not representable there, and an
@@ -420,28 +424,34 @@ earlier on fuxedo. See the <a href="/migration/">migration notes</a>.</p>""",
                         "UBBCONFIG default. Negative values fail with "
                         "TPEINVAL."),
             ("flags", "Target (TPBLK_NEXT or TPBLK_ALL) OR unit "
-                      "(TPBLK_SECOND; TPBLK_MILLISECOND on 12.x). Other "
-                      "bits fail with TPEINVAL."),
+                      "(TPBLK_SECOND default, TPBLK_MILLISECOND with a "
+                      "millisecond SCANUNIT). Other bits fail with "
+                      "TPEINVAL."),
         ],
         "flags": [
             ("TPBLK_NEXT", "Apply to the next blocking call only."),
             ("TPBLK_ALL", "Apply to all subsequent blocking calls on "
                           "this thread."),
-            ("TPBLK_SECOND", "blktime is in seconds."),
-            ("TPBLK_MILLISECOND", "blktime is in milliseconds (12.x "
-                                  "only; 22.1: TPEINVAL)."),
+            ("TPBLK_SECOND", "blktime is in seconds (the default; no "
+                             "unit bits)."),
+            ("TPBLK_MILLISECOND", "blktime is in milliseconds; requires "
+                                  "SCANUNIT in milliseconds."),
         ],
-        "flags_note": "Exactly one target and one unit are required.",
+        "flags_note": "Exactly one target is required; the unit is "
+                      "optional (seconds by default).",
         "errors": [
-            ("TPEINVAL", "Negative blktime, or a flags word that is not "
-                         "one target and one supported unit."),
+            ("TPEINVAL", "blktime outside 0..32767, or a flags word "
+                         "that is not one target and a supported unit, "
+                         "or TPBLK_MILLISECOND on a seconds-SCANUNIT "
+                         "domain."),
         ],
         "notes": """
-<p><strong>Version note (pinned).</strong> 12.x accepts
-TPBLK_MILLISECOND; 22.1 rejects TPBLK_MILLISECOND and
-TPBLK_MICROSECOND with TPEINVAL. fuxedo accepts both units.</p>""",
-        "versions": "Millisecond/microsecond units: accepted on 12.x, "
-                    "rejected with TPEINVAL on 22.1.",
+<p><strong>Version note (pinned).</strong> 12.2.2 and 22.1.1 behave
+identically: TPBLK_MILLISECOND on set requires SCANUNIT in
+milliseconds, TPBLK_MICROSECOND is always rejected with TPEINVAL, and
+the accepted range is 0..32767. fuxedo follows the same rule; earlier
+fuxedo releases accepted millisecond sets on any domain.</p>""",
+        "versions": None,
         "example": ("blktime.c", "tpsblktime"),
         "see_also": ["tpgblktime", "tpcall", "tpgetrply"],
     },
@@ -453,8 +463,10 @@ TPBLK_MICROSECOND with TPEINVAL. fuxedo accepts both units.</p>""",
 <p>tpgblktime() reads back the blocking timeout set with
 tpsblktime(), in the unit requested by flags. flags 0 (or a bare unit
 bit) reads the TPBLK_ALL value; TPBLK_NEXT reads the next-call value.
-The unit bits are honored on read: TPBLK_SECOND by default,
-TPBLK_MILLISECOND returns the value in milliseconds.</p>""",
+TPBLK_MILLISECOND returns the value in milliseconds on any domain
+(pinned on 12.2.2 and 22.1.1); a unitless read answers in seconds but
+is rejected with TPEINVAL on a millisecond-SCANUNIT domain, and
+TPBLK_MICROSECOND reads behave like unitless ones.</p>""",
         "args": [
             ("flags", "0 for the TPBLK_ALL value, TPBLK_NEXT for the "
                       "next-call value, TPBLK_ALL explicitly; OR a unit "

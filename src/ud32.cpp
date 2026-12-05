@@ -29,6 +29,7 @@ extern "C" int _ud32_main(int argc, char *argv[]) {
   std::string cltname;
   std::string codeset;
   std::string bufsz;
+  std::string noop_envlabel;
 
   auto parser =
       clara::Help(show_help) |
@@ -51,6 +52,8 @@ extern "C" int _ud32_main(int argc, char *argv[]) {
           "codeset name (accepted for compatibility; UTF-8 only)") |
       clara::Opt(bufsz, "buffersize")["-S"](
           "buffer size hint (accepted for compatibility)") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Opt(nflag)["-n"]("accepted for compatibility; no effect") |
       clara::Opt(noprint)["-p"](
           "Suppresses printing of the fielded buffers that were sent and "

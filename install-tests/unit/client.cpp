@@ -10,7 +10,8 @@ TEST_CASE("blocktime seconds", "[xatmi]") {
 }
 TEST_CASE("blocktime milliseconds", "[xatmi]") {
   if (tpsblktime(10, TPBLK_ALL | TPBLK_MILLISECOND) == -1) {
-    // 22.1 rejects sub-second granularities with TPEINVAL
+    // TPBLK_MILLISECOND requires SCANUNIT in milliseconds (pinned on
+    // 12.2.2 and 22.1.1); this domain runs with second units
     REQUIRE(tperrno == TPEINVAL);
     return;
   }
@@ -21,7 +22,7 @@ TEST_CASE("blocktime milliseconds", "[xatmi]") {
 TEST_CASE("blocktime mix", "[xatmi]") {
   REQUIRE(tpsblktime(1, TPBLK_ALL) != -1);
   if (tpsblktime(2000, TPBLK_NEXT | TPBLK_MILLISECOND) == -1) {
-    // 22.1 rejects sub-second granularities with TPEINVAL
+    // TPBLK_MILLISECOND requires SCANUNIT in milliseconds
     REQUIRE(tperrno == TPEINVAL);
     return;
   }

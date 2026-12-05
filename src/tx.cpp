@@ -705,6 +705,26 @@ int fux::tm::coordinate(const XID *xid, int op) {
   return vote;
 }
 
+// tpscmt(3c): sets the commit-return characteristic and answers with
+// the previous one (pinned on 12.2.2: the return value is the old
+// TP_CMT_* code, exactly one flag bit is required, and the call works
+// inside and outside a transaction)
+int tpscmt(long flags) {
+  COMMIT_RETURN mode;
+  if (flags == TP_CMT_LOGGED) {
+    mode = TX_COMMIT_DECISION_LOGGED;
+  } else if (flags == TP_CMT_COMPLETE) {
+    mode = TX_COMMIT_COMPLETED;
+  } else {
+    TPERROR(TPEINVAL, "invalid flags passed to tpscmt(%ld)", flags);
+    return -1;
+  }
+  auto prev = getctxt().info.when_return;
+  getctxt().info.when_return = mode;
+  fux::atmi::reset_tperrno();
+  return prev == TX_COMMIT_DECISION_LOGGED ? TP_CMT_LOGGED : TP_CMT_COMPLETE;
+}
+
 int tx_set_commit_return(COMMIT_RETURN when_return) {
   if (!(getctxt().state == tx_state::s1 || getctxt().state == tx_state::s2 ||
         getctxt().state == tx_state::s3 || getctxt().state == tx_state::s4)) {

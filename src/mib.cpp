@@ -134,6 +134,7 @@ size_t mib::needed(const fux::cfg::domain &cfg) {
 }
 
 void mib::init_memory() {
+  mem_->hdr_size = sizeof(mibmem);
   auto off = nearest64(sizeof(mibmem));
   off += init(mem_->servers, cfg_.maxservers, off - offsetof(mibmem, servers));
   off += init(mem_->queues, cfg_.maxqueues, off - offsetof(mibmem, queues));
@@ -617,6 +618,20 @@ node_state mib::check_node(uint32_t ipckey) {
   }
 
   node_state result = node_state::not_running;
+  if (mem->state() == 2 && !mem->layout_ok()) {
+    // a ready segment from a different build: its arrays sit at
+    // offsets this binary must not guess. The attach count decides:
+    // nobody but us attached means a dead leftover to clean up, any
+    // other attacher means a live foreign domain to leave alone
+    struct shmid_ds ds = {};
+    if (shmctl(shmid, IPC_STAT, &ds) == 0 && ds.shm_nattch <= 1) {
+      shmdt(mem);
+      shmctl(shmid, IPC_RMID, nullptr);
+      return node_state::stale_removed;
+    }
+    shmdt(mem);
+    return node_state::running;
+  }
   if (mem->state() == 2) {
     for (size_t i = 0; i < mem->servers.len; i++) {
       auto pid = reinterpret_cast<server *>(
@@ -698,8 +713,23 @@ mib::mib(const fux::cfg::domain &domain) : cfg_(domain) {
     throw std::system_error(errno, std::system_category(), "shmat failed");
   }
 
-  if (mem_->state() == 2 && mem_->fingerprint != fp) {
-    // Leftover segment from a different configuration, remove and rebuild
+  bool stale_board = false;
+  if (mem_->state() == 2 && (!mem_->layout_ok() || mem_->fingerprint != fp)) {
+    // Leftover segment from a different build or configuration. Only
+    // ours to remove when nobody else has it attached; another
+    // attacher means a live domain of another build or configuration
+    // and guessing at its layout is how crashes happen
+    struct shmid_ds ds = {};
+    if (shmctl(shmid_, IPC_STAT, &ds) == 0 && ds.shm_nattch <= 1) {
+      stale_board = true;
+    } else {
+      throw std::system_error(
+          EACCES, std::system_category(),
+          "bulletin board belongs to a live domain of a different build "
+          "or configuration");
+    }
+  }
+  if (stale_board) {
     userlog("Removing stale bulletin board, configuration has changed");
     shmdt(mem_);
     if (shmctl(shmid_, IPC_RMID, nullptr) == -1) {

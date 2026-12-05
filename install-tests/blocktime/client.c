@@ -30,10 +30,32 @@ static int gotsig_mode() {
   return rc == -1 && err == TPGOTSIG ? 0 : 1;
 }
 
+// this domain runs SCANUNIT=1000MS: the millisecond unit is accepted
+// on set, a unitless set still reads as seconds, and a unitless read
+// is rejected (all pinned on Oracle 12.2.2 and 22.1.1 ms domains)
+static void ms_unit_matrix() {
+  assert(tpsblktime(1500, TPBLK_ALL | TPBLK_MILLISECOND) != -1);
+  assert(tpgblktime(TPBLK_ALL | TPBLK_MILLISECOND) == 1500);
+  assert(tpsblktime(2, TPBLK_NEXT | TPBLK_MILLISECOND) != -1);
+  assert(tpgblktime(TPBLK_NEXT | TPBLK_MILLISECOND) == 2);
+
+  assert(tpsblktime(3, TPBLK_ALL) != -1);  // unitless: seconds
+  assert(tpgblktime(TPBLK_ALL | TPBLK_MILLISECOND) == 3000);
+
+  assert(tpgblktime(TPBLK_ALL) == -1);
+  assert(tperrno == TPEINVAL);
+  assert(tpgblktime(0) == -1);
+  assert(tperrno == TPEINVAL);
+
+  assert(tpsblktime(0, TPBLK_ALL) != -1);  // cancel the override
+  assert(tpsblktime(0, TPBLK_NEXT) != -1);
+}
+
 int main(int argc, char *argv[]) {
   if (argc > 1 && strcmp(argv[1], "gotsig") == 0) {
     return gotsig_mode();
   }
+  ms_unit_matrix();
   char *sndbuf = tpalloc("STRING", NULL, 6);
   assert(sndbuf != NULL);
   strcpy(sndbuf, "HELLO");

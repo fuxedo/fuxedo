@@ -485,6 +485,22 @@ std::string enqueue(const std::string &qspace, const std::string &qname,
       m.exptime = ctl->exp_time;
     } else if ((ctl->flags & TPQEXPTIME_REL) != 0) {
       m.exptime = now() + ctl->exp_time;
+    } else if ((ctl->flags & TPQEXPTIME_NONE) != 0) {
+      m.exptime = 0;  // never expires
+    }
+    // fuxedo queues are always persistent: the QoS selectors are
+    // validated and then satisfied by the one policy there is
+    if ((ctl->flags & TPQDELIVERYQOS) != 0 &&
+        ctl->delivery_qos != TPQQOSDEFAULTPERSIST &&
+        ctl->delivery_qos != TPQQOSPERSISTENT &&
+        ctl->delivery_qos != TPQQOSNONPERSISTENT) {
+      throw qm_error(QMEINVAL, "invalid delivery quality of service");
+    }
+    if ((ctl->flags & TPQREPLYQOS) != 0 &&
+        ctl->reply_qos != TPQQOSDEFAULTPERSIST &&
+        ctl->reply_qos != TPQQOSPERSISTENT &&
+        ctl->reply_qos != TPQQOSNONPERSISTENT) {
+      throw qm_error(QMEINVAL, "invalid reply quality of service");
     }
   }
   m.priority = priority;
@@ -551,6 +567,24 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
       m.exptime = ctl->exp_time;
     } else if ((ctl->flags & TPQEXPTIME_REL) != 0) {
       m.exptime = now() + ctl->exp_time;
+    } else if ((ctl->flags & TPQEXPTIME_NONE) != 0) {
+      m.exptime = 0;  // never expires
+    } else if ((ctl->flags & TPQEXPTIME_NONE) != 0) {
+      m.exptime = 0;  // never expires
+    }
+    // fuxedo queues are always persistent: the QoS selectors are
+    // validated and then satisfied by the one policy there is
+    if ((ctl->flags & TPQDELIVERYQOS) != 0 &&
+        ctl->delivery_qos != TPQQOSDEFAULTPERSIST &&
+        ctl->delivery_qos != TPQQOSPERSISTENT &&
+        ctl->delivery_qos != TPQQOSNONPERSISTENT) {
+      throw qm_error(QMEINVAL, "invalid delivery quality of service");
+    }
+    if ((ctl->flags & TPQREPLYQOS) != 0 &&
+        ctl->reply_qos != TPQQOSDEFAULTPERSIST &&
+        ctl->reply_qos != TPQQOSPERSISTENT &&
+        ctl->reply_qos != TPQQOSNONPERSISTENT) {
+      throw qm_error(QMEINVAL, "invalid reply quality of service");
     }
   }
   m.priority = priority;

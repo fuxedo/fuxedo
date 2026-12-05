@@ -17,9 +17,10 @@ int main() {
 
   // doc:region tpsblktime
   // flags carry the target (TPBLK_ALL persists on the thread, TPBLK_NEXT
-  // is consumed by the next blocking call) and the unit (TPBLK_SECOND;
-  // 12.x also accepts TPBLK_MILLISECOND, 22.1 rejects it with TPEINVAL).
-  // 0 restores waiting forever
+  // is consumed by the next blocking call) and optionally the unit
+  // (TPBLK_SECOND is the default; TPBLK_MILLISECOND requires SCANUNIT
+  // in milliseconds, on 12.2 and 22.1 alike). 0 restores the UBBCONFIG
+  // default
   if (tpsblktime(5, TPBLK_ALL | TPBLK_SECOND) == -1) {
     fprintf(stderr, "tpsblktime failed: %s (%d)\n", tpstrerror(tperrno),
             tperrno);

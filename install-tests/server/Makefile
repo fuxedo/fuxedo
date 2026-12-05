@@ -15,16 +15,24 @@ check: server mtserver failserver client defserver defmtserver tuxconfig tpretur
 	-echo "y" | tmipcrm
 	tmunloadcf > ubbconfig2
 	tmloadcf -y ubbconfig2
+	# accepted-for-compatibility flags parse on both stacks
+	tmloadcf -y -E label -b 100 ubbconfig2
+	# 22.1 tmipcrm refuses to run without a booted bulletin board
+	-tmipcrm -v -n
+	tmboot -c
+	!(tmboot -T NOSUCHGROUP -n)
 	!(TUXCONFIG= tmloadcf -y ubbconfig2)
 	# last: the failed unload still truncates its redirect target
 	!(TUXCONFIG= tmunloadcf > ubbconfig2)
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
+	# -n prints without acting: the domain stays up
+	tmshutdown -n
 	./client
 	# fuxedo gap: tpforward, see tasks.md; 22.1 passes
 	-./tpforward_client || true
 	!(./tpreturn_client)
-	tmshutdown -y
+	tmshutdown -q -y
 	-tmshutdown -y -k KILL
 	grep -E -q '[!:]server\..*.*:TEST: tpsvrinit called' ULOG.*
 	! grep -E -q '[!:]server\..*:TEST: tpsvrthrinit called' ULOG.*

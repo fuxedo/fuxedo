@@ -119,9 +119,12 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
   bool verbose = false;
   bool keep = false;
   bool threads = false;
+  bool threads_m = false;  // -M: same threaded build as -t
 
   std::string outfile;
   std::string rmname;
+  std::string rmname_g;  // -g: alternate spelling of -r
+  std::string noop_envlabel;
 
   std::vector<std::string> services;
   std::vector<std::string> firstfiles;
@@ -132,12 +135,16 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
       clara::Opt(verbose)["-v"]("write compilation command to stdout") |
       clara::Opt(keep)["-k"]("keep generated C code") |
       clara::Opt(threads)["-t"]("build multi-threaded server") |
+      clara::Opt(threads_m)["-M"]("build multi-threaded server") |
       clara::Opt(firstfiles, "firstfiles")["-f"](
           "compilation parameters to include before Fuxedo libraries") |
       clara::Opt(lastfiles, "lastfiles")["-l"](
           "compilation parameters to include after Fuxedo libraries") |
       clara::Opt(services, "services")["-s"]("service mapping") |
       clara::Opt(rmname, "rmname")["-r"]("resource manager name") |
+      clara::Opt(rmname_g, "rmname")["-g"]("resource manager name") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Opt(outfile, "outfile")["-o"]("output file name");
 
   auto result = parser.parse(clara::Args(argc, argv));
@@ -151,6 +158,11 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
   }
 
   auto tuxdir = fux::util::getenv("TUXDIR", "");
+
+  if (rmname.empty()) {
+    rmname = rmname_g;
+  }
+  threads = threads || threads_m;
 
   auto rms = parse_rm();
   auto rm = rms.find(rmname);
@@ -183,7 +195,7 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
   cmd.push_back("-lfuxedo");
   cmd.push_back("-lpthread");
   cmd.push_back("-o");
-  cmd.push_back(outfile);
+  cmd.push_back(outfile.empty() ? "a.out" : outfile);
   // RM libraries after the fuxedo library: the switch symbols (xaosw
   // and friends) are weak references inside libfuxedo and must be
   // resolved by the resource-manager libraries on this link line.

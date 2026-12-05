@@ -115,9 +115,12 @@ static bool setup_qspace() {
 }
 
 static int tmqueue_svrinit(int argc, char *argv[]) {
+  long waittimeout = 0;
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "-s") == 0 && i + 1 < argc) {
       g_services.push_back(argv[++i]);
+    } else if (strcmp(argv[i], "-t") == 0 && i + 1 < argc) {
+      waittimeout = atol(argv[++i]);
     }
   }
   if (g_services.empty()) {
@@ -126,6 +129,15 @@ static int tmqueue_svrinit(int argc, char *argv[]) {
   }
   if (!setup_qspace()) {
     return -1;
+  }
+  if (waittimeout > 0) {
+    // -t: default TPQWAIT window for this queue space; dequeuing
+    // clients read it from the queue space meta
+    auto metafile =
+        fux::qm::qspace_dir(g_qspace) / fux::qm::META_FILE;
+    auto meta = fux::qm::read_meta(metafile);
+    meta["waittimeout"] = std::to_string(waittimeout);
+    fux::qm::write_meta(metafile, meta);
   }
   if (tpopen() == -1) {
     userlog("TMQUEUE: tpopen failed: %s", tpstrerror(tperrno));

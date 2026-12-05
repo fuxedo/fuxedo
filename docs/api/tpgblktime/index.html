@@ -146,8 +146,10 @@ long tpgblktime(long flags);</code></pre>
 <p>tpgblktime() reads back the blocking timeout set with
 tpsblktime(), in the unit requested by flags. flags 0 (or a bare unit
 bit) reads the TPBLK_ALL value; TPBLK_NEXT reads the next-call value.
-The unit bits are honored on read: TPBLK_SECOND by default,
-TPBLK_MILLISECOND returns the value in milliseconds.</p>
+TPBLK_MILLISECOND returns the value in milliseconds on any domain
+(pinned on 12.2.2 and 22.1.1); a unitless read answers in seconds but
+is rejected with TPEINVAL on a millisecond-SCANUNIT domain, and
+TPBLK_MICROSECOND reads behave like unitless ones.</p>
 
 <h2>Arguments</h2>
 <table>
@@ -186,9 +188,10 @@ int main() {
   long len = 32;
 
   // flags carry the target (TPBLK_ALL persists on the thread, TPBLK_NEXT
-  // is consumed by the next blocking call) and the unit (TPBLK_SECOND;
-  // 12.x also accepts TPBLK_MILLISECOND, 22.1 rejects it with TPEINVAL).
-  // 0 restores waiting forever
+  // is consumed by the next blocking call) and optionally the unit
+  // (TPBLK_SECOND is the default; TPBLK_MILLISECOND requires SCANUNIT
+  // in milliseconds, on 12.2 and 22.1 alike). 0 restores the UBBCONFIG
+  // default
   if (tpsblktime(5, TPBLK_ALL | TPBLK_SECOND) == -1) {
     fprintf(stderr, &quot;tpsblktime failed: %s (%d)\n&quot;, tpstrerror(tperrno),
             tperrno);

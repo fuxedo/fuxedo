@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <cstdlib>
 
+#include "cfg.h"
 #include "compat.h"
 #include "fux.h"
 #include "mib.h"
@@ -24,7 +25,7 @@
 // fork+exec one server; the caller reports and waits. Returns the pid,
 // 0 when the entry was skipped as a duplicate.
 static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
-                   bool no, bool d1) {
+                   bool no, bool d1, bool quiet) {
   std::vector<const char *> argv;
   argv.push_back(srv.servername);
   argv.push_back("-g");
@@ -37,11 +38,13 @@ static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
     argv.push_back(tok.c_str());
   }
 
-  if (d1) {
-    std::cout << "exec " << join(argv, " ") << " :" << std::endl;
-  } else {
-    std::cout << "exec " << srv.servername << " " << srv.clopt << " :"
-              << std::endl;
+  if (!quiet) {
+    if (d1) {
+      std::cout << "exec " << join(argv, " ") << " :" << std::endl;
+    } else {
+      std::cout << "exec " << srv.servername << " " << srv.clopt << " :"
+                << std::endl;
+    }
   }
   if (no) {
     return 0;
@@ -174,8 +177,11 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
   bool show_help = false;
   bool yes = false;
   bool no = false;
+  bool quiet = false;
+  bool check = false;
   std::string dlevel;
   std::string grpname;
+  std::string tmsgrpname;
   std::string srvname;
   std::string lmid;
   int srvid = -1;
@@ -185,22 +191,33 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
   long parallel = -1;
   long noop_seq = 0;
   long noop_minsrvs = 0;
+  long noop_timeout = 0;
   std::string errcmd;
+  std::string noop_envlabel;
 
   auto parser =
       clara::Help(show_help) |
       clara::Opt(yes)["-y"]("answer Yes to all questions") |
       clara::Opt(no)["-n"](
           "the execution sequence is printed, but not performed") |
+      clara::Opt(quiet)["-q"]("suppress the per-server boot messages") |
+      clara::Opt(check)["-c"](
+          "print the IPC resources the configuration needs, do not boot") |
       clara::Opt(admin_only)["-A"](
           "boot only administrative servers (BBL, GWADM, DMADM)") |
       clara::Opt(tms_only)["-S"]("boot only the TMS servers") |
+      clara::Opt(tmsgrpname, "grpname")["-T"](
+          "boot only the TMS servers of the named group") |
       clara::Opt(errcmd, "errcmd")["-e"](
           "command to run when a server fails to boot") |
       clara::Opt(noop_seq, "sequence")["-o"](
           "boot sequence number (accepted for compatibility; ignored)") |
       clara::Opt(noop_minsrvs, "minsrvs")["-m"](
           "minimum servers to boot (accepted for compatibility; ignored)") |
+      clara::Opt(noop_timeout, "timeout")["-t"](
+          "boot timeout (accepted for compatibility; ignored)") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Opt(nowait)["-w"](
           "boot without waiting for servers to complete initialization") |
       clara::Opt(parallel, "num")["-p"](
@@ -220,6 +237,17 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
   if (show_help) {
     std::cout << parser;
     return 0;
+  }
+  if (check) {
+    try {
+      fux::cfg::tables tables;
+      getconfig(&tables);
+      fux::cfg::print_sizing(std::cout, tables);
+      return 0;
+    } catch (const std::exception &e) {
+      std::cerr << "tmboot: " << e.what() << std::endl;
+      return -1;
+    }
   }
   if (nowait && parallel != -1) {
     std::cerr << "tmboot: -w cannot be combined with -p" << std::endl;
@@ -265,6 +293,14 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
         return -1;
       }
     }
+    size_t tmsgrpfilter = mib::badoff;
+    if (!tmsgrpname.empty()) {
+      tmsgrpfilter = m.group_index(tmsgrpname);
+      if (tmsgrpfilter == mib::badoff) {
+        std::cerr << "group " << tmsgrpname << " not found" << std::endl;
+        return -1;
+      }
+    }
 
     auto is_admin = [](server &srv) {
       return strcmp(srv.servername, "BBL") == 0 ||
@@ -291,6 +327,10 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       if (tms_only && !is_tms(srv)) {
         continue;
       }
+      if (tmsgrpfilter != mib::badoff &&
+          (srv.group_idx != tmsgrpfilter || !is_tms(srv))) {
+        continue;
+      }
       if (srvid != -1 && srv.srvid != srvid) {
         continue;
       }
@@ -307,8 +347,8 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     // with a SEQUENCE low to high, then the rest in configuration
     // order. A filtered boot (-i/-s/-g) keeps configuration order and
     // ignores DEPENDSON, like the platform.
-    bool filtered =
-        srvid != -1 || !srvname.empty() || grpfilter != mib::badoff;
+    bool filtered = srvid != -1 || !srvname.empty() ||
+                    grpfilter != mib::badoff || tmsgrpfilter != mib::badoff;
     std::vector<size_t> plan;
     if (filtered) {
       plan = candidates;
@@ -401,6 +441,9 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     auto report_done = [&](size_t pos, pid_t pid) {
       auto &srv = servers[plan[pos]];
       if (boot_ok(pid)) {
+        if (quiet) {
+          return;
+        }
         if (slots > 1 && !nowait) {
           std::cout << srv.servername << " process id=" << srv.pid
                     << " ... Started." << std::endl;
@@ -516,14 +559,16 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
         }
         pending[pos] = false;
         remaining--;
-        auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1);
+        auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1, quiet);
         spawned = true;
         if (no || pid == 0) {
           continue;  // -n printout or a duplicate: nothing to wait for
         }
         if (nowait) {
-          std::cout << "\tprocess id=" << pid << " ... Started."
-                    << std::endl;
+          if (!quiet) {
+            std::cout << "\tprocess id=" << pid << " ... Started."
+                      << std::endl;
+          }
           continue;
         }
         inflight.emplace_back(pos, pid);
@@ -544,7 +589,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
                     blocker.c_str());
             pending[pos] = false;
             remaining--;
-            auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1);
+            auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1, quiet);
             if (!no && pid > 0) {
               inflight.emplace_back(pos, pid);
             }

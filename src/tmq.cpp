@@ -295,14 +295,31 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
 // flags argument carries only TPNOTIME. Returns milliseconds until the
 // deadline, 0 for a single non-blocking attempt, or a negative sentinel
 // when TPNOTIME lifts the limit entirely.
-static long wait_deadline_ms(long flags, const TPQCTL *ctl) {
+// TMQUEUE -t lands in the queue space meta; it replaces the 30s
+// default wait for TPQWAIT dequeues without TPQTIME_*
+static long qspace_wait_default(const char *qspace) {
+  try {
+    auto meta = fux::qm::read_meta(fux::qm::qspace_dir(qspace) /
+                                   fux::qm::META_FILE);
+    auto it = meta.find("waittimeout");
+    if (it != meta.end() && atol(it->second.c_str()) > 0) {
+      return atol(it->second.c_str());
+    }
+  } catch (const std::exception &) {
+    // no reachable queue files (routed mode): the default stands
+  }
+  return 30;
+}
+
+static long wait_deadline_ms(long flags, const TPQCTL *ctl,
+                             const char *qspace) {
   if ((ctl->flags & TPQWAIT) == 0) {
     return 0;
   }
   if ((flags & TPNOTIME) != 0) {
     return std::numeric_limits<long>::min();
   }
-  long wait_s = 30;  // TMQUEUE -t default for waits without TPQTIME_*
+  long wait_s = qspace_wait_default(qspace);  // waits without TPQTIME_*
   if ((ctl->flags & TPQTIME_REL) != 0) {
     wait_s = ctl->deq_time;
   } else if ((ctl->flags & TPQTIME_ABS) != 0) {
@@ -343,7 +360,7 @@ int tpdequeue(char *qspace, char *qname, TPQCTL *ctl, char **data, long *len,
   fux::trace::event("{ tpdequeue(\"%s\", \"%s\", 0x%lx)", qspace, qname,
                     flags);
   FUX_PROBE3(tpdequeue__entry, qspace, qname, flags);
-  long wait_ms = wait_deadline_ms(flags, ctl);
+  long wait_ms = wait_deadline_ms(flags, ctl, qspace);
   long deadline = 0;  // 0 or negative: no expiry (single shot or TPNOTIME)
   if (wait_ms > 0) {
     deadline =
