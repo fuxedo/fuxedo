@@ -81,6 +81,8 @@ struct t_machine {
   char tlogdevice[256];
   char envfile[256];
   long blocktime;
+  long scanunit_ms;     // SCANUNIT in milliseconds
+  uint8_t scanunit_ms_units;  // SCANUNIT was given in milliseconds
   long maxwsclients;  // 0 = unlimited unless WSL -x says otherwise
 };
 
@@ -284,6 +286,12 @@ struct mibmem {
   // 2 = ready). Low 32 bits: pid of the initializing process, so a waiter
   // can detect a dead initializer and take over.
   std::atomic<uint64_t> state_pid;
+
+  // sizeof(mibmem) at creation, at a fixed offset: a reader from a
+  // different build validates the layout before touching anything past
+  // this field, so a stale segment from another version is detected
+  // instead of walked through wrong offsets
+  uint64_t hdr_size;
   int mainsem;
 
   // Mix of ipckey and the sizing parameters; a mismatch means the segment
@@ -325,6 +333,9 @@ struct mibmem {
     return (uint64_t(1) << 32) | uint32_t(pid);
   }
   int state() const { return int(state_pid.load(std::memory_order_acquire) >> 32); }
+  // true when this segment was built by a binary with this exact
+  // mibmem layout; only then may the arrays past the header be read
+  bool layout_ok() const { return hdr_size == sizeof(mibmem); }
   pid_t init_pid() const {
     return pid_t(uint32_t(state_pid.load(std::memory_order_acquire)));
   }

@@ -342,10 +342,11 @@ static void priority_matrix() {
   }
 }
 
-// tpsblktime/tpgblktime contracts pinned against Oracle 22.1 (live
-// probe): unit-only reads return the TPBLK_ALL value converted;
-// flags 0 reads it in seconds; the MS unit is rejected on set by
-// 22.1 and accepted by 12.x.
+// tpsblktime/tpgblktime contracts pinned against Oracle 12.2.2 and
+// 22.1.1 (live probes, identical on both): unit-only reads return the
+// TPBLK_ALL value converted; flags 0 reads it in seconds; the MS unit
+// on set requires SCANUNIT in milliseconds and is rejected with
+// TPEINVAL on a seconds domain (this domain).
 static void blktime_matrix() {
   if (tpsblktime(5, TPBLK_ALL | TPBLK_SECOND) == -1) {
     userlog(":TEST: FAIL tpsblktime set rc=-1 tperrno=%d", tperrno);
@@ -376,8 +377,9 @@ static void blktime_matrix() {
             tpsblktime(-1, TPBLK_ALL | TPBLK_SECOND), tperrno);
     g_fail++;
   }
-  // 22.1 rejects the MS unit on set with TPEINVAL; 12.x accepts it.
-  // Assert the union: either accepted (value sticks) or the pinned error.
+  // the MS unit on set requires a millisecond SCANUNIT; this domain
+  // runs with seconds, so TPEINVAL is the pinned answer on both
+  // Oracle versions - keep the tolerant shape for exotic setups
   if (tpsblktime(7, TPBLK_ALL | TPBLK_MILLISECOND) == -1) {
     if (tperrno != TPEINVAL) {
       userlog(":TEST: FAIL tpsblktime(MS) tperrno=%d want TPEINVAL",
@@ -392,11 +394,53 @@ static void blktime_matrix() {
   tpsblktime(0, TPBLK_ALL | TPBLK_SECOND);
 }
 
+// tpscmt(3c) pinned against Oracle 12.2.2: exactly one TP_CMT_* bit,
+// the return value is the PREVIOUS mode, and the call works inside and
+// outside a transaction
+static void cmt_matrix() {
+  if (tpscmt(TP_CMT_LOGGED) != TP_CMT_COMPLETE) {
+    userlog(":TEST: FAIL first tpscmt(LOGGED)=%d want TP_CMT_COMPLETE",
+            tpscmt(TP_CMT_LOGGED));
+    g_fail++;
+  }
+  if (tpscmt(TP_CMT_COMPLETE) != TP_CMT_LOGGED) {
+    userlog(":TEST: FAIL tpscmt(COMPLETE) did not report LOGGED");
+    g_fail++;
+  }
+  if (tpscmt(0) != -1 || tperrno != TPEINVAL) {
+    userlog(":TEST: FAIL tpscmt(0) rc/tperrno want -1/TPEINVAL");
+    g_fail++;
+  }
+  if (tpscmt(0x99) != -1 || tperrno != TPEINVAL) {
+    userlog(":TEST: FAIL tpscmt(0x99) rc/tperrno want -1/TPEINVAL");
+    g_fail++;
+  }
+  if (tpscmt(TP_CMT_LOGGED | TP_CMT_COMPLETE) != -1 || tperrno != TPEINVAL) {
+    userlog(":TEST: FAIL tpscmt(both) rc/tperrno want -1/TPEINVAL");
+    g_fail++;
+  }
+  if (tpbegin(30, 0) == -1) {
+    userlog(":TEST: FAIL tpbegin for tpscmt");
+    g_fail++;
+    return;
+  }
+  if (tpscmt(TP_CMT_LOGGED) != TP_CMT_COMPLETE) {
+    userlog(":TEST: FAIL in-tx tpscmt(LOGGED)");
+    g_fail++;
+  }
+  tpscmt(TP_CMT_COMPLETE);
+  if (tpcommit(0) == -1) {
+    userlog(":TEST: FAIL tpcommit after tpscmt");
+    g_fail++;
+  }
+}
+
 int main() {
   if (tpinit(NULL) == -1) {
     fprintf(stderr, "tpinit failed %d\n", tperrno);
     return 1;
   }
+  cmt_matrix();
   tpcall_matrix();
   tpacall_matrix();
   tpgetrply_matrix();

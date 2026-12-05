@@ -117,6 +117,11 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
 void tpforward(char *svc, char *data, long len, long flags);
 int tpgetrply(int *cd, char **data, long *len, long flags);
 
+/* Flags to tpscmt() - valid TP_COMMIT_CONTROL characteristic values */
+#define TP_CMT_LOGGED 0x01    /* return after commit decision is logged */
+#define TP_CMT_COMPLETE 0x02  /* return after commit has completed */
+int tpscmt(long flags);
+
 #define TPBLK_NEXT 0x01
 #define TPBLK_ALL 0x02
 #define TPBLK_SECOND 0x00

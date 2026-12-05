@@ -13,34 +13,45 @@ typedef std::map<std::string, std::string> ubb_params;
 typedef std::pair<std::string, ubb_params> ubb_line;
 typedef std::vector<ubb_line> ubb_section;
 
+// SCANUNIT as milliseconds plus its unit flavor; defaults to 10s.
+// The unit flavor matters beyond arithmetic: tpsblktime() rejects a
+// TPBLK_MILLISECOND set unless SCANUNIT is in milliseconds (pinned on
+// Oracle 12.2.2 and 22.1.1).
+struct ubb_scanunit {
+  long ms = 10000;
+  bool is_ms = false;
+};
+
+inline ubb_scanunit ubb_scanunit_of(const ubb_params &resources) {
+  ubb_scanunit r;
+  auto su = resources.find("SCANUNIT");
+  if (su == resources.end() || su->second.empty()) {
+    return r;
+  }
+  std::string scanunit = su->second;
+  std::transform(scanunit.begin(), scanunit.end(), scanunit.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  if (scanunit.size() > 2 &&
+      scanunit.compare(scanunit.size() - 2, 2, "ms") == 0) {
+    r.is_ms = true;
+    r.ms = std::stol(scanunit.substr(0, scanunit.size() - 2));
+  } else {
+    r.ms = std::stol(scanunit) * 1000;
+  }
+  return r;
+}
+
 // Effective blocking timeout in milliseconds. The platform treats
 // BLOCKTIME as a multiplier of SCANUNIT; defaults: SCANUNIT is 10s,
 // and an unset BLOCKTIME makes the product 60s with second units (6
 // units with millisecond units).
 inline long ubb_blocktime_ms(const ubb_params &resources) {
-  std::string scanunit;
-  auto su = resources.find("SCANUNIT");
-  if (su != resources.end()) {
-    scanunit = su->second;
-  }
-  std::transform(scanunit.begin(), scanunit.end(), scanunit.begin(),
-                 [](unsigned char c) { return std::tolower(c); });
-  long scan_ms = 10000;
-  bool ms_units = false;
-  if (!scanunit.empty()) {
-    if (scanunit.size() > 2 &&
-        scanunit.compare(scanunit.size() - 2, 2, "ms") == 0) {
-      ms_units = true;
-      scan_ms = std::stol(scanunit.substr(0, scanunit.size() - 2));
-    } else {
-      scan_ms = std::stol(scanunit) * 1000;
-    }
-  }
+  auto scan = ubb_scanunit_of(resources);
   auto bt = resources.find("BLOCKTIME");
   if (bt == resources.end() || bt->second.empty()) {
-    return ms_units ? 6 * scan_ms : 60000;
+    return scan.is_ms ? 6 * scan.ms : 60000;
   }
-  return std::stol(bt->second) * scan_ms;
+  return std::stol(bt->second) * scan.ms;
 }
 
 struct ubbconfig {

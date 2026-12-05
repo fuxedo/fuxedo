@@ -423,3 +423,74 @@ TEST_CASE("tpexport narrows FLD_LONG to 32 bits", "[fml16]") {
   tpfree((char *)fb);
   tpfree((char *)copy);
 }
+
+TEST_CASE("Fwrite/Fread binary round-trip", "[fml16]") {
+  auto *fb = Falloc(16, 2048);
+  REQUIRE(fb != nullptr);
+  long lv = 987654;
+  REQUIRE(Fadd(fb, mk(FLD_LONG, 2), reinterpret_cast<char *>(&lv), 0) == 1);
+  REQUIRE(Fadd(fb, mk(FLD_STRING, 6), const_cast<char *>("roundtrip"), 0) ==
+          1);
+
+  FILE *tmp = tmpfile();
+  REQUIRE(tmp != nullptr);
+  // pinned on Oracle 12.2.2: success answers 1
+  REQUIRE(Fwrite(fb, tmp) == 1);
+  rewind(tmp);
+
+  auto *copy = Falloc(16, 2048);
+  REQUIRE(copy != nullptr);
+  REQUIRE(Fread(copy, tmp) == 1);
+  fclose(tmp);
+
+  CHECK(Fvall(copy, mk(FLD_LONG, 2), 0) == 987654);
+  auto *s = Ffind(copy, mk(FLD_STRING, 6), 0, nullptr);
+  REQUIRE(s != nullptr);
+  CHECK(std::string(s) == "roundtrip");
+  Ffree(fb);
+  Ffree(copy);
+}
+
+TEST_CASE("Fread rejects garbage and reports end of input", "[fml16]") {
+  auto *fb = Falloc(16, 512);
+  REQUIRE(fb != nullptr);
+  FILE *tmp = tmpfile();
+  REQUIRE(tmp != nullptr);
+  fputs("not a buffer dump at all", tmp);
+  rewind(tmp);
+  Ferror = 0;
+  CHECK(Fread(fb, tmp) == -1);
+  CHECK(Ferror != 0);
+  fclose(tmp);
+  Ffree(fb);
+}
+
+TEST_CASE("Ffprint prints name and value per occurrence", "[fml16]") {
+  auto name_id = Fldid(const_cast<char *>("NAME"));
+  REQUIRE(name_id != BADFLDID);
+  auto *fb = Falloc(16, 2048);
+  REQUIRE(fb != nullptr);
+  REQUIRE(Fadd(fb, name_id, const_cast<char *>("Ada"), 0) == 1);
+  REQUIRE(Fadd(fb, name_id, const_cast<char *>("Grace"), 0) == 1);
+  long lv = 42;
+  REQUIRE(Fadd(fb, mk(FLD_LONG, 2), reinterpret_cast<char *>(&lv), 0) == 1);
+
+  FILE *tmp = tmpfile();
+  REQUIRE(tmp != nullptr);
+  REQUIRE(Ffprint(fb, tmp) == 1);
+  fflush(tmp);
+  rewind(tmp);
+  std::string out;
+  char buf[256];
+  while (fgets(buf, sizeof(buf), tmp) != nullptr) {
+    out += buf;
+  }
+  fclose(tmp);
+  // one NAME<TAB>value line per occurrence, in insertion order
+  auto first = out.find("NAME\tAda\n");
+  auto second = out.find("NAME\tGrace\n");
+  REQUIRE(first != std::string::npos);
+  REQUIRE(second != std::string::npos);
+  CHECK(first < second);
+  Ffree(fb);
+}

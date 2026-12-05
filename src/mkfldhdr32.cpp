@@ -53,12 +53,15 @@ extern "C" int _mkfldhdr32_main(int argc, char *argv[]) {
   bool show_help = false;
 
   std::string output_directory = ".";
+  std::string noop_envlabel;
   std::vector<std::string> files;
 
   auto parser =
       clara::Help(show_help) |
       clara::Opt(output_directory,
                  "output_directory")["-d"]("output directory") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Arg(files, "field_table")("field tables to process").required();
 
   auto result = parser.parse(clara::Args(argc, argv));

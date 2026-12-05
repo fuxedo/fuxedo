@@ -15,6 +15,7 @@
 extern "C" int _buildclient_main(int argc, char *argv[]) {
   bool show_help = false;
   bool verbose = false;
+  bool ws = false;  // workstation mode is built into libfuxedo
 
   std::string outfile;
   std::string rmname;
@@ -25,6 +26,9 @@ extern "C" int _buildclient_main(int argc, char *argv[]) {
   auto parser =
       clara::Help(show_help) |
       clara::Opt(verbose)["-v"]("write compilation command to stdout") |
+      clara::Opt(ws)["-w"](
+          "build a workstation client (workstation support is always "
+          "linked in)") |
       clara::Opt(firstfiles, "firstfiles")["-f"](
           "compilation parameters to include before Fuxedo libraries") |
       clara::Opt(lastfiles, "lastfiles")["-l"](
@@ -84,7 +88,7 @@ extern "C" int _buildclient_main(int argc, char *argv[]) {
   cmd.push_back("-lpthread");
   cmd.insert(cmd.end(), rmflags.begin(), rmflags.end());
   cmd.push_back("-o");
-  cmd.push_back(outfile);
+  cmd.push_back(outfile.empty() ? "a.out" : outfile);
   cmd.insert(cmd.end(), lastfiles.begin(), lastfiles.end());
 
   auto command = join(cmd, " ") + " " + cflags;

@@ -3,6 +3,68 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- tpscmt(3c): sets the TP_CMT_LOGGED/TP_CMT_COMPLETE commit-return
+  characteristic and answers with the previous mode, pinned against
+  Oracle 12.2.2 (exactly one flag bit, TPEINVAL otherwise, works inside
+  and outside a transaction).
+- The 16-bit FML I/O family: Fprint/Ffprint write the name/value text
+  form (field names resolved through the field tables only, like the
+  platform), Fwrite/Fread dump and restore the binary buffer image.
+- Command line compatibility sweep against the Oracle 12.2 reference
+  and the shipped binaries' own usage output:
+  - tmboot: -q (quiet), -c (print the IPC sizing report and exit), -T
+    grpname (boot only the group's TMS servers), -t and -E accepted.
+  - tmshutdown: -n (print the plan without acting), -q (quiet), -T
+    grpname (the group's TMS servers only), -r/-c/-m/-E accepted.
+  - tmloadcf, buildtms, mkfldhdr, mkfldhdr32, ud, ud32: -E envlabel
+    accepted; tmipcrm: -v and -? accepted.
+  - buildclient: -w accepted (workstation support is always linked);
+    -o now optional, defaulting to a.out like the platform.
+  - buildserver: -g rmname as the alternate spelling of -r, -M as the
+    threaded build like -t, -E accepted, -o optional.
+  - viewc/viewc32: -v prints the files being processed, -r prints the
+    field mapping report.
+  - ud (16-bit): the full ud32 flag set (-p -d -e -r -b -n -u -U -C
+    -S -E); a numeric -s is the platform's pre-first-call sleep, a
+    non-numeric one keeps selecting the service.
+  - TMQUEUE: -t timeout sets the queue space's default TPQWAIT window
+    (stored in the queue space meta, honored by dequeuing clients).
+  - TMQFORWARD: the documented flag set -t trantime (tpbegin timeout,
+    default 60), -i idletime, -e (exit when the queues drain), -n
+    (forward with TPNOTRAN), -f delay (fire-and-forget forwarding with
+    a throttle), -d (a failed service with a reply ends the message:
+    off the queue, reply to the failure queue), -b accepted. Multiple
+    queues in -q each get a forwarding loop.
+- /Q: TPQDELIVERYQOS and TPQREPLYQOS are validated (fuxedo queues are
+  always persistent, so every valid value is satisfied) and
+  TPQEXPTIME_NONE explicitly marks a message as never expiring.
+
+### Fixed
+- A leftover bulletin board segment from a different fuxedo build (an
+  upgrade with a crashed or unkilled old domain) could be walked
+  through the new binary's offsets and crash the attaching process.
+  The segment header now carries its layout size at a fixed offset;
+  attach points validate it before touching anything past the header,
+  stale foreign segments are rebuilt, and a possibly-live foreign
+  domain is reported busy instead of guessed at.
+
+### Changed
+- TMQFORWARD -i is the platform's idletime in seconds; earlier fuxedo
+  releases read it as a forwarding thread count, which misread the
+  classic CLOPT="-- -i 2 -q DEPOSIT" shape.
+- tpsblktime follows the platform's SCANUNIT rule on both 12.2 and
+  22.1 (pinned on live domains): TPBLK_MILLISECOND on set requires
+  SCANUNIT in milliseconds and fails with TPEINVAL on a seconds
+  domain, the accepted range is 0..32767, a unitless read on a
+  millisecond-SCANUNIT domain fails with TPEINVAL, and TPBLK_MICROSECOND
+  reads answer like unitless ones. Earlier releases accepted
+  millisecond sets everywhere in 12.x compat mode; the API reference
+  pages said 22.1 rejects the unit outright - both were wrong, the
+  rule follows SCANUNIT, not the release.
+
 ## [1.0.14] - 2026-12-04
 
 ### Added

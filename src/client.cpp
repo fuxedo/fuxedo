@@ -892,16 +892,21 @@ int client::tpsblktime(int blktime, long flags) {
   long what = flags & ~TPBLK__MASK;
   long timeout;
 
-  if (blktime < 0) {
+  // range pinned on 12.2.2: 0..32767, anything outside is TPEINVAL
+  if (blktime < 0 || blktime > 32767) {
     TPERROR(TPEINVAL, "Invalid blktime passed to tpsblktime(%d, ...)",
             blktime);
     return -1;
   }
+  // the unit flag must match the domain's SCANUNIT flavor (pinned on
+  // 12.2.2 and 22.1.1): TPBLK_MILLISECOND is accepted only when
+  // SCANUNIT is in milliseconds, TPBLK_SECOND (no unit bits) only when
+  // it is in seconds; a unitless value on an ms domain reads as seconds
+  bool scan_ms = mibcon_.mach().scanunit_ms_units != 0;
   if (units == TPBLK_SECOND) {
     timeout = blktime * 1000;
   } else if (units == TPBLK_MILLISECOND) {
-    if (fux::compat::is221) {
-      // sub-second blocking units are rejected on 22.x
+    if (!scan_ms) {
       TPERROR(TPEINVAL, "Invalid flags passed to tpsblktime(..., %ld)", flags);
       return -1;
     }
@@ -940,13 +945,19 @@ int client::tpgblktime(long flags) {
     return -1;
   }
 
-  if (units == TPBLK_SECOND) {
+  // unit handling pinned on 12.2.2 and 22.1.1: TPBLK_MILLISECOND reads
+  // convert to milliseconds on any domain; a unitless read answers in
+  // seconds but is rejected on a millisecond-SCANUNIT domain;
+  // TPBLK_MICROSECOND reads behave like unitless ones
+  bool scan_ms = mibcon_.mach().scanunit_ms_units != 0;
+  if (units == TPBLK_SECOND || units == TPBLK_MICROSECOND) {
+    if (scan_ms) {
+      TPERROR(TPEINVAL, "Invalid flags passed to tpgblktime(%ld)", flags);
+      return -1;
+    }
     timeout /= 1000;
   } else if (units == TPBLK_MILLISECOND) {
-    // 22.x rejects the unit on tpsblktime() but accepts it on reads
-    // (pinned: tpgblktime(TPBLK_MILLISECOND) returns the value in ms
-    // on Oracle 22.1)
-    timeout /= 1;
+    // stored internally in milliseconds already
   } else {
     TPERROR(TPEINVAL, "Invalid flags passed to tpgblktime(%ld)", flags);
     return -1;

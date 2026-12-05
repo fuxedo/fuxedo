@@ -151,10 +151,14 @@ the next blocking call, TPBLK_ALL stays in effect until changed.</p>
 <p>blktime 0 restores the platform default: wait forever is NOT the
 default: an unset timeout means the UBBCONFIG BLOCKTIME value
 applies (default about 60 seconds).</p>
-<p><strong>Units and granularity.</strong> flags carry the unit:
-TPBLK_SECOND everywhere, TPBLK_MILLISECOND on 12.x only (pinned: 22.1
-rejects millisecond and microsecond units with TPEINVAL). Whatever the
-unit, the effective granularity on the platform is SCANUNIT: BLOCKTIME
+<p><strong>Units and granularity.</strong> flags may carry the unit:
+TPBLK_SECOND (the default, value 0) or TPBLK_MILLISECOND. The
+millisecond unit is accepted only when the domain's SCANUNIT is given
+in milliseconds (SCANUNIT=100ms style); on a seconds domain a
+TPBLK_MILLISECOND set fails with TPEINVAL. Pinned identically on
+12.2.2 and 22.1.1 - the rule follows SCANUNIT, not the release.
+Whatever the unit, the effective granularity on the platform is
+SCANUNIT: BLOCKTIME
 is a multiplier of the RESOURCES SCANUNIT parameter and the BBL scans
 for timed-out blocking calls once per SCANUNIT, which defaults to 10
 seconds. Sub-SCANUNIT precision is not representable there, and an
@@ -170,7 +174,7 @@ earlier on fuxedo. See the <a href="/migration/">migration notes</a>.</p>
 <table>
 <tr><th>Argument</th><th>Description</th></tr>
 <tr><td>blktime</td><td>Timeout in the requested unit. 0 restores the UBBCONFIG default. Negative values fail with TPEINVAL.</td></tr>
-<tr><td>flags</td><td>Target (TPBLK_NEXT or TPBLK_ALL) OR unit (TPBLK_SECOND; TPBLK_MILLISECOND on 12.x). Other bits fail with TPEINVAL.</td></tr>
+<tr><td>flags</td><td>Target (TPBLK_NEXT or TPBLK_ALL) OR unit (TPBLK_SECOND default, TPBLK_MILLISECOND with a millisecond SCANUNIT). Other bits fail with TPEINVAL.</td></tr>
 </table>
 
 <h2>Flags</h2>
@@ -178,25 +182,25 @@ earlier on fuxedo. See the <a href="/migration/">migration notes</a>.</p>
 <tr><th>Flag</th><th>Description</th></tr>
 <tr><td>TPBLK_NEXT</td><td>Apply to the next blocking call only.</td></tr>
 <tr><td>TPBLK_ALL</td><td>Apply to all subsequent blocking calls on this thread.</td></tr>
-<tr><td>TPBLK_SECOND</td><td>blktime is in seconds.</td></tr>
-<tr><td>TPBLK_MILLISECOND</td><td>blktime is in milliseconds (12.x only; 22.1: TPEINVAL).</td></tr>
+<tr><td>TPBLK_SECOND</td><td>blktime is in seconds (the default; no unit bits).</td></tr>
+<tr><td>TPBLK_MILLISECOND</td><td>blktime is in milliseconds; requires SCANUNIT in milliseconds.</td></tr>
 </table>
-<p>Exactly one target and one unit are required.</p>
+<p>Exactly one target is required; the unit is optional (seconds by default).</p>
 
 <h2>Errors (tperrno)</h2>
 <table>
 <tr><th>Code</th><th>Description</th></tr>
-<tr><td>TPEINVAL</td><td>Negative blktime, or a flags word that is not one target and one supported unit.</td></tr>
+<tr><td>TPEINVAL</td><td>blktime outside 0..32767, or a flags word that is not one target and a supported unit, or TPBLK_MILLISECOND on a seconds-SCANUNIT domain.</td></tr>
 </table>
 
 <h2>Notes</h2>
 
-<p><strong>Version note (pinned).</strong> 12.x accepts
-TPBLK_MILLISECOND; 22.1 rejects TPBLK_MILLISECOND and
-TPBLK_MICROSECOND with TPEINVAL. fuxedo accepts both units.</p>
+<p><strong>Version note (pinned).</strong> 12.2.2 and 22.1.1 behave
+identically: TPBLK_MILLISECOND on set requires SCANUNIT in
+milliseconds, TPBLK_MICROSECOND is always rejected with TPEINVAL, and
+the accepted range is 0..32767. fuxedo follows the same rule; earlier
+fuxedo releases accepted millisecond sets on any domain.</p>
 
-<h2>12.2 vs 22.1</h2>
-<p>Millisecond/microsecond units: accepted on 12.x, rejected with TPEINVAL on 22.1.</p>
 
 <h2>Example</h2>
 <p class="example-file">Full source: <code>docs/api/examples/blktime.c</code>
@@ -220,9 +224,10 @@ int main() {
   long len = 32;
 
 <span class="hl">  // flags carry the target (TPBLK_ALL persists on the thread, TPBLK_NEXT
-  // is consumed by the next blocking call) and the unit (TPBLK_SECOND;
-  // 12.x also accepts TPBLK_MILLISECOND, 22.1 rejects it with TPEINVAL).
-  // 0 restores waiting forever
+  // is consumed by the next blocking call) and optionally the unit
+  // (TPBLK_SECOND is the default; TPBLK_MILLISECOND requires SCANUNIT
+  // in milliseconds, on 12.2 and 22.1 alike). 0 restores the UBBCONFIG
+  // default
   if (tpsblktime(5, TPBLK_ALL | TPBLK_SECOND) == -1) {
     fprintf(stderr, &quot;tpsblktime failed: %s (%d)\n&quot;, tpstrerror(tperrno),
             tperrno);

@@ -43,9 +43,16 @@ extern "C" int _tmipcrm_main(int argc, char *argv[]) {
   bool report_only = false;
   std::string tuxconfig_file;
 
+  bool verbose = false;  // the resource listing is always printed
+  bool help2 = false;
+
   auto parser = clara::Help(show_help) |
                 clara::Opt(yes)["-y"]("answer Yes to all questions") |
                 clara::Opt(report_only)["-n"]("report only, do not remove") |
+                clara::Opt(verbose)["-v"](
+                    "verbose output (the resource listing is always "
+                    "printed)") |
+                clara::Opt(help2)["-?"]("show usage") |
                 clara::Arg(tuxconfig_file, "TUXCONFIG_file")(
                     "TUXCONFIG file (overrides environment)");
 
@@ -54,7 +61,7 @@ extern "C" int _tmipcrm_main(int argc, char *argv[]) {
     std::cerr << parser;
     return 1;
   }
-  if (show_help) {
+  if (show_help || help2) {
     std::cout << parser;
     return 0;
   }

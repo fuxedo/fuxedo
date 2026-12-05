@@ -14,6 +14,7 @@
 #define FUXEDO_FML_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -78,6 +79,10 @@ extern int Finit(FBFR *fb, FLDLEN buflen);
 extern FBFR *Falloc(FLDOCC flds, FLDLEN len);
 extern void Ffree(FBFR *fb);
 extern const char *Fstrerror(int err);
+extern int Fprint(FBFR *fb);
+extern int Ffprint(FBFR *fb, FILE *iop);
+extern int Fwrite(FBFR *fb, FILE *iop);
+extern int Fread(FBFR *fb, FILE *iop);
 
 /* counted-length variants carry a user type for conversion checks; the
  * fuxedo records are already typed, so these mirror the plain calls */

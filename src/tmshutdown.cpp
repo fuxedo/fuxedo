@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <signal.h>
+#include <streambuf>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -20,6 +21,12 @@
 
 #include "mib.h"
 
+namespace {
+class nullbuf : public std::streambuf {
+ public:
+  int overflow(int c) override { return c; }
+};
+}  // namespace
 
 int tpacall_queue(int msqid, const char *svc, char *data, long len, long flags);
 
@@ -29,26 +36,48 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
 
   int srvid = -1;
   std::string grpname;
+  std::string tmsgrpname;
   std::string srvname;
   std::string lmid;
   std::string ksig;
   bool admin_only = false;
   bool tms_only = false;
+  bool no = false;
+  bool quiet = false;
+  bool nodrain = false;    // accepted; fuxedo does not drain clients
+  bool clt_ign = false;    // accepted; same reason
   long wdelay = -1;
   bool noop_pause = false;
   long noop_seq = 0;
+  long noop_minsrvs = 0;
   std::string errcmd;
+  std::string noop_envlabel;
 
   auto parser =
       clara::Help(show_help) |
       clara::Opt(yes)["-y"]("answer Yes to all questions") |
+      clara::Opt(no)["-n"](
+          "the shutdown sequence is printed, but not performed") |
+      clara::Opt(quiet)["-q"]("suppress the per-server shutdown messages") |
+      clara::Opt(nodrain)["-r"](
+          "do not wait for clients to drain (accepted for compatibility; "
+          "fuxedo does not drain)") |
+      clara::Opt(clt_ign)["-c"](
+          "shut down regardless of connected clients (accepted for "
+          "compatibility; fuxedo does not drain)") |
       clara::Opt(admin_only)["-A"](
           "shut down only administrative servers (BBL, GWADM, DMADM)") |
       clara::Opt(tms_only)["-S"]("shut down only the TMS servers") |
+      clara::Opt(tmsgrpname, "grpname")["-T"](
+          "shut down only the TMS servers of the named group") |
       clara::Opt(errcmd, "errcmd")["-e"](
           "command to run when a server does not shut down") |
       clara::Opt(noop_seq, "sequence")["-o"](
           "shutdown sequence number (accepted for compatibility; ignored)") |
+      clara::Opt(noop_minsrvs, "minsrvs")["-m"](
+          "minimum servers (accepted for compatibility; ignored)") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Opt(wdelay, "delay")["-w"](
           "wait up to delay seconds for each server, then force the "
           "shutdown with SIGTERM and SIGKILL") |
@@ -83,6 +112,10 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
 
     fux::fml32buf buf;
 
+    nullbuf sink;
+    std::ostream hush(&sink);
+    std::ostream &report = quiet ? hush : std::cout;
+
     auto queues = m.queues();
     auto servers = m.servers();
 
@@ -92,6 +125,14 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       grpfilter = m.group_index(grpname);
       if (grpfilter == mib::badoff) {
         std::cerr << "group " << grpname << " not found" << std::endl;
+        return -1;
+      }
+    }
+    size_t tmsgrpfilter = mib::badoff;
+    if (!tmsgrpname.empty()) {
+      tmsgrpfilter = m.group_index(tmsgrpname);
+      if (tmsgrpfilter == mib::badoff) {
+        std::cerr << "group " << tmsgrpname << " not found" << std::endl;
         return -1;
       }
     }
@@ -146,6 +187,10 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       if (tms_only && !is_tms_srv) {
         continue;
       }
+      if (tmsgrpfilter != mib::badoff &&
+          (server.group_idx != tmsgrpfilter || !is_tms_srv)) {
+        continue;
+      }
       if (srvid != -1 && srvid != server.srvid) {
         continue;
       }
@@ -172,10 +217,14 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       // tooling parses exactly this shape
       const bool is_rm = server.srvid >= 30000;
       if (is_rm) {
-        std::cout << "\tGroup Id = " << server.grpno;
+        report << "\tGroup Id = " << server.grpno;
       } else {
-        std::cout << "\tServer Id = " << server.srvid
-                  << " Group Id = " << server.grpno;
+        report << "\tServer Id = " << server.srvid
+               << " Group Id = " << server.grpno;
+      }
+      if (no) {
+        report << std::endl;
+        continue;
       }
 
       if (!ksig.empty()) {
@@ -187,8 +236,8 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           continue;
         }
         if (kill(server.pid, signo) == -1) {
-          std::cout << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
-                    << std::endl;
+          report << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
+                 << std::endl;
           continue;
         }
         for (int i = 0; i < 50 && alive(server.pid); i++) {
@@ -196,10 +245,10 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           nanosleep(&req, nullptr);
         }
         if (alive(server.pid)) {
-          std::cout << ":  shutdown failed (?)" << std::endl;
+          report << ":  shutdown failed (?)" << std::endl;
         } else {
           server.pid = 0;
-          std::cout << ":  " << ksig << std::endl;
+          report << ":  " << ksig << std::endl;
         }
         continue;
       }
@@ -217,8 +266,8 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
                         reinterpret_cast<char *>(*buf.ptrptr()), 0, TPNOTRAN);
 
       if (cd == -1) {
-        std::cout << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
-                  << std::endl;
+        report << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
+               << std::endl;
         any_failed = true;
       } else if (wdelay >= 0) {
         // bounded wait, then force: SIGTERM, another delay, SIGKILL
@@ -233,20 +282,20 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           return server.is_inactive() || !alive(server.pid);
         };
         if (deadline(wdelay)) {
-          std::cout << ":  shutdown succeeded" << std::endl;
+          report << ":  shutdown succeeded" << std::endl;
         } else {
-          std::cout << ":  timeout" << std::endl;
-          std::cout << "\tServer Id = " << server.srvid
-                    << " Group Id = " << server.grpno;
+          report << ":  timeout" << std::endl;
+          report << "\tServer Id = " << server.srvid
+                 << " Group Id = " << server.grpno;
           kill(server.pid, SIGTERM);
           if (!deadline(wdelay)) {
             kill(server.pid, SIGKILL);
           }
           deadline(5);
           if (alive(server.pid)) {
-            std::cout << ":  shutdown failed (?)" << std::endl;
+            report << ":  shutdown failed (?)" << std::endl;
           } else {
-            std::cout << ":  SIGTERM ... SIGKILL" << std::endl;
+            report << ":  SIGTERM ... SIGKILL" << std::endl;
           }
           server.pid = 0;
           any_failed = true;
@@ -261,9 +310,9 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         }
 
         if (server.is_inactive()) {
-          std::cout << ":  shutdown succeeded" << std::endl;
+          report << ":  shutdown succeeded" << std::endl;
         } else {
-          std::cout << ":  shutdown failed (?)" << std::endl;
+          report << ":  shutdown failed (?)" << std::endl;
           any_failed = true;
         }
       }
@@ -274,7 +323,8 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     }
 
     tpterm();
-    if (srvid == -1 && grpname.empty() && srvname.empty()) {
+    if (!no && srvid == -1 && grpname.empty() && tmsgrpname.empty() &&
+        srvname.empty()) {
       m.remove();
     }
     return any_failed ? 1 : 0;

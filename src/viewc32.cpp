@@ -162,8 +162,19 @@ static void write_header(std::ostream &out, const fux::view::viewdef &v) {
   out << std::endl;
 }
 
+static void report_mapping(const fux::view::viewdef &v) {
+  // -r: field mapping report
+  std::cout << "field\tview\tlen\toffset\tcount" << std::endl;
+  for (auto &m : v.members) {
+    std::cout << (m.fbname.empty() ? m.cname : m.fbname) << "\t" << v.name
+              << "\t" << m.elsize << "\t" << m.off << "\t" << m.count
+              << std::endl;
+  }
+}
+
 static int process_file(const std::string &file, bool no_fml,
-                        const std::string &output_directory) {
+                        const std::string &output_directory, bool verbose,
+                        bool report) {
   std::ifstream fin(file);
   if (!fin) {
     std::cerr << file << ": can not open file" << std::endl;
@@ -205,6 +216,15 @@ static int process_file(const std::string &file, bool no_fml,
     fux::view::layout(v);
   }
 
+  if (verbose) {
+    std::cout << "processing " << file << std::endl;
+  }
+  if (report) {
+    for (auto &v : views) {
+      report_mapping(v);
+    }
+  }
+
   std::ofstream vout(output_directory + "/" + basename(file) + ".V",
                      std::ios::binary);
   if (!vout) {
@@ -227,6 +247,8 @@ static int process_file(const std::string &file, bool no_fml,
 
 static int viewc(int argc, char *argv[], bool no_fml) {
   bool show_help = false;
+  bool verbose = false;
+  bool report = false;
 
   std::string output_directory = ".";
   std::vector<std::string> files;
@@ -234,6 +256,8 @@ static int viewc(int argc, char *argv[], bool no_fml) {
   auto parser =
       clara::Help(show_help) |
       clara::Opt(no_fml)["-n"]("compile an independent view") |
+      clara::Opt(verbose)["-v"]("print the files being processed") |
+      clara::Opt(report)["-r"]("print the field mapping report") |
       clara::Opt(output_directory,
                  "output_directory")["-d"]("output directory for .V files") |
       clara::Arg(files, "viewfile")("viewfiles to compile").required();
@@ -249,7 +273,7 @@ static int viewc(int argc, char *argv[], bool no_fml) {
 
   int rc = 0;
   for (auto &file : files) {
-    rc |= process_file(file, no_fml, output_directory);
+    rc |= process_file(file, no_fml, output_directory, verbose, report);
   }
   return rc;
 }

@@ -18,6 +18,8 @@
 #include <fml1632.h>
 #include <fml32.h>
 
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -471,6 +473,25 @@ const char *Fstrerror(int err) {
   }
 }
 
+static const struct {
+  const char *name;
+  FLDID id;
+} system_fields[] = {
+    {"INITMSK", 40961},   {"CURSID", 8194},     {"CURSOC", 8195},
+    {"LEVKEY", 40964},    {"STATLIN", 40965},   {"FORMNAM", 40966},
+    {"UPDTMOD", 7},       {"SRVCNM", 40968},    {"NEWFORM", 40969},
+    {"CHGATTS", 49162},   {"USYS1FLD", 40971},  {"USYS2FLD", 40972},
+    {"USYS3FLD", 40973},  {"USYS4FLD", 49166},  {"USYS5FLD", 49167},
+    {"USYS6FLD", 49168},  {"DESTSRVC", 40977},  {"MODS", 49170},
+    {"VALONENTRY", 40979},
+};
+
+static const char *name_of(FLDID id) {
+  // pinned on 12.2.2: Ffprint resolves names through the field tables
+  // only - a built-in system field like CURSID prints as (FLDID(n))
+  return Fname32(Fmkfldid32(Fldtype(id), Fldno(id)));
+}
+
 FLDID Fldid(char *name) {
   if (name == nullptr) {
     F16ERROR(FEINVAL, "bad argument");
@@ -483,18 +504,6 @@ FLDID Fldid(char *name) {
   if (id32 != 0) {
     return Fmkfldid(Fldtype32(id32), static_cast<long>(Fldno32(id32)));
   }
-  static const struct {
-    const char *name;
-    FLDID id;
-  } system_fields[] = {
-      {"INITMSK", 40961},   {"CURSID", 8194},     {"CURSOC", 8195},
-      {"LEVKEY", 40964},    {"STATLIN", 40965},   {"FORMNAM", 40966},
-      {"UPDTMOD", 7},       {"SRVCNM", 40968},    {"NEWFORM", 40969},
-      {"CHGATTS", 49162},   {"USYS1FLD", 40971},  {"USYS2FLD", 40972},
-      {"USYS3FLD", 40973},  {"USYS4FLD", 49166},  {"USYS5FLD", 49167},
-      {"USYS6FLD", 49168},  {"DESTSRVC", 40977},  {"MODS", 49170},
-      {"VALONENTRY", 40979},
-  };
   for (auto &f : system_fields) {
     if (strcmp(name, f.name) == 0) {
       return f.id;
@@ -503,6 +512,121 @@ FLDID Fldid(char *name) {
   F16ERROR(FBADNAME, "unknown field name");
   return BADFLDID;
 }
+
+// name of a 16-bit field id: the built-in system list first, then the
+// shared field tables through the 32-bit numbering (the same mapping
+// Fldid() uses in reverse)
+static const char *name_of(FLDID id);
+
+int Fwrite(FBFR *fb, FILE *iop) {
+  if (fb == nullptr || iop == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  auto *h = hdr(fb);
+  if (fwrite(fb, 1, h->len, iop) != h->len) {
+    F16ERROR(FEUNIX, "write failed");
+    return -1;
+  }
+  return 1;
+}
+
+int Fread(FBFR *fb, FILE *iop) {
+  if (fb == nullptr || iop == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  auto *h = hdr(fb);
+  auto room = h->buflen;
+  fbfr16 in = {};
+  if (fread(&in, 1, sizeof(in), iop) != sizeof(in)) {
+    F16ERROR(FEUNIX, "read failed");
+    return -1;
+  }
+  if (in.magic != FML16_MAGIC || in.len < sizeof(fbfr16) ||
+      in.len > room) {
+    F16ERROR(FNOTFLD, "not an FML buffer dump");
+    return -1;
+  }
+  if (fread(h->records, 1, in.len - sizeof(fbfr16), iop) !=
+      in.len - sizeof(fbfr16)) {
+    F16ERROR(FEUNIX, "read failed");
+    return -1;
+  }
+  h->len = in.len;
+  h->buflen = room;
+  return 1;
+}
+
+static void print_bytes16(FILE *iop, const char *v, long len) {
+  for (long i = 0; i < len; i++, v++) {
+    if (isprint(static_cast<unsigned char>(*v))) {
+      fputc(*v, iop);
+    } else {
+      fprintf(iop, "\\%02x", *v & 0xff);
+    }
+  }
+}
+
+int Ffprint(FBFR *fb, FILE *iop) {
+  if (fb == nullptr || iop == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  char *end = endp(fb);
+  for (char *p = hdr(fb)->records; p < end; p += recsize(p)) {
+    auto id = rd16(p);
+    auto *name = name_of(id);
+    if (name != nullptr) {
+      fprintf(iop, "%s\t", name);
+    } else {
+      fprintf(iop, "(FLDID(%d))\t", id);
+    }
+    auto *v = recdata(p);
+    switch (Fldtype(id)) {
+      case FLD_SHORT: {
+        short sv;
+        memcpy(&sv, v, sizeof(sv));
+        fprintf(iop, "%d", sv);
+        break;
+      }
+      case FLD_LONG: {
+        long lv;
+        memcpy(&lv, v, sizeof(lv));
+        fprintf(iop, "%ld", lv);
+        break;
+      }
+      case FLD_CHAR:
+        print_bytes16(iop, v, 1);
+        break;
+      case FLD_FLOAT: {
+        float fv;
+        memcpy(&fv, v, sizeof(fv));
+        fprintf(iop, "%g", static_cast<double>(fv));
+        break;
+      }
+      case FLD_DOUBLE: {
+        double dv;
+        memcpy(&dv, v, sizeof(dv));
+        fprintf(iop, "%g", dv);
+        break;
+      }
+      case FLD_STRING: {
+        auto dl = datalen(p);
+        print_bytes16(iop, v, dl > 0 ? dl - 1 : 0);
+        break;
+      }
+      case FLD_CARRAY:
+        print_bytes16(iop, v, datalen(p));
+        break;
+    }
+    fputc('\n', iop);
+  }
+  fputc('\n', iop);
+  return 1;
+}
+
+int Fprint(FBFR *fb) { return Ffprint(fb, stdout); }
 
 FLDID Fmkfldid(int type, FLDID num) {
   return (FLDID)((((unsigned short)(type)&0x7) << 13) | ((num)&0x1FFF));

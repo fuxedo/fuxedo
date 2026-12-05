@@ -35,6 +35,7 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
   bool count = false;
   long noop_blocks = 0;
   long noop_blocks2 = 0;
+  std::string noop_envlabel;
   std::string file;
 
   auto parser =
@@ -48,6 +49,8 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
       clara::Opt(noop_blocks2, "blocks")["-w"](
           "maximum blocks before prompting (accepted for compatibility; "
           "ignored)") |
+      clara::Opt(noop_envlabel, "envlabel")["-E"](
+          "environment label (accepted for compatibility; ignored)") |
       clara::Arg(file, "ubbconfig")("configuration file to load").required();
 
   for (int i = 1; i < argc; i++) {
