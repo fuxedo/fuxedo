@@ -219,6 +219,54 @@ struct FieldFixture {
   }
 };
 
+TEST_CASE_METHOD(FieldFixture, "Fgetsa32", "[fml32]") {
+  auto fbfr = Falloc32(100, 100);
+  set_fields(fbfr);
+
+  // values come back as allocated FLD_STRING conversions the caller
+  // frees; a NULL len argument is the portable form (the platform
+  // crashes on a non-NULL len, both 12.2.2 and 22.1.1, so the compat
+  // test never passes one)
+  char *sval = Fgetsa32(fbfr, fld_string, 0, nullptr);
+  REQUIRE(sval != nullptr);
+  REQUIRE(std::string(sval) == str);
+
+  char *lval = Fgetsa32(fbfr, fld_long, 0, nullptr);
+  REQUIRE(lval != nullptr);
+  REQUIRE(std::string(lval) == std::to_string(l));
+
+  // carray converts to string as raw bytes plus a terminator
+  char *cval = Fgetsa32(fbfr, fld_carray, 0, nullptr);
+  REQUIRE(cval != nullptr);
+  REQUIRE(std::string(cval, bytes.size()) == bytes);
+  REQUIRE(cval[bytes.size()] == '\0');
+
+  // earlier results stay valid across calls (each is its own malloc)
+  REQUIRE(std::string(sval) == str);
+  REQUIRE(std::string(lval) == std::to_string(l));
+
+  Ferror32 = FMINVAL;
+  REQUIRE(Fgetsa32(fbfr, Fmkfldid32(FLD_STRING, 8000), 0, nullptr) ==
+          nullptr);
+  REQUIRE(Ferror32 == FNOTPRES);
+
+  free(sval);
+  free(lval);
+  free(cval);
+  Ffree32(fbfr);
+}
+
+TEST_CASE("Falloc32 zero extra space", "[fml32]") {
+  // the platform rejects a zero extra-space argument with FEINVAL;
+  // a zero occurrence count is fine (probed on 12.2.2)
+  Ferror32 = FMINVAL;
+  REQUIRE(Falloc32(10, 0) == nullptr);
+  REQUIRE(Ferror32 == FEINVAL);
+  auto fbfr = Falloc32(0, 10);
+  REQUIRE(fbfr != nullptr);
+  Ffree32(fbfr);
+}
+
 TEST_CASE_METHOD(FieldFixture, "Ffindocc32 basic", "[fml32]") {
   auto fbfr = Falloc32(100, 100);
   set_fields(fbfr);

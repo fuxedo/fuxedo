@@ -123,6 +123,37 @@ int main(void) {
   // doc:end
   printf("FIRSTNAME[0] len=%ld\n", len0);
 
+  // doc:region Fnum32
+  // Fnum32 counts every field occurrence in the buffer
+  long fields = Fnum32(fb);
+  if (fields == -1) {
+    return fmlfail("Fnum32");
+  }
+  // doc:end
+  printf("fields=%ld\n", fields);
+
+  // doc:region Fsprint32
+  // Fsprint32 renders the buffer like Fprint32 but into a caller-sized
+  // string; there is no bounds checking, size generously
+  char *text = malloc(Fsizeof32(fb) + 1024);
+  if (text == NULL || Fsprint32(fb, text) == -1) {
+    return fmlfail("Fsprint32");
+  }
+  // doc:end
+  printf("printed %d bytes\n", (int)strlen(text));
+  free(text);
+
+  // doc:region Fgetsa32
+  // Fgetsa32 returns one occurrence as an allocated string the caller
+  // frees; non-string fields convert to their text form
+  char *amount_text = Fgetsa32(fb, AMOUNT, 0, NULL);
+  if (amount_text == NULL) {
+    return fmlfail("Fgetsa32");
+  }
+  // doc:end
+  printf("AMOUNT as string: %s\n", amount_text);
+  free(amount_text);
+
   // doc:region Fsizeof32
   // Fsizeof32 is the whole buffer size; Fneeded32 sizes an addition
   long used = Fsizeof32(fb);

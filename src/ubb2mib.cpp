@@ -122,7 +122,11 @@ void ubb2mib(ubbconfig &u, mib &m) {
   for (auto &srvconf : u.servers) {
     auto basesrvid = checked_get(srvconf.second, "SRVID", 1, 30000);
     auto min = checked_get(srvconf.second, "MIN", 1, 1000, 1);
-    auto max = checked_get(srvconf.second, "MAX", 1, 1000, 1);
+    // MAX defaults to MIN, like the platform: MIN=2 alone boots two
+    auto max = checked_get(srvconf.second, "MAX", 1, 1000, min);
+    if (max < min) {
+      throw std::out_of_range("MAX must not be less than MIN");
+    }
     auto minthreads =
         checked_get(srvconf.second, "MINDISPATCHTHREADS", 1, 1000, 1);
     auto maxthreads =

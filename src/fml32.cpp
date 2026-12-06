@@ -182,6 +182,12 @@ long Fneeded32(FLDOCC32 F, FLDLEN32 V) {
 
 FBFR32 *Falloc32(FLDOCC32 F, FLDLEN32 V) {
   fux::fml32::reset_Ferror32();
+  if (V == 0) {
+    // the platform rejects a zero extra-space argument with FEINVAL
+    // (probed on 12.2.2); F can be 0
+    FERROR(FEINVAL, "V is 0");
+    return nullptr;
+  }
   long buflen = Fneeded32(F, V);
   FBFR32 *fbfr = (FBFR32 *)malloc(buflen);
   Finit32(fbfr, buflen);
@@ -355,6 +361,39 @@ int Fprint32(FBFR32 *fbfr) {
                                         -1);
 }
 
+FLDOCC32 Fnum32(FBFR32 *fbfr) {
+  FBFR32_CHECK(-1, fbfr);
+  return fux::fml32::exception_boundary([&] { return fbfr->fnum(); }, -1);
+}
+
+int Fsprint32(FBFR32 *fbfr, char *s) {
+  FBFR32_CHECK(-1, fbfr);
+  if (s == nullptr) {
+    // the platform crashes on a NULL destination (12.2.2)
+    FERROR(FEINVAL, "s is NULL");
+    return -1;
+  }
+  return fux::fml32::exception_boundary(
+      [&] {
+        // no bounds checking, like the platform: the caller sizes s
+        char *stage = nullptr;
+        size_t stage_len = 0;
+        FILE *mem = open_memstream(&stage, &stage_len);
+        if (mem == nullptr) {
+          FERROR(FNOSPACE, "");
+          return -1;
+        }
+        int rc = fbfr->fprint(mem);
+        fclose(mem);
+        if (rc != -1) {
+          memcpy(s, stage, stage_len + 1);
+        }
+        free(stage);
+        return rc;
+      },
+      -1);
+}
+
 int Ffprint32(FBFR32 *fbfr, FILE *iop) {
   FBFR32_CHECK(-1, fbfr);
   return fux::fml32::exception_boundary([&] { return fbfr->fprint(iop); }, -1);
@@ -399,6 +438,37 @@ char *Fgetalloc32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc,
   FLDID32_CHECK(nullptr, fieldid);
   return fux::fml32::exception_boundary(
       [&] { return fbfr->getalloc(fieldid, oc, extralen); }, nullptr);
+}
+char *Fgetsa32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, FLDLEN32 *len) {
+  FBFR32_CHECK(nullptr, fbfr);
+  FLDID32_CHECK(nullptr, fieldid);
+  return fux::fml32::exception_boundary(
+      [&]() -> char * {
+        FLDLEN32 vlen = 0;
+        char *value = fbfr->find(fieldid, oc, &vlen);
+        if (value == nullptr) {
+          return nullptr;
+        }
+        FLDLEN32 tlen = 0;
+        char *cvt =
+            Ftypcvt32(&tlen, FLD_STRING, value, Fldtype32(fieldid), vlen);
+        if (cvt == nullptr) {
+          return nullptr;
+        }
+        // the caller owns the copy; the platform crashes when handed a
+        // non-NULL len (both 12.2.2 and 22.1.1), here it is simply set
+        char *out = static_cast<char *>(malloc(tlen));
+        if (out == nullptr) {
+          FERROR(FNOSPACE, "");
+          return nullptr;
+        }
+        memcpy(out, cvt, tlen);
+        if (len != nullptr) {
+          *len = tlen;
+        }
+        return out;
+      },
+      nullptr);
 }
 int Fdelete32(FBFR32 *fbfr, FLDID32 *fieldid) {
   FBFR32_CHECK(-1, fbfr);

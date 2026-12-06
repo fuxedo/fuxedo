@@ -114,7 +114,8 @@ tables build(const ubbconfig &ubb) {
       throw std::out_of_range("SRVID required");
     }
     s.min = to_long(param(srvconf.second, "MIN"), "MIN", 1, 1000, 1);
-    s.max = to_long(param(srvconf.second, "MAX"), "MAX", 1, 1000, 1);
+    // MAX defaults to MIN, like the platform: MIN=2 alone boots two
+    s.max = to_long(param(srvconf.second, "MAX"), "MAX", 1, 1000, s.min);
     s.mindispatchthreads = to_long(param(srvconf.second, "MINDISPATCHTHREADS"),
                                    "MINDISPATCHTHREADS", 1, 1000, 1);
     s.maxdispatchthreads = to_long(param(srvconf.second, "MAXDISPATCHTHREADS"),

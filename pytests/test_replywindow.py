@@ -58,7 +58,10 @@ class Server:
 
     def ECHO(self, data):
         if data.startswith(b"SLOW"):
-            time.sleep(5)
+            # long enough that both 2s wait windows expire before the
+            # reply even on a loaded machine (the ~1s unblock tick plus
+            # suite load ate the old 5s margin and flaked the re-wait)
+            time.sleep(9)
         return t.tpreturn(t.TPSUCCESS, 0, data.upper())
 
 
@@ -99,9 +102,9 @@ cd2 = t.tpacall("ECHO", b"UNIQ-A1")
 r = t.tpgetrply(cd2, 0)
 assert r.data == b"UNIQ-A1", r.data
 
-# the slow service replies around t=5s; wait it out, then make enough
+# the slow service replies around t=9s; wait it out, then make enough
 # calls for the periodic stale-reply sweep to discard it
-time.sleep(4)
+time.sleep(7)
 for i in range(6):
     c = t.tpacall("ECHO", ("PING%d" % i).encode())
     t.tpgetrply(c, 0)

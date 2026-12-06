@@ -113,6 +113,8 @@ int Fpres32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 FLDOCC32 Foccur32(FBFR32 *fbfr, FLDID32 fieldid);
 long Flen32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 int Fprint32(FBFR32 *fbfr);
+FLDOCC32 Fnum32(FBFR32 *fbfr);
+int Fsprint32(FBFR32 *fbfr, char *s);
 int Ffprint32(FBFR32 *fbfr, FILE *iop);
 int Fdel32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 int Fdelall32(FBFR32 *fbfr, FLDID32 fieldid);
@@ -122,6 +124,7 @@ int Fnext32(FBFR32 *fbfr, FLDID32 *fieldid, FLDOCC32 *oc, char *value,
 int Fcpy32(FBFR32 *dest, FBFR32 *src);
 char *Fgetalloc32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc,
                   FLDLEN32 *extralen);
+char *Fgetsa32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, FLDLEN32 *len);
 int Fdelete32(FBFR32 *fbfr, FLDID32 *fieldid);
 int Fproj32(FBFR32 *fbfr, FLDID32 *fieldid);
 int Fupdate32(FBFR32 *dest, FBFR32 *src);

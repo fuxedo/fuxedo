@@ -12,6 +12,7 @@
   <url><loc>https://fuxedo.io/api/tpterm/</loc></url>
   <url><loc>https://fuxedo.io/api/tperrno/</loc></url>
   <url><loc>https://fuxedo.io/api/tpstrerror/</loc></url>
+  <url><loc>https://fuxedo.io/api/tperrordetail/</loc></url>
   <url><loc>https://fuxedo.io/api/tpcall/</loc></url>
   <url><loc>https://fuxedo.io/api/tpacall/</loc></url>
   <url><loc>https://fuxedo.io/api/tpgetrply/</loc></url>
@@ -65,4 +66,7 @@
   <url><loc>https://fuxedo.io/api/Fneeded32/</loc></url>
   <url><loc>https://fuxedo.io/api/Fsizeof32/</loc></url>
   <url><loc>https://fuxedo.io/api/Flen32/</loc></url>
+  <url><loc>https://fuxedo.io/api/Fnum32/</loc></url>
+  <url><loc>https://fuxedo.io/api/Fsprint32/</loc></url>
+  <url><loc>https://fuxedo.io/api/Fgetsa32/</loc></url>
 </urlset>

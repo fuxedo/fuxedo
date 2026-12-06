@@ -12,6 +12,8 @@ int *_tls_tperrno();
 long *_tls_tpurcode();
 #define tpurcode (*_tls_tpurcode())
 char *tpstrerror(int err);
+long tperrordetail(long flags);
+char *tpstrerrordetail(long errdetail, long flags);
 
 char *tpalloc(char *type, char *subtype, long size);
 char *tprealloc(char *ptr, long size);

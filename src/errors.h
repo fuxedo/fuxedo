@@ -54,6 +54,8 @@ namespace fux::atmi {
 void set_tperrno(int err, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 void reset_tperrno();
+// detail companion of tperrno (TPED_* codes); cleared by reset_tperrno
+void set_tperrordetail(long detail);
 // the dispatch loop sets the per-request priority (tpsprio value,
 // 50 default) before a service runs, so tpgprio() reads it in-service
 void set_dispatch_prio(long prio);

@@ -57,6 +57,7 @@
 <ul>
 <li><a href="/api/tperrno/">tperrno</a></li>
 <li><a href="/api/tpstrerror/">tpstrerror</a></li>
+<li><a href="/api/tperrordetail/">tperrordetail</a></li>
 </ul>
 <h2>XATMI: calls</h2>
 <ul>
@@ -131,6 +132,9 @@
 <li><a href="/api/Fneeded32/">Fneeded32</a></li>
 <li><a href="/api/Fsizeof32/">Fsizeof32</a></li>
 <li><a href="/api/Flen32/">Flen32</a></li>
+<li><a href="/api/Fnum32/">Fnum32</a></li>
+<li><a href="/api/Fsprint32/">Fsprint32</a></li>
+<li><a href="/api/Fgetsa32/">Fgetsa32</a></li>
 </ul>
 </nav>
 
@@ -279,6 +283,31 @@ int main(void) {
     return fmlfail(&quot;Flen32&quot;);
   }
   printf(&quot;FIRSTNAME[0] len=%ld\n&quot;, len0);
+
+  // Fnum32 counts every field occurrence in the buffer
+  long fields = Fnum32(fb);
+  if (fields == -1) {
+    return fmlfail(&quot;Fnum32&quot;);
+  }
+  printf(&quot;fields=%ld\n&quot;, fields);
+
+  // Fsprint32 renders the buffer like Fprint32 but into a caller-sized
+  // string; there is no bounds checking, size generously
+  char *text = malloc(Fsizeof32(fb) + 1024);
+  if (text == NULL || Fsprint32(fb, text) == -1) {
+    return fmlfail(&quot;Fsprint32&quot;);
+  }
+  printf(&quot;printed %d bytes\n&quot;, (int)strlen(text));
+  free(text);
+
+  // Fgetsa32 returns one occurrence as an allocated string the caller
+  // frees; non-string fields convert to their text form
+  char *amount_text = Fgetsa32(fb, AMOUNT, 0, NULL);
+  if (amount_text == NULL) {
+    return fmlfail(&quot;Fgetsa32&quot;);
+  }
+  printf(&quot;AMOUNT as string: %s\n&quot;, amount_text);
+  free(amount_text);
 
   // Fsizeof32 is the whole buffer size; Fneeded32 sizes an addition
   long used = Fsizeof32(fb);

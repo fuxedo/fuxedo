@@ -23,6 +23,15 @@ int main(int argc, char **argv) {
     // tpstrerror renders a tperrno code as text
     fprintf(stderr, "tpinit failed: %s (%d)\n", tpstrerror(code), code);
     // doc:end
+    // doc:region tperrordetail
+    // tperrordetail(0) adds a TPED_* detail code to some failures;
+    // tpstrerrordetail renders it. Like tperrno, the detail resets on
+    // the buffer family's success paths, so read it before tpfree
+    long detail = tperrordetail(0);
+    if (detail != TPED_MINVAL) {
+      fprintf(stderr, "detail: %s\n", tpstrerrordetail(detail, 0));
+    }
+    // doc:end
     return 1;
   }
   // doc:end
