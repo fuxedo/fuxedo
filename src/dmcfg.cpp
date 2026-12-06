@@ -55,11 +55,18 @@ class dmreader : public basic_parser {
         e.dmtlogsize = std::stol(get(kv, "DMTLOGSIZE", "100"));
         e.blocktime = std::stol(get(kv, "BLOCKTIME", "6"));
         e.maxtran = std::stol(get(kv, "MAXTRAN", "100"));
+        e.maxretry = std::stol(get(kv, "MAXRETRY", "2147483647"));
+        e.retry_interval = std::stol(get(kv, "RETRY_INTERVAL", "60"));
+        if (e.maxretry == 0 && kv.count("RETRY_INTERVAL") != 0) {
+          throw basic_parser_error(
+              "RETRY_INTERVAL not allowed with MAXRETRY=0", row_,
+              object.c_str());
+        }
         e.connection_policy = get(kv, "CONNECTION_POLICY", "ON_STARTUP");
         take_extra(kv, &e.extra,
                    {"TYPE", "ACCESSPOINTID", "DOMAINID", "GWGRP", "DMTLOGDEV",
                     "DMTLOGNAME", "DMTLOGSIZE", "BLOCKTIME", "MAXTRAN",
-                    "CONNECTION_POLICY"});
+                    "MAXRETRY", "RETRY_INTERVAL", "CONNECTION_POLICY"});
       } else if (cursection == "DM_REMOTE_DOMAINS" || cursection == "DM_REMOTE") {
         auto &e = cfg.remotes.emplace_back();
         e.accesspoint = object;
@@ -172,6 +179,8 @@ std::string dm_emit(const dmconfig &cfg) {
       }
       out << "\tDMTLOGNAME=\"" << e.dmtlogname << "\"\n"
           << "\tMAXTRAN=" << e.maxtran << "\n"
+          << "\tMAXRETRY=" << e.maxretry << "\n"
+          << "\tRETRY_INTERVAL=" << e.retry_interval << "\n"
           << "\tCONNECTION_POLICY=" << e.connection_policy
           << emit_params(e.extra) << "\n\n";
     }

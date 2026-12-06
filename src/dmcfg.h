@@ -21,6 +21,8 @@ struct dm_local_domain {
   long dmtlogsize = 100;
   long blocktime = 6;
   long maxtran = 100;
+  long maxretry = 2147483647;  // MAXLONG: retry until connected; 0 = off
+  long retry_interval = 60;    // seconds between connect attempts
   std::string connection_policy = "ON_STARTUP";
   std::map<std::string, std::string> extra;
 };

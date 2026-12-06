@@ -46,6 +46,12 @@ static void do_help() {
   std::cout << "printtrans (pt)" << std::endl;
   std::cout << "printevents" << std::endl;
   std::cout << "printqueue (pq) [qaddress]" << std::endl;
+  std::cout << "printgroup (pg)" << std::endl;
+  std::cout << "printclient (pclt)" << std::endl;
+  std::cout << "printroute (prt)" << std::endl;
+  std::cout << "printrm" << std::endl;
+  std::cout << "printnet" << std::endl;
+  std::cout << "printinterface" << std::endl;
   std::cout << "printserver (psr) [-m machine] [-g groupname [-R rmid]] [-i "
                "srvid] [-q qaddress]"
             << std::endl;
@@ -249,6 +255,101 @@ static void do_printserver() {
               << std::setw(4) << out.get<long>(TA_SRVID, oc) << " "
               << out.get<std::string>(TA_STATE, oc) << std::endl;
   }
+}
+
+static void do_printgroup() {
+  fux::fml32buf in, out;
+  in.put(TA_CLASS, 0, "T_GROUP");
+  in.put(TA_OPERATION, 0, "GET");
+  tpadmcall(in.ptr(), out.ptrptr(), 0);
+
+  std::cout << "Group Name    ID    LMID       State" << std::endl;
+  std::cout << "----------    --    ----       -----" << std::endl;
+  for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
+    std::cout << std::left << std::setw(13)
+              << out.get<std::string>(TA_SRVGRP, oc) << " " << std::right
+              << std::setw(4) << out.get<long>(TA_GRPNO, oc) << "  "
+              << std::left << std::setw(10)
+              << out.get<std::string>(TA_LMID, oc, "") << " "
+              << out.get<std::string>(TA_STATE, oc, "") << std::endl;
+  }
+}
+
+static void do_printrm() {
+  fux::fml32buf in, out;
+  in.put(TA_CLASS, 0, "T_GROUP");
+  in.put(TA_OPERATION, 0, "GET");
+  tpadmcall(in.ptr(), out.ptrptr(), 0);
+
+  std::cout << "Group Name    ID    TMS Name          Open Info" << std::endl;
+  std::cout << "----------    --    --------          ---------" << std::endl;
+  for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
+    auto openinfo = out.get<std::string>(TA_OPENINFO, oc, "");
+    if (openinfo.empty() || openinfo == "NONE") {
+      continue;
+    }
+    std::cout << std::left << std::setw(13)
+              << out.get<std::string>(TA_SRVGRP, oc) << " " << std::right
+              << std::setw(4) << out.get<long>(TA_GRPNO, oc) << "  "
+              << std::left << std::setw(17)
+              << out.get<std::string>(TA_TMSNAME, oc, "") << " "
+              << openinfo << std::endl;
+  }
+}
+
+static void do_printclient() {
+  auto &m = getmib();
+  auto lock = m.data_lock();
+  auto accessers = m.accessers();
+  std::cout << "PID       Client Name        User Name          Reply Q"
+            << std::endl;
+  std::cout << "---       -----------        ---------          -------"
+            << std::endl;
+  for (size_t i = 0; i < accessers->len; i++) {
+    auto &acc = accessers[i];
+    if (!acc.valid()) {
+      continue;
+    }
+    std::cout << std::left << std::setw(10) << acc.pid << " "
+              << std::left << std::setw(18) << acc.cltname << " "
+              << std::left << std::setw(18) << acc.usrname << " "
+              << acc.rpid << std::endl;
+  }
+}
+
+static void do_printroute() {
+  auto &m = getmib();
+  auto lock = m.data_lock();
+  auto routings = m.routings();
+  std::cout << "Routing Name    Field          Buffer Type      Ranges"
+            << std::endl;
+  std::cout << "------------    -----          -----------      ------"
+            << std::endl;
+  for (size_t i = 0; i < routings->len; i++) {
+    auto &r = routings[i];
+    if (r.name[0] == '\0') {
+      continue;
+    }
+    std::cout << std::left << std::setw(15) << r.name << " "
+              << std::left << std::setw(14) << r.field << " "
+              << std::left << std::setw(16) << r.buftype << " " << r.ranges
+              << std::endl;
+  }
+}
+
+static void do_printnet() {
+  // single-machine domains have no inter-machine links; the shape
+  // matches the platform's SHM output: the machine row, no peers
+  auto &m = getmib();
+  std::cout << std::left << std::setw(30) << m.mach().lmid
+            << "Connected To:  msgs sent    msgs received" << std::endl;
+}
+
+static void do_printinterface() {
+  // no CORBA interfaces exist in fuxedo; an empty listing, like the
+  // platform prints for a domain without them
+  std::cout << "Interface Name        # Done" << std::endl;
+  std::cout << "--------------        ------" << std::endl;
 }
 
 static void do_printservice(const std::string &args) {
@@ -774,6 +875,18 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
           do_printtrans();
         } else if (line == "printevents") {
           do_printevents();
+        } else if (line == "printgroup" || line == "pg") {
+          do_printgroup();
+        } else if (line == "printclient" || line == "pclt") {
+          do_printclient();
+        } else if (line == "printroute" || line == "prt") {
+          do_printroute();
+        } else if (line == "printrm") {
+          do_printrm();
+        } else if (line == "printnet") {
+          do_printnet();
+        } else if (line == "printinterface") {
+          do_printinterface();
         } else if (line == "printqueue" || line == "pq") {
           do_printqueue();
         } else if (line == "printserver" || line == "psr") {

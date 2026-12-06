@@ -3,6 +3,39 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- tmadmin grows the print* family: printgroup (pg, live group state -
+  ACTIVE when any server of the group is up), printclient (pclt,
+  connected clients from the bulletin board), printroute (prt),
+  printrm (groups with OPENINFO/TMSNAME), printnet and printinterface
+  (empty listings on single-machine domains, matching the platform's
+  SHM shape).
+- GWTDOMAIN honors MAXRETRY and RETRY_INTERVAL from DMCONFIG's local
+  domain: RETRY_INTERVAL (default 60s, like the platform) replaces the
+  hardcoded 30s reconnect pause, MAXRETRY bounds consecutive connect
+  attempts before the remote stays down until dmadmin connect (0 turns
+  automatic retry off; the platform's default, unlimited, stays the
+  default). dmloadcf rejects RETRY_INTERVAL combined with MAXRETRY=0,
+  like the platform.
+- Runtime MIB SETs through the .TMIB service (T_SERVER state changes,
+  T_APPQMSG delete-by-id) now require an administrator client, like
+  the platform: the requester's uid (carried in cltid) must match the
+  bulletin board owner or be root; others fail with TPESVCFAIL and
+  TA_ERROR=TAEPERM. GETs stay open.
+- WSL tells WS clients the domain's SCANUNIT at login, so
+  tpsblktime/tpgblktime over a workstation link enforce the same
+  millisecond-unit rule as native clients (older WSLs simply omit it
+  and the seconds defaults apply).
+- T_GROUP GET on a running application reports live state (ACTIVE /
+  INACTIVE derived from the group's servers) instead of the static
+  configuration default.
+
+### Fixed
+- WS tpgblktime(0) answers the TPBLK_ALL value like the native path
+  instead of always 0.
+
 ## [1.0.15] - 2026-12-05
 
 ### Added

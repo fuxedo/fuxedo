@@ -61,6 +61,10 @@ class wsconn {
   uint32_t next_cd_ = 1;
   long blocktime_next_ = 0;
   long blocktime_all_ = 0;
+  // the domain's SCANUNIT as told by WSL at login (defaults match a
+  // seconds domain when an older WSL does not send them)
+  long scanunit_ms_ = 10000;
+  bool scanunit_ms_units_ = false;
   // the current transaction (dotted xid issued by the WSL), empty when
   // the connection is not in a transaction
   std::string tx_;

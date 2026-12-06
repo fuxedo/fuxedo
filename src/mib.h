@@ -497,12 +497,17 @@ class mib {
   // stale_removed.
   static node_state check_node(uint32_t ipckey);
 
+  // uid that owns the bulletin board segment (the "application
+  // administrator" for SECURITY NONE); the in-heap test mib answers
+  // the current euid
+  uid_t owner_uid();
+
  private:
   size_t find_advertisement(size_t service, size_t queue, size_t server);
   void init_memory();
 
   fux::cfg::domain cfg_;
-  int shmid_;
+  int shmid_ = 0;
   mibmem *mem_;
 };
 

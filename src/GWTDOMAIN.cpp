@@ -64,6 +64,12 @@ struct remote_ap {
   uint16_t port = 0;
   std::string policy;   // effective CONNECTION_POLICY
   steady::time_point next_retry{};
+  // MAXRETRY/RETRY_INTERVAL from the local domain: how many connect
+  // attempts before giving up (MAXLONG = forever, 0 = only manual or
+  // incoming), and the pause between attempts
+  long maxretry = 2147483647;
+  long retry_interval = 60;
+  long attempts = 0;
 };
 
 struct link {
@@ -283,10 +289,30 @@ bool on_verify(int fd, const std::string &fp, bool dialed) {
   return true;
 }
 
+// one place decides when (and whether) the next connect attempt
+// happens: RETRY_INTERVAL between attempts, MAXRETRY attempts before
+// the remote stays down until dmadmin connect or an incoming link
+void schedule_retry(remote_ap &r) {
+  if (r.maxretry == 0) {
+    r.next_retry = steady::time_point::max();
+    return;
+  }
+  r.attempts++;
+  if (r.maxretry != 2147483647 && r.attempts >= r.maxretry) {
+    userlog("GWTDOMAIN: %s unreachable after %ld attempt(s), giving up "
+            "until dmadmin connect",
+            r.name.c_str(), r.attempts);
+    r.next_retry = steady::time_point::max();
+    return;
+  }
+  auto pause = std::max(1L, r.retry_interval);
+  r.next_retry = now + std::chrono::seconds(pause);
+}
+
 void dial(remote_ap &r) {
   int fd = eng.connect(r.host, r.port);
   if (fd == -1) {
-    r.next_retry = now + std::chrono::seconds(30);
+    schedule_retry(r);
     return;
   }
   auto &l = links[fd];
@@ -324,7 +350,7 @@ void on_close(int fd) {
   for (auto &r : remotes) {
     if (r.policy == "ON_STARTUP" && fd_by_apid(r.apid) == -1 &&
         !apid_in_flight(r.apid)) {
-      r.next_retry = now + std::chrono::seconds(30);
+      schedule_retry(r);
     }
   }
 }
@@ -634,6 +660,11 @@ void on_frame(int fd, fux::link::frame f) {
       }
       it->second.apid = apid;
       it->second.dialing = false;
+      for (auto &r : remotes) {
+        if (r.apid == apid) {
+          r.attempts = 0;
+        }
+      }
       if (sec != nullptr && !it->second.fingerprint.empty()) {
         std::string pinned;
         if (sec->pin_load(apid, pinned)) {
@@ -1063,6 +1094,8 @@ static int gwtdomain_svrinit(int argc, char *argv[]) {
     }
     r.policy = ta->connection_policy.empty() ? local->connection_policy
                                              : ta->connection_policy;
+    r.maxretry = local->maxretry;
+    r.retry_interval = local->retry_interval;
     remotes.push_back(std::move(r));
   }
 
@@ -1100,6 +1133,7 @@ static int gwtdomain_svrinit(int argc, char *argv[]) {
   for (auto &r : remotes) {
     if (r.policy == "ON_STARTUP") {
       r.next_retry = now;
+      r.attempts = 0;
     }
   }
 
