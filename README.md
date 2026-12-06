@@ -58,7 +58,7 @@ Currently implemented:
   changetrace-style ULOG dye trail.
 - Programs
   - mkfldhdr32
-  - viewc32, viewdis32, ud32
+  - viewc32, viewdis32, ud32, wud32
   - tmloadcf/tmunloadcf, tmipcrm
   - tmboot/tmshutdown, tmadmin
   - qmadmin, crdl, crlog

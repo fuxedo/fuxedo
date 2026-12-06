@@ -50,6 +50,7 @@
     _viewdis32_main;
     _ud32_main;
     _ud_main;
+    _wud32_main;
     _crdl_main;
     _crlog_main;
     _dmloadcf_main;

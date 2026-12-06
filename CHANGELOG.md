@@ -3,6 +3,14 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- wud32: the workstation form of ud32. Same input format and flags,
+  but the client always talks to a WSL listener over WSNADDR (TLS,
+  trust-on-first-use pins) and refuses to run without one instead of
+  falling back to the local bulletin board.
+
 ## [1.0.16] - 2026-12-06
 
 ### Added

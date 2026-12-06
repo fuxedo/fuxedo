@@ -62,6 +62,7 @@ tmp/
 /src/tmunloadcf
 /src/qmadmin
 /src/ud32
+/src/wud32
 /src/viewc32
 /src/viewdis32
 /tests/base64

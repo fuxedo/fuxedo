@@ -10,12 +10,13 @@
 #include <vector>
 
 #include <atmi.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #include "extreader.h"
 #include "fux.h"
 
-extern "C" int _ud32_main(int argc, char *argv[]) {
+static int ud32_run(int argc, char *argv[]) {
   bool show_help = false;
   bool noreply = false;
   bool noprint = false;
@@ -166,4 +167,19 @@ extern "C" int _ud32_main(int argc, char *argv[]) {
   }
 
   return 0;
+}
+
+extern "C" int _ud32_main(int argc, char *argv[]) {
+  return ud32_run(argc, argv);
+}
+
+extern "C" int _wud32_main(int argc, char *argv[]) {
+  // the workstation variant always talks to a WSL listener; without an
+  // address the client library would silently attach to the local BB
+  const char *naddr = getenv("WSNADDR");
+  if (naddr == nullptr || *naddr == '\0') {
+    std::cerr << "wud32: WSNADDR must name a WSL listener" << std::endl;
+    return 1;
+  }
+  return ud32_run(argc, argv);
 }
