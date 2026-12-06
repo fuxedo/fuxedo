@@ -179,6 +179,18 @@ def test_workstation_client():
                      "HOME": dir / "home"}
             run([sys.executable, "-c", CLIENT], env=wsenv, cwd=dir / "home")
 
+            # wud32: ud32 over the workstation link
+            fenv = {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"],
+                                                "udataobj"),
+                    "FIELDTBLS32": "tpadm"}
+            out = run(["wud32"], env={**wsenv, **fenv}, cwd=dir / "home",
+                      input="SRVCNM\tECHOF\nTA_SRVID\t42\n\n")
+            assert "TA_SRVID" in out.stdout and "42" in out.stdout, out.stdout
+            refused = run(["wud32"], env={"HOME": dir / "home", **fenv},
+                          cwd=dir / "home", expect=None,
+                          input="SRVCNM\tECHOF\n\n")
+            assert refused.returncode != 0, "wud32 without WSNADDR must fail"
+
             # MAXWSCLIENTS 1 on the machine entry: a second concurrent
             # client is refused while the first holds the slot
             sleeper = subprocess.Popen(

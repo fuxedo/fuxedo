@@ -127,6 +127,7 @@ src/version.h: Makefile
 src/tmadmin.lo: src/version.h
 
 bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 src/ud32 src/ud \
+               src/wud32 \
                src/crdl src/crlog src/dmloadcf src/dmunloadcf src/dmadmin \
                src/fux \
                src/tmipcrm \
@@ -269,6 +270,11 @@ src_ud_LDADD = src/libfuxedo.la
 src_ud_DEPENDENCIES = src/libfuxedo.la
 src_ud32_LDADD = src/libfuxedo.la
 src_ud32_DEPENDENCIES = src/libfuxedo.la
+
+src_wud32_SOURCES = src/toolwrapper.c
+src_wud32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wud32_main
+src_wud32_LDADD = src/libfuxedo.la
+src_wud32_DEPENDENCIES = src/libfuxedo.la
 
 src_crdl_SOURCES = src/toolwrapper.c
 src_crdl_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_crdl_main
