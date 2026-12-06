@@ -177,6 +177,7 @@ void handle_login(int fd, fux::link::frame &f) {
     return;
   }
 
+
   try {
     auto &l = links[fd];
     l.cltname = cltname;
@@ -189,6 +190,8 @@ void handle_login(int fd, fux::link::frame &f) {
   std::vector<char> ack;
   fux::wire::writer w(ack);
   w.u32(0);
+  w.u32(static_cast<uint32_t>(getmib().mach().scanunit_ms));
+  w.u32(getmib().mach().scanunit_ms_units != 0 ? 1 : 0);
   send_frame(fd, fux::link::login, std::move(ack));
   userlog("WSL: client %s logged in on fd %d", cltname.c_str(), fd);
 }

@@ -607,6 +607,16 @@ void mib::remove(std::vector<int> &q, std::vector<int> &m,
 void ubb2mib(ubbconfig &u, mib &m);
 
 
+uid_t mib::owner_uid() {
+  if (mem_ != nullptr && shmid_ > 0) {
+    struct shmid_ds ds = {};
+    if (shmctl(shmid_, IPC_STAT, &ds) == 0) {
+      return ds.shm_perm.uid;
+    }
+  }
+  return geteuid();
+}
+
 node_state mib::check_node(uint32_t ipckey) {
   auto shmid = shmget(ipckey, 0, 000);
   if (shmid == -1) {

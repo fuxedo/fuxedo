@@ -481,6 +481,43 @@ static void t_svcgrp_get(fml32buf & /*in*/, fml32buf &out) {
   out.put(TA_OCCURS, 0, oc);
 }
 
+// live T_GROUP view: ACTIVE when any server of the group is ACTive
+static void t_group_get_live(fml32buf &in, fml32buf &out) {
+  auto &m = getmib();
+  auto groups = m.groups();
+  auto servers = m.servers();
+  std::string want = in.get<std::string>(TA_SRVGRP, 0, "");
+  FLDOCC32 oc = 0;
+  for (size_t i = 0; i < groups->len; i++) {
+    auto &g = groups[i];
+    if (!want.empty() && want != g.srvgrp) {
+      continue;
+    }
+    bool active = false;
+    for (size_t j = 0; j < servers.length(); j++) {
+      if (servers[j].grpno == g.grpno &&
+          servers[j].state == state_t::ACTive) {
+        active = true;
+        break;
+      }
+    }
+    out.put(TA_SRVGRP, oc, g.srvgrp);
+    out.put(TA_GRPNO, oc, (long)g.grpno);
+    out.put(TA_LMID, oc, m.mach().lmid);
+    if (g.openinfo[0] != '\0') {
+      out.put(TA_OPENINFO, oc, g.openinfo);
+    }
+    if (g.tmsname[0] != '\0') {
+      out.put(TA_TMSNAME, oc, g.tmsname);
+    }
+    out.put(TA_STATE, oc, active ? "ACTIVE" : "INACTIVE");
+    oc++;
+  }
+  out.put(TA_OCCURS, 0, (long)oc);
+  out.put(TA_ERROR, 0, TAOK);
+  out.put(TA_MORE, 0, 0L);
+}
+
 static void t_server_get(fml32buf &in, fml32buf &out) {
   auto &m = getmib();
   auto servers = m.servers();
@@ -932,8 +969,43 @@ static void t_appqmsg_get(fml32buf &in, fml32buf &out) {
 
 }  // namespace
 
+// uid of a process on this machine, -1 when it cannot be read
+static uid_t uid_of_pid(pid_t pid) {
+  if (pid <= 0) {
+    return static_cast<uid_t>(-1);
+  }
+  std::ifstream st("/proc/" + std::to_string(pid) + "/status");
+  std::string line;
+  while (std::getline(st, line)) {
+    if (line.compare(0, 4, "Uid:") == 0) {
+      return static_cast<uid_t>(std::stoul(line.substr(4)));
+    }
+  }
+  return static_cast<uid_t>(-1);
+}
+
+// The platform admits runtime MIB changes only from an administrator:
+// with SECURITY NONE that is a client running as the bulletin board's
+// owner (or root). The caller travels in cltid, so the check works
+// for native clients, tools and WS clients alike (their requests
+// carry the WSL's identity).
+static bool caller_is_admin(pid_t caller) {
+  auto uid = uid_of_pid(caller);
+  if (uid == static_cast<uid_t>(-1)) {
+    return false;
+  }
+  if (uid == 0) {
+    return true;
+  }
+  try {
+    return uid == getmib().owner_uid();
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
 static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
-                          bool via_service) {
+                          bool via_service, pid_t caller) {
   return fux::atmi::exception_boundary(
       [&] {
         // the platform requires a preallocated FML32 output buffer and
@@ -964,13 +1036,18 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
 
         // Runtime T_SERVER view comes from the bulletin board when the
         // application is running; otherwise fall through to the file view.
-        if (klass == "T_SERVER" && operation == "GET") {
+        if ((klass == "T_SERVER" || klass == "T_GROUP") &&
+            operation == "GET") {
           try {
             bool exists = false;
             auto tables = load(&exists);
             if (exists &&
                 mib::check_node(tables.dom.ipckey) == node_state::running) {
-              t_server_get(in, out);
+              if (klass == "T_SERVER") {
+                t_server_get(in, out);
+              } else {
+                t_group_get_live(in, out);
+              }
               return 0;
             }
           } catch (const std::exception &) {
@@ -1011,6 +1088,12 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           if (klass == "T_APPQMSG" && operation == "SET") {
             // delete a message by id (TA_STATE=INV + TA_APPQMSGID)
+            if (via_service && !caller_is_admin(caller)) {
+              out.put(TA_ERROR, 0, (long)TAEPERM);
+              out.put(TA_STATUS, 0, "SET requires an administrator client");
+              TPERROR(TPEPERM, "SET requires an administrator client");
+              return -1;
+            }
             if (in.get<std::string>(TA_STATE, 0, "") != "INV") {
               throw std::logic_error("T_APPQMSG SET supports TA_STATE=INV");
             }
@@ -1102,6 +1185,13 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           if (running) {
             if (via_service && klass == "T_SERVER") {
+              if (!caller_is_admin(caller)) {
+                out.put(TA_ERROR, 0, (long)TAEPERM);
+                out.put(TA_STATUS, 0,
+                        "SET requires an administrator client");
+                TPERROR(TPEPERM, "SET requires an administrator client");
+                return -1;
+              }
               t_server_set_live(getmib(), in, out);
               return 0;
             }
@@ -1144,13 +1234,15 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
 }
 
 int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
-  return tpadmcall_impl(inbuf, outbuf, flags, false);
+  return tpadmcall_impl(inbuf, outbuf, flags, false, 0);
 }
 
 namespace fux {
 // the .TMIB service entry: same dispatch, but runtime T_SERVER SETs
-// are applied to the live application instead of refused
-int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
-  return tpadmcall_impl(inbuf, outbuf, flags, true);
+// are applied to the live application instead of refused. `caller`
+// is the requesting process (svcinfo cltid) for the admin check.
+int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags,
+                      pid_t caller) {
+  return tpadmcall_impl(inbuf, outbuf, flags, true, caller);
 }
 }  // namespace fux

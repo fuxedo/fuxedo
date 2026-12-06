@@ -122,7 +122,8 @@ struct identity {
 
 // the .TMIB service entry point (tpadmcall.cpp): runtime T_SERVER
 // SETs apply to the live application instead of being refused
-int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags);
+int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags,
+                      pid_t caller = 0);
 
 // the calling process's own server entry in the bulletin board, or -1
 // in a client (server.cpp); lets the transaction layer attribute

@@ -310,6 +310,13 @@ int wsconn::login(const char *cltname, const char *usrname, const char *grpname,
     TPERROR(static_cast<int>(rval), "WSL refused the login");
     return -1;
   }
+  // newer WSLs append the domain SCANUNIT; an older reply just ends
+  // here and the seconds defaults stand
+  uint32_t scan_ms = 0, scan_units = 0;
+  if (r.u32(scan_ms) && r.u32(scan_units)) {
+    scanunit_ms_ = scan_ms;
+    scanunit_ms_units_ = scan_units != 0;
+  }
   fux::atmi::reset_tperrno();
   return 0;
 }
@@ -583,12 +590,15 @@ int wsconn::tpcancel(int cd) {
 int wsconn::tpsblktime(int blktime, long flags) {
   long units = flags & TPBLK__MASK;
   long what = flags & ~TPBLK__MASK;
-  if (blktime < 0 || (units != TPBLK_SECOND && units != TPBLK_MILLISECOND)) {
+  // the same SCANUNIT unit rule as the native path (pinned on 12.2.2
+  // and 22.1.1): TPBLK_MILLISECOND needs SCANUNIT in milliseconds,
+  // the range is 0..32767
+  if (blktime < 0 || blktime > 32767 ||
+      (units != TPBLK_SECOND && units != TPBLK_MILLISECOND)) {
     TPERROR(TPEINVAL, "Invalid arguments passed to tpsblktime");
     return -1;
   }
-  if (units == TPBLK_MILLISECOND && fux::compat::is221) {
-    // sub-second blocking units are rejected on 22.x
+  if (units == TPBLK_MILLISECOND && !scanunit_ms_units_) {
     TPERROR(TPEINVAL, "Invalid flags passed to tpsblktime(..., %ld)", flags);
     return -1;
   }
@@ -609,23 +619,26 @@ int wsconn::tpgblktime(long flags) {
   long units = flags & TPBLK__MASK;
   long what = flags & ~TPBLK__MASK;
   long timeout;
-  if (what == 0) {
-    timeout = 0;
+  if (what == 0 || what == TPBLK_ALL) {
+    // no target bits reads the TPBLK_ALL value, like the native path
+    timeout = blocktime_all_;
   } else if (what == TPBLK_NEXT) {
     timeout = blocktime_next_;
-  } else if (what == TPBLK_ALL) {
-    timeout = blocktime_all_;
   } else {
     TPERROR(TPEINVAL, "Invalid flags passed to tpgblktime(%ld)", flags);
     return -1;
   }
-  if (units == TPBLK_SECOND) {
-    timeout /= 1000;
-  } else if (units == TPBLK_MILLISECOND) {
-    if (fux::compat::is221) {
+  // mirrors the native read rules: MS reads convert on any domain,
+  // unitless (and MICROSECOND) reads answer in seconds but fail on a
+  // millisecond-SCANUNIT domain
+  if (units == TPBLK_SECOND || units == TPBLK_MICROSECOND) {
+    if (scanunit_ms_units_) {
       TPERROR(TPEINVAL, "Invalid flags passed to tpgblktime(%ld)", flags);
       return -1;
     }
+    timeout /= 1000;
+  } else if (units == TPBLK_MILLISECOND) {
+    // stored in milliseconds already
   } else {
     TPERROR(TPEINVAL, "Invalid flags passed to tpgblktime(%ld)", flags);
     return -1;
