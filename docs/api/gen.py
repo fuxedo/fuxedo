@@ -24,7 +24,8 @@ EXAMPLES = ROOT / "examples"
 
 GROUPS = [
     ("XATMI: session", ["tpinit", "tpterm"]),
-    ("XATMI: errors", ["tperrno", "tpstrerror"]),
+    ("XATMI: errors",
+     ["tperrno", "tpstrerror", "tperrordetail"]),
     ("XATMI: calls", ["tpcall", "tpacall", "tpgetrply", "tpcancel",
                       "tpforward", "tpsprio", "tpgprio", "tpsblktime",
                       "tpgblktime"]),
@@ -42,7 +43,8 @@ GROUPS = [
                "Fget32", "Fdel32", "Fnext32",
                "Fprint32", "Ffprint32", "Fwrite32", "Fread32", "Fboolco32",
                "Fboolev32", "Fboolpr32", "Fmkfldid32", "Fneeded32",
-               "Fsizeof32", "Flen32"]),
+               "Fsizeof32", "Flen32", "Fnum32", "Fsprint32",
+               "Fgetsa32"]),
 ]
 
 # Each entry: title, synopsis, body sections (HTML), example (file,
@@ -681,6 +683,109 @@ inside an error path built around the current value.</p>""",
         "versions": None,
         "example": ("session.c", "tpstrerror"),
         "see_also": ["tperrno"],
+    },
+    "tperrordetail": {
+        "title": "error detail code and its text",
+        "group": "XATMI: errors",
+        "synopsis": "long tperrordetail(long flags);\n"
+                    "char *tpstrerrordetail(long errdetail, long flags);",
+        "description": """
+<p>Some failures carry a detail code beyond the tperrno value:
+tperrordetail() returns the current thread's detail as one of the
+TPED_* codes (TPED_SVCTIMEOUT, TPED_DOMAINUNREACHABLE, ...). The
+argument must be 0; any other value returns -1. The detail lives and
+dies with tperrno: a failure sets both, the buffer family's success
+paths reset both, so read it right after the failure and before any
+tpfree/tpalloc.</p>
+<p>tpstrerrordetail() renders a detail code as text in the platform's
+wording. Codes outside the defined range yield an empty string; a
+nonzero flags argument yields NULL.</p>""",
+        "args": [
+            ("flags", "Must be 0."),
+            ("errdetail", "A TPED_* code, typically from "
+                          "tperrordetail(0)."),
+        ],
+        "flags": None,
+        "errors": [],
+        "notes": """
+<p>The detail is set on specific paths only; most failures leave it at
+TPED_MINVAL (0). On the platform, a caller whose in-flight service is
+killed for exceeding SVCTIMEOUT sees TPESVCERR with
+TPED_SVCTIMEOUT; fuxedo reports the detail codes it can substantiate
+and returns 0 elsewhere rather than guessing.</p>""",
+        "versions": None,
+        "example": ("session.c", "tperrordetail"),
+        "see_also": ["tperrno", "tpstrerror"],
+    },
+    "Fnum32": {
+        "title": "count the fields in a buffer",
+        "group": "FML32",
+        "header": "fml32.h",
+        "synopsis": "FLDOCC32 Fnum32(FBFR32 *fbfr);",
+        "description": """
+<p>Fnum32() returns the total number of field occurrences in the
+buffer, counting each occurrence of a multiple field separately.
+Nested FML32 buffers count as one field each, regardless of their
+content. An empty buffer answers 0.</p>""",
+        "args": [("fbfr", "The FML32 buffer.")],
+        "flags": None,
+        "errors": [("FALIGNERR", "fbfr is NULL or not an FML32 buffer.")],
+        "notes": None,
+        "versions": None,
+        "example": ("fmldemo.c", "Fnum32"),
+        "see_also": ["Foccur32", "Fnext32"],
+    },
+    "Fsprint32": {
+        "title": "print a buffer into a string",
+        "group": "FML32",
+        "header": "fml32.h",
+        "synopsis": "int Fsprint32(FBFR32 *fbfr, char *s);",
+        "description": """
+<p>Fsprint32() renders the buffer in the Fprint32 text form (one
+<code>NAME&#9;value</code> line per occurrence, a blank line at the end)
+into the caller's string <code>s</code>. Like the platform, it does no
+bounds checking: size <code>s</code> generously, for example
+<code>Fsizeof32(fbfr)</code> plus slack for names and formatting.</p>""",
+        "args": [("fbfr", "The FML32 buffer."),
+                 ("s", "Destination string, sized by the caller.")],
+        "flags": None,
+        "errors": [("FALIGNERR", "fbfr is NULL or not an FML32 buffer."),
+                   ("FEINVAL", "s is NULL. The platform crashes on a NULL "
+                               "destination instead; fuxedo reports the "
+                               "error.")],
+        "notes": None,
+        "versions": None,
+        "example": ("fmldemo.c", "Fsprint32"),
+        "see_also": ["Fprint32", "Ffprint32", "Fsizeof32"],
+    },
+    "Fgetsa32": {
+        "title": "field value as an allocated string",
+        "group": "FML32",
+        "header": "fml32.h",
+        "synopsis": "char *Fgetsa32(FBFR32 *fbfr, FLDID32 fieldid,\n"
+                    "                      FLDOCC32 oc, FLDLEN32 *len);",
+        "description": """
+<p>Fgetsa32() returns one field occurrence converted to
+<code>FLD_STRING</code> in a malloc()ed buffer the caller frees.
+String fields come back as a copy, numeric fields as their text form
+(<code>42</code> becomes <code>"42"</code>), and carray fields as the
+raw bytes plus a terminating NUL. When <code>len</code> is not NULL it
+receives the converted length including the terminator.</p>""",
+        "args": [("fbfr", "The FML32 buffer."),
+                 ("fieldid", "The field to read."),
+                 ("oc", "Zero-based occurrence."),
+                 ("len", "Optional; receives the converted length.")],
+        "flags": None,
+        "errors": [("FNOTPRES", "The field occurrence is not in the "
+                                "buffer."),
+                   ("FEINVAL", "Invalid field id or buffer.")],
+        "notes": """
+<p>Pass <code>NULL</code> for <code>len</code> in portable code: the
+platform crashes on a non-NULL length pointer (12.2.2 and 22.1.1
+alike). Fuxedo simply sets it.</p>""",
+        "versions": None,
+        "example": ("fmldemo.c", "Fgetsa32"),
+        "see_also": ["Fget32", "Fgetalloc32", "Ffind32"],
     },
     "tpinit": {
         "title": "join an application",

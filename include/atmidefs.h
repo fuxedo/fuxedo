@@ -203,6 +203,29 @@ extern long tpurcode;
 #define TPEMIB 25
 #define TPMAXVAL 28 /* maximum error message */
 
+/* tperrordetail values - error detail codes */
+#define TPED_MINVAL 0
+#define TPED_SVCTIMEOUT 1
+#define TPED_TERM 2
+#define TPED_NOUNSOLHANDLER 3
+#define TPED_NOCLIENT 4
+#define TPED_DOMAINUNREACHABLE 5
+#define TPED_CLIENTDISCONNECTED 6
+#define TPED_PERM 7
+#define TPED_OTS_INTERNAL 8
+#define TPED_INVALID_CERTIFICATE 9
+#define TPED_INVALID_SIGNATURE 10
+#define TPED_DECRYPTION_FAILURE 11
+#define TPED_INVALIDCONTEXT 12
+#define TPED_INVALID_XA_TRANSACTION 13
+#define TPED_MBCONV 14
+#define TPED_DECUTCM_FAILURE 15
+#define TPED_GROUP_FORBIDDEN 16
+#define TPED_RDMA_MSGQDAEMON 17
+#define TPED_RDMA_INVALIDQUEUE 18
+#define TPED_RDMA_NOMEMORY 19
+#define TPED_MAXVAL 20
+
 /* conversations - events */
 #define TPEV_DISCONIMM 0x0001
 #define TPEV_SVCERR 0x0002

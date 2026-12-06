@@ -67,6 +67,12 @@ static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
     if (pid == 0) {
       argv.push_back(nullptr);
 
+      // servers run with APPDIR as the working directory, like the
+      // platform: relative paths in services (and the stdout/stderr
+      // capture files below) resolve there
+      if (m.mach().appdir[0] != '\0' && chdir(m.mach().appdir) == -1) {
+        exit(-1);
+      }
       if (freopen("/dev/null", "r", stdin) == nullptr ||
           freopen("stdout", "a", stdout) == nullptr ||
           freopen("stderr", "a", stderr) == nullptr) {

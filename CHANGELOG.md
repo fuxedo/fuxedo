@@ -6,10 +6,49 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- tperrordetail() and tpstrerrordetail() with the TPED_* detail codes.
+  String table and edge behavior match the platform exactly (probed on
+  12.2.2 and 22.1.1): codes 1..19 return the platform wording, other
+  codes an empty string, a nonzero flags argument NULL;
+  tperrordetail(0) reads the per-thread detail, any other argument
+  returns -1; the detail resets together with tperrno on the buffer
+  family's success paths. The caller-side TPED_SVCTIMEOUT detail will
+  arrive together with SVCTIMEOUT enforcement.
+- Fgetsa32: the field value as an allocated FLD_STRING conversion the
+  caller frees. The platform crashes when handed a non-NULL len
+  argument (12.2.2 and 22.1.1); fuxedo sets *len instead.
+- Fnum32 (field occurrence count) and Fsprint32 (printable form into a
+  caller-sized buffer, unbounded like the platform; a NULL destination
+  returns FEINVAL where the platform crashes).
 - wud32: the workstation form of ud32. Same input format and flags,
   but the client always talks to a WSL listener over WSNADDR (TLS,
   trust-on-first-use pins) and refuses to run without one instead of
   falling back to the local bulletin board.
+
+### Changed
+- Servers now run with APPDIR as their working directory, like the
+  platform: tmboot's spawn and BBL's restart both chdir before exec,
+  so relative paths in services (and the stdout/stderr capture files)
+  resolve in APPDIR. Found by a Rust FFI demo server that reads a
+  data file relative to its working directory.
+- UBB *SERVERS: MAX now defaults to MIN, like the platform (probed via
+  tmunloadcf on 12.2.2: MIN=2 alone yields MAX=2). Previously MIN=2
+  without an explicit MAX silently booted a single instance. MAX < MIN
+  is rejected at tmloadcf.
+- Falloc32(F, 0) fails with FEINVAL, matching the platform (probed on
+  12.2.2); F may be 0.
+- buildclient/buildserver place CFLAGS before the input files and the
+  user -l libraries before the Fuxedo libraries, the platform's link
+  order: -x language overrides in CFLAGS now reach the sources (the
+  .bcl-as-C++ build style), and static wrapper libraries resolve their
+  ATMI references against libfuxedo.
+- A routed tpdequeue no longer forwards TPQWAIT/TPQTIME_* to TMQUEUE:
+  the caller's retry loop owns the wait (one attempt per second, the
+  documented design), so a dequeue waiting on an empty queue sees a
+  message the moment another process enqueues it. Previously the
+  single-threaded TMQUEUE blocked in its own wait while the satisfying
+  enqueue sat behind the request in the same queue, and the wait
+  always expired TPETIME.
 
 ## [1.0.16] - 2026-12-06
 

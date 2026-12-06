@@ -57,6 +57,7 @@
 <ul>
 <li><a href="/api/tperrno/">tperrno</a></li>
 <li><a class="here" href="/api/tpstrerror/">tpstrerror</a></li>
+<li><a href="/api/tperrordetail/">tperrordetail</a></li>
 </ul>
 <h2>XATMI: calls</h2>
 <ul>
@@ -131,6 +132,9 @@
 <li><a href="/api/Fneeded32/">Fneeded32</a></li>
 <li><a href="/api/Fsizeof32/">Fsizeof32</a></li>
 <li><a href="/api/Flen32/">Flen32</a></li>
+<li><a href="/api/Fnum32/">Fnum32</a></li>
+<li><a href="/api/Fsprint32/">Fsprint32</a></li>
+<li><a href="/api/Fgetsa32/">Fgetsa32</a></li>
 </ul>
 </nav>
 
@@ -182,6 +186,13 @@ int main(int argc, char **argv) {
     int code = tperrno;
 <span class="hl">    // tpstrerror renders a tperrno code as text
     fprintf(stderr, &quot;tpinit failed: %s (%d)\n&quot;, tpstrerror(code), code);</span>
+    // tperrordetail(0) adds a TPED_* detail code to some failures;
+    // tpstrerrordetail renders it. Like tperrno, the detail resets on
+    // the buffer family&#x27;s success paths, so read it before tpfree
+    long detail = tperrordetail(0);
+    if (detail != TPED_MINVAL) {
+      fprintf(stderr, &quot;detail: %s\n&quot;, tpstrerrordetail(detail, 0));
+    }
     return 1;
   }
 

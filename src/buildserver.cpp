@@ -139,7 +139,8 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
       clara::Opt(firstfiles, "firstfiles")["-f"](
           "compilation parameters to include before Fuxedo libraries") |
       clara::Opt(lastfiles, "lastfiles")["-l"](
-          "compilation parameters to include after Fuxedo libraries") |
+          "compilation parameters to include before the Fuxedo libraries, "
+          "after the input files") |
       clara::Opt(services, "services")["-s"]("service mapping") |
       clara::Opt(rmname, "rmname")["-r"]("resource manager name") |
       clara::Opt(rmname_g, "rmname")["-g"]("resource manager name") |
@@ -188,9 +189,17 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
 
   std::vector<std::string> cmd;
   cmd.push_back(cc);
+  // CFLAGS goes before the inputs, like the platform: -x language
+  // overrides and -L paths in it must apply to the files that follow
+  if (!cflags.empty()) {
+    cmd.push_back(cflags);
+  }
   cmd.push_back(filename);
   cmd.push_back(std::string("-I") + tuxdir + "/include");
   cmd.insert(cmd.end(), firstfiles.begin(), firstfiles.end());
+  // user -l libraries resolve against the Fuxedo libraries, so they
+  // come first, the way the platform's buildserver orders its link
+  cmd.insert(cmd.end(), lastfiles.begin(), lastfiles.end());
   cmd.push_back(std::string("-L") + tuxdir + "/lib");
   cmd.push_back("-lfuxedo");
   cmd.push_back("-lpthread");
@@ -206,9 +215,8 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
     cmd.push_back(rm->second.lflags);
     cmd.push_back("-Wl,--as-needed");
   }
-  cmd.insert(cmd.end(), lastfiles.begin(), lastfiles.end());
 
-  auto command = join(cmd, " ") + " " + cflags;
+  auto command = join(cmd, " ");
 
   if (verbose) {
     std::cout << command << std::endl;

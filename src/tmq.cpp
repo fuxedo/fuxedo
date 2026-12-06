@@ -406,6 +406,15 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
     return -1;
   }
 
+  // a single attempt never waits: the wait bits stay with the caller's
+  // retry loop in tpdequeue. Forwarding TPQWAIT would park the
+  // single-threaded TMQUEUE in its own wait while the enqueue that
+  // would satisfy it sits behind the request in the same queue.
+  TPQCTL once_ctl = *ctl;
+  once_ctl.flags &= ~(TPQWAIT | TPQTIME_REL | TPQTIME_ABS);
+  once_ctl.deq_time = 0;
+  once_ctl.diagnostic = 0;
+
   if (via_server) {
     // See the enqueue path: locals die before the error is reported.
     long fail_diag = 0;
@@ -415,7 +424,8 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
       rq.put(fux::tmq::f_op(), 0, (long)fux::tmq::dequeue);
       rq.put(fux::tmq::f_qname(), 0, qname);
       rq.put(fux::tmq::f_ctl(), 0,
-             std::string(reinterpret_cast<char *>(ctl), sizeof(*ctl)));
+             std::string(reinterpret_cast<char *>(&once_ctl),
+                         sizeof(once_ctl)));
       rq.put(fux::tmq::f_flags(), 0, flags & ~TPQWAIT);
 
       long olen = 0;
@@ -450,5 +460,10 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
 
   // the queue selectors (PEEK/GETBY/TQWAIT) travel in ctl->flags, the
   // pinned home; the flags argument carries API-level bits only
-  return fux::tmq::exec_dequeue(qspace, qname, ctl, data, len, ctl->flags);
+  int rc = fux::tmq::exec_dequeue(qspace, qname, &once_ctl, data, len,
+                                  once_ctl.flags);
+  // diagnostics and the dequeued message's metadata flow back; the
+  // retry loop reads ctl->diagnostic
+  *ctl = once_ctl;
+  return rc;
 }

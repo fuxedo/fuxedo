@@ -476,6 +476,15 @@ struct Fbfr32 {
     return 1;
   }
 
+  FLDOCC32 fnum() {
+    FLDOCC32 n = 0;
+    iterate([&](auto, auto) {
+      n++;
+      return 0;
+    });
+    return n;
+  }
+
   FLDOCC32 occur(FLDID32 fieldid) {
     auto field = where(fieldid, 0);
     FLDOCC32 oc = 0;
