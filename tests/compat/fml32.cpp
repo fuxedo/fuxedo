@@ -267,6 +267,18 @@ TEST_CASE("Falloc32 zero extra space", "[fml32]") {
   Ffree32(fbfr);
 }
 
+TEST_CASE_METHOD(FieldFixture, "F*s32 string convenience family", "[fml32]") {
+  auto fbfr = Falloc32(100, 100);
+  // the string-specialized variants carry no length argument
+  REQUIRE(Fadds32(fbfr, fld_string, DECONST(str.c_str())) == 1);
+  REQUIRE(Fchgs32(fbfr, fld_string, 0, DECONST("changed")) == 1);
+  REQUIRE(std::string(Ffinds32(fbfr, fld_string, 0)) == "changed");
+  char buf[32];
+  REQUIRE(Fgets32(fbfr, fld_string, 0, buf) == 1);
+  REQUIRE(std::string(buf) == "changed");
+  Ffree32(fbfr);
+}
+
 TEST_CASE_METHOD(FieldFixture, "Ffindocc32 basic", "[fml32]") {
   auto fbfr = Falloc32(100, 100);
   set_fields(fbfr);

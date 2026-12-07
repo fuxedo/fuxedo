@@ -1,6 +1,6 @@
 include ../mk/domain.mk
 
-check: server mtserver failserver client defserver defmtserver tuxconfig tpreturn_client tpforward_client
+check: server mtserver failserver client defserver defmtserver growsrv tuxconfig tpreturn_client tpforward_client
 	-rm -f ULOG.*
 	!(tmboot -zinvalid_option)
 	!(tmshutdown -zinvalid_option)
@@ -57,6 +57,9 @@ server: server.c
 
 defserver: defserver.c
 	buildserver -o $@ -f $< -s DEFSERVICE -v -f "-Wl,--no-as-needed"
+
+growsrv: growsrv.c
+	buildserver -o $@ -f $< -s GROWSERVICE -v -f "-Wl,--no-as-needed"
 
 failserver: failserver.c
 	buildserver -o $@ -f $< -s FAILSERVICE -v -f "-Wl,--no-as-needed"

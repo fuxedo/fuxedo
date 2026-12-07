@@ -23,6 +23,7 @@ namespace fs = std::experimental::filesystem;
 #endif
 
 #include "cfg.h"
+#include "dmcfg.h"
 #include "fbfr32.h"
 #include "fux.h"
 #include "mib.h"
@@ -518,7 +519,7 @@ static void t_group_get_live(fml32buf &in, fml32buf &out) {
   out.put(TA_MORE, 0, 0L);
 }
 
-static void t_server_get(fml32buf &in, fml32buf &out) {
+static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   auto &m = getmib();
   auto servers = m.servers();
   auto groups = m.groups();
@@ -526,6 +527,11 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
   auto grpfilter = in.get<std::string>(TA_SRVGRP, 0, "");
   auto srvid = in.get<long>(TA_SRVID, 0, -1);
   auto namefilter = in.get<std::string>(TA_SERVERNAME, 0, "");
+  // TA_FLAGS=MIB_SELF restricts the reply to the calling process's own
+  // server record (tpadmcall(3c)); on a single-machine domain MIB_LOCAL
+  // asks for the local view, which is the only view there is
+  auto flags = in.get<long>(TA_FLAGS, 0, 0L);
+  bool self_only = (flags & MIB_SELF) != 0 && selfpid != 0;
 
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < servers.length(); i++) {
@@ -539,6 +545,9 @@ static void t_server_get(fml32buf &in, fml32buf &out) {
       continue;
     }
     if (!namefilter.empty() && namefilter != s.servername) {
+      continue;
+    }
+    if (self_only && s.pid != selfpid) {
       continue;
     }
     out.put(TA_SRVGRP, oc, grpname);
@@ -1044,7 +1053,9 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             if (exists &&
                 mib::check_node(tables.dom.ipckey) == node_state::running) {
               if (klass == "T_SERVER") {
-                t_server_get(in, out);
+                // the requester travels in caller for .TMIB calls and is
+                // the calling process itself for direct tpadmcall use
+                t_server_get(in, out, via_service ? caller : getpid());
               } else {
                 t_group_get_live(in, out);
               }
@@ -1053,6 +1064,64 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           } catch (const std::exception &) {
             // fall through to the file view
           }
+        }
+
+        // Domains configuration classes: read views over BDMCONFIG, the
+        // shape the TM_MIB documents for T_DM_LOCAL/T_DM_REMOTE and
+        // T_DM_TDOMAIN (no cursors: everything answers in one GET, the
+        // TA_MORE=0 tail ends cursor loops)
+        if (klass == "T_DM_LOCAL" || klass == "T_DM_REMOTE" ||
+            klass == "T_DM_TDOMAIN") {
+          if (operation != "GET" && operation != "GETNEXT") {
+            throw std::logic_error("Unsupported TA_OPERATION " + operation);
+          }
+          auto bdm = fux::util::getenv("BDMCONFIG", "");
+          if (bdm.empty()) {
+            throw std::runtime_error("BDMCONFIG is not set");
+          }
+          auto cfg = fux::cfg::dm_load_file(bdm);
+          FLDOCC32 oc = 0;
+          if (klass == "T_DM_LOCAL") {
+            for (auto &l : cfg.locals) {
+              out.put(TA_DMACCESSPOINT, oc, l.accesspoint);
+              out.put(TA_DMACCESSPOINTID, oc, l.accesspointid);
+              out.put(TA_DMTYPE, oc, l.type);
+              if (!l.gwgrp.empty()) {
+                out.put(TA_DMSRVGROUP, oc, l.gwgrp);
+              }
+              if (!l.dmtlogdev.empty()) {
+                out.put(TA_DMTLOGDEV, oc, l.dmtlogdev);
+              }
+              out.put(TA_DMTLOGNAME, oc, l.dmtlogname);
+              out.put(TA_DMTLOGSIZE, oc, l.dmtlogsize);
+              out.put(TA_DMBLOCKTIME, oc, l.blocktime);
+              out.put(TA_DMMAXTRAN, oc, l.maxtran);
+              out.put(TA_DMMAXRETRY, oc, l.maxretry);
+              out.put(TA_DMRETRY_INTERVAL, oc, l.retry_interval);
+              out.put(TA_DMCONNECTION_POLICY, oc, l.connection_policy);
+              out.put(TA_STATE, oc, "VALID");
+              oc++;
+            }
+          } else if (klass == "T_DM_REMOTE") {
+            for (auto &r : cfg.remotes) {
+              out.put(TA_DMACCESSPOINT, oc, r.accesspoint);
+              out.put(TA_DMACCESSPOINTID, oc, r.accesspointid);
+              out.put(TA_DMTYPE, oc, r.type);
+              out.put(TA_STATE, oc, "VALID");
+              oc++;
+            }
+          } else {
+            for (auto &t : cfg.tdomain) {
+              out.put(TA_DMACCESSPOINT, oc, t.accesspoint);
+              out.put(TA_DMNWADDR, oc, t.nwaddr);
+              out.put(TA_STATE, oc, "VALID");
+              oc++;
+            }
+          }
+          out.put(TA_OCCURS, 0, (long)oc);
+          out.put(TA_ERROR, 0, TAOK);
+          out.put(TA_MORE, 0, 0L);
+          return 0;
         }
 
         if (klass == "T_QUEUE" || klass == "T_SVCGRP" ||

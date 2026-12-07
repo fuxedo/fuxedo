@@ -3,6 +3,26 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- The string-specialized FML32 convenience family Fadds32 and Fchgs32
+  (Ffinds32/Fgets32 already existed); Fchgs32 surfaced as a missing
+  symbol while building the original tuxmodule Python bindings
+  (henschkowski/tuxmodule, the 2007-era Google Code project) against
+  fuxedo - that module now imports, tpinit's and tpcall's, growth
+  replies included.
+- The Domains configuration classes in the TMIB: T_DM_LOCAL, T_DM_REMOTE
+  and T_DM_TDOMAIN answer GET/GETNEXT as read views over BDMCONFIG
+  (found by driving the CPAN Tuxedo::Admin module, which queries them
+  through ud32). Everything answers in one reply; TA_MORE=0 ends
+  cursor loops.
+- TA_FLAGS=MIB_SELF is honored on live T_SERVER GETs: the reply carries
+  only the calling process's own server record (tpadmcall(3c)
+  semantics; third-party tools like JTux read their own configuration
+  this way). On a single-machine domain MIB_LOCAL asks for the local
+  view, which is the only view there is.
+
 ## [1.0.17] - 2026-12-07
 
 ### Added
