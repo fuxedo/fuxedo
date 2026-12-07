@@ -294,10 +294,13 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           deadline(5);
           if (alive(server.pid)) {
             report << ":  shutdown failed (?)" << std::endl;
+            // keep the pid: the process outlived SIGKILL (or its
+            // identity is in doubt); clearing the slot would hide a
+            // live server from the next boot's duplicate check
           } else {
             report << ":  SIGTERM ... SIGKILL" << std::endl;
+            server.pid = 0;
           }
-          server.pid = 0;
           any_failed = true;
         }
       } else {

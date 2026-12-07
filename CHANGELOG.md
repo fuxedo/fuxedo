@@ -5,6 +5,15 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- tpadmcall allows the reply buffer to be the request buffer, like
+  the platform; third-party admin tools pass the same FML32 buffer for
+  in and out (found via JTux's OTPTuxConfigSelf).
+- tmshutdown -w escalation no longer clears a server's pid slot when
+  the process survives SIGKILL (the "shutdown failed (?)" path): a
+  cleared slot would hide a live server from the next boot's duplicate
+  check and allow a second instance of the same server.
+
 ### Added
 - The string-specialized FML32 convenience family Fadds32 and Fchgs32
   (Ffinds32/Fgets32 already existed). Runtime-pinned on 12.2.2
