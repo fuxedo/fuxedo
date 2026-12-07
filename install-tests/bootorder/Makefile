@@ -7,6 +7,9 @@ include ../mk/domain.mk
 check: server tuxconfig
 	-rm -f ULOG.* done_sleep.txt
 	-tmipcrm -y
+	# external orphans from an interrupted run would boot as
+	# "Duplicate server" and skew every ordering assertion below
+	-for p in $$(pgrep -f 'SVC[ABCD] -g 1'); do kill -9 $$p 2>/dev/null; done
 	# default boot: SVCC,SVCD (SEQUENCE) then SVCA,SVCB (DEPENDSON)
 	timeout 60 tmboot -y > boot.log 2>&1
 	test "$$(grep -oE 'exec SVC[A-D]' boot.log | tr '\n' ' ')" = \
