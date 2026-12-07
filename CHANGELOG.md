@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.18] - 2026-12-07
 
 ### Fixed
 - tpadmcall allows the reply buffer to be the request buffer, like
