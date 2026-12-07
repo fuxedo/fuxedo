@@ -802,6 +802,16 @@ char *Ffinds32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc) {
   return CFfind32(fbfr, fieldid, oc, nullptr, FLD_STRING);
 }
 
+int Fadds32(FBFR32 *fbfr, FLDID32 fieldid, char *value) {
+  FBFR32_CHECK(-1, fbfr);
+  FLDID32_CHECK(-1, fieldid);
+  return Fadd32(fbfr, fieldid, value, 0);
+}
+int Fchgs32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *value) {
+  FBFR32_CHECK(-1, fbfr);
+  FLDID32_CHECK(-1, fieldid);
+  return Fchg32(fbfr, fieldid, oc, value, 0);
+}
 int Fgets32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf) {
   return CFget32(fbfr, fieldid, oc, buf, nullptr, FLD_STRING);
 }

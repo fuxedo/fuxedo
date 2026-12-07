@@ -167,6 +167,9 @@ int CFget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf,
             FLDLEN32 *len, int type);
 
 char *Ffinds32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
+int Fadds32(FBFR32 *fbfr, FLDID32 fieldid, char *value);
+int Fchgs32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *value);
+char *Ffinds32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 int Fgets32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf);
 
 int Fextread32(FBFR32 *fbfr, FILE *iop);
