@@ -1234,6 +1234,25 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
 }
 
 int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
+  // the platform allows the reply to land in the request buffer; this
+  // implementation clears the reply buffer up front, so the two are
+  // decoupled with a copy first (pinned: OTPTuxConfigSelf-style callers
+  // pass the same TPINIT-adjacent buffer for in and out)
+  if (inbuf != nullptr && outbuf != nullptr && *outbuf == inbuf) {
+    auto *copy = (FBFR32 *)tpalloc(const_cast<char *>("FML32"), NULL, Fsizeof32(inbuf));
+    if (copy == nullptr) {
+      TPERROR(TPESYSTEM, "tpalloc failed");
+      return -1;
+    }
+    if (Fcpy32(copy, inbuf) == -1) {
+      tpfree(reinterpret_cast<char *>(copy));
+      TPERROR(TPESYSTEM, "Fcpy32 failed");
+      return -1;
+    }
+    int rc = tpadmcall_impl(copy, outbuf, flags, false, 0);
+    tpfree(reinterpret_cast<char *>(copy));
+    return rc;
+  }
   return tpadmcall_impl(inbuf, outbuf, flags, false, 0);
 }
 

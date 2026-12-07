@@ -179,3 +179,21 @@ TEST_CASE("tpadmcall rejects a NULL output buffer", "[mib]") {
   REQUIRE(tpadmcall(in.ptr(), &out, 0) == -1);
   REQUIRE(tperrno == TPEINVAL);
 }
+
+TEST_CASE("tpadmcall allows the reply in the request buffer", "[mib]") {
+  // the platform lets callers hand the same FML32 buffer for in and
+  // out (third-party admin tools do exactly that); without a domain
+  // the GET still fails, but on the configuration, not on the wiped
+  // request - the old same-buffer bug surfaced as "TA_CLASS is
+  // missing" because the reply clear erased the input first
+  fux::fml32buf buf;
+  buf.put(TA_CLASS, 0, "T_SERVER");
+  buf.put(TA_OPERATION, 0, "GET");
+  FBFR32 *out = buf.ptr();
+  int rc = tpadmcall(buf.ptr(), &out, 0);
+  REQUIRE(rc == -1);
+  REQUIRE(out == buf.ptr());
+  char *st = Ffind32(out, TA_STATUS, 0, nullptr);
+  REQUIRE((st == nullptr ||
+           std::string(st).find("TA_CLASS") == std::string::npos));
+}
