@@ -268,14 +268,31 @@ TEST_CASE("Falloc32 zero extra space", "[fml32]") {
 }
 
 TEST_CASE_METHOD(FieldFixture, "F*s32 string convenience family", "[fml32]") {
+  // pinned on 12.2.2 (tmp/fsprobe): Fadds32 is the CF* add with a
+  // FLD_STRING conversion; Fchgs32 upserts - change when the
+  // occurrence exists, add otherwise, with empty-string gaps; NULL
+  // value is FEINVAL, NULL buffer FALIGNERR
   auto fbfr = Falloc32(100, 100);
-  // the string-specialized variants carry no length argument
   REQUIRE(Fadds32(fbfr, fld_string, DECONST(str.c_str())) == 1);
+  REQUIRE(Fadds32(fbfr, fld_long, DECONST("43")) == 1);
+  REQUIRE(*reinterpret_cast<long *>(Ffind32(fbfr, fld_long, 0, nullptr)) ==
+          43);
+
   REQUIRE(Fchgs32(fbfr, fld_string, 0, DECONST("changed")) == 1);
   REQUIRE(std::string(Ffinds32(fbfr, fld_string, 0)) == "changed");
-  char buf[32];
-  REQUIRE(Fgets32(fbfr, fld_string, 0, buf) == 1);
-  REQUIRE(std::string(buf) == "changed");
+  // upsert on a missing occurrence extends with empty-string gaps
+  REQUIRE(Fchgs32(fbfr, fld_string, 3, DECONST("fourth")) == 1);
+  REQUIRE(Foccur32(fbfr, fld_string) == 4);
+  REQUIRE(std::string(Ffinds32(fbfr, fld_string, 1)) == "");
+  REQUIRE(std::string(Ffinds32(fbfr, fld_string, 2)) == "");
+  REQUIRE(std::string(Ffinds32(fbfr, fld_string, 3)) == "fourth");
+
+  Ferror32 = FMINVAL;
+  REQUIRE(Fadds32(fbfr, fld_string, nullptr) == -1);
+  REQUIRE(Ferror32 == FEINVAL);
+  Ferror32 = FMINVAL;
+  REQUIRE(Fchgs32(nullptr, fld_string, 0, DECONST("x")) == -1);
+  REQUIRE(Ferror32 == FALIGNERR);
   Ffree32(fbfr);
 }
 

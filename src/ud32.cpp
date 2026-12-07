@@ -74,6 +74,11 @@ static int ud32_run(int argc, char *argv[]) {
 
   // join before reading input: the machine ENVFILE applies at tpinit
   // and its field tables must be in effect when the first buffer parses
+  // the platform's ud/ud32/wud32 join with the client name "ud" so
+  // the bulletin board's client list shows the tool; -C overrides it
+  if (cltname.empty()) {
+    cltname = "ud";
+  }
   TPINIT tpinitrec = {};
   TPINIT *tpinitp = nullptr;
   if (!cltname.empty() || !usrname.empty()) {

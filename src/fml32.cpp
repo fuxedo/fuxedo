@@ -802,15 +802,33 @@ char *Ffinds32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc) {
   return CFfind32(fbfr, fieldid, oc, nullptr, FLD_STRING);
 }
 
+// the string-parameterized family converts like the CF* calls with
+// a FLD_STRING type; Fchgs32 upserts - a change when the occurrence
+// exists, an add otherwise, with empty-string gaps (pinned on 12.2.2,
+// tmp/fsprobe: chgs on a missing field or a beyond-end occurrence
+// extends the field, gap occurrences hold converted "")
 int Fadds32(FBFR32 *fbfr, FLDID32 fieldid, char *value) {
   FBFR32_CHECK(-1, fbfr);
   FLDID32_CHECK(-1, fieldid);
-  return Fadd32(fbfr, fieldid, value, 0);
+  return CFadd32(fbfr, fieldid, value, 0, FLD_STRING);
 }
 int Fchgs32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *value) {
   FBFR32_CHECK(-1, fbfr);
   FLDID32_CHECK(-1, fieldid);
-  return Fchg32(fbfr, fieldid, oc, value, 0);
+  auto have = Foccur32(fbfr, fieldid);
+  if (have == -1) {
+    return -1;
+  }
+  if (oc < have) {
+    return CFchg32(fbfr, fieldid, oc, value, 0, FLD_STRING);
+  }
+  for (auto i = have; i < oc; i++) {
+    if (CFadd32(fbfr, fieldid, const_cast<char *>(""), 0, FLD_STRING) ==
+        -1) {
+      return -1;
+    }
+  }
+  return CFadd32(fbfr, fieldid, value, 0, FLD_STRING);
 }
 int Fgets32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf) {
   return CFget32(fbfr, fieldid, oc, buf, nullptr, FLD_STRING);
