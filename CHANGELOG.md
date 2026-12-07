@@ -7,11 +7,26 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ### Added
 - The string-specialized FML32 convenience family Fadds32 and Fchgs32
-  (Ffinds32/Fgets32 already existed); Fchgs32 surfaced as a missing
-  symbol while building the original tuxmodule Python bindings
-  (henschkowski/tuxmodule, the 2007-era Google Code project) against
-  fuxedo - that module now imports, tpinit's and tpcall's, growth
-  replies included.
+  (Ffinds32/Fgets32 already existed). Runtime-pinned on 12.2.2
+  (tmp/fsprobe): they convert like the CF* calls with FLD_STRING
+  (string into long/carray targets works), and Fchgs32 upserts - a
+  change when the occurrence exists, an add otherwise, with
+  empty-string gaps. Fchgs32 surfaced as a missing symbol while
+  building the original tuxmodule Python bindings
+  (henschkowski/tuxmodule) against fuxedo - that module now imports,
+  tpinit's and tpcall's, growth replies included.
+- T_CLIENT as a live TMIB class: one row per attached client (PID,
+  CLTNAME, USRNAME, LMID, STATE, a fuxedo-format CLIENTID), with
+  TA_PID/TA_CLTNAME/TA_USRNAME equality filters and TA_FLAGS=MIB_SELF
+  matching the caller's own row - from a service request through
+  .TMIB the caller is the requester, like the platform. Verified
+  against 12.2.2: the class answers ACTIVE rows with cltname "ud" for
+  ud32, servers do not appear as clients, and a plain client's direct
+  tpadmcall is refused TPEPERM where the .TMIB service path is open
+  (fuxedo keeps the direct path open, recorded as a divergence).
+- ud/ud32/wud32 now join with the client name "ud" like the platform
+  (pinned on 12.2.2: the T_CLIENT row for the tool shows cltname
+  "ud"); -C still overrides.
 - The Domains configuration classes in the TMIB: T_DM_LOCAL, T_DM_REMOTE
   and T_DM_TDOMAIN answer GET/GETNEXT as read views over BDMCONFIG
   (found by driving the CPAN Tuxedo::Admin module, which queries them

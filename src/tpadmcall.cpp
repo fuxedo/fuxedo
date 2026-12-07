@@ -519,6 +519,55 @@ static void t_group_get_live(fml32buf &in, fml32buf &out) {
   out.put(TA_MORE, 0, 0L);
 }
 
+// T_CLIENT live view: one row per attached client in the bulletin
+// board's accesser table. The platform's class carries per-client
+// stats and workstation routing detail this table does not track yet;
+// the fields below are the class keys plus the identity attributes.
+static void t_client_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
+  auto &m = getmib();
+  auto accessers = m.accessers();
+
+  auto namefilter = in.get<std::string>(TA_CLTNAME, 0, "");
+  auto usrfilter = in.get<std::string>(TA_USRNAME, 0, "");
+  auto pidfilter = in.get<long>(TA_PID, 0, -1);
+  auto flags = in.get<long>(TA_FLAGS, 0, 0L);
+  bool self_only = (flags & MIB_SELF) != 0 && selfpid != 0;
+
+  FLDOCC32 oc = 0;
+  for (size_t i = 0; i < accessers->len; i++) {
+    auto &acc = accessers[i];
+    if (!acc.valid()) {
+      continue;
+    }
+    if (self_only && acc.pid != selfpid) {
+      continue;
+    }
+    if (pidfilter != -1 && pidfilter != (long)acc.pid) {
+      continue;
+    }
+    if (!namefilter.empty() && namefilter != acc.cltname) {
+      continue;
+    }
+    if (!usrfilter.empty() && usrfilter != acc.usrname) {
+      continue;
+    }
+    out.put(TA_PID, oc, (long)acc.pid);
+    out.put(TA_CLTNAME, oc, acc.cltname);
+    out.put(TA_USRNAME, oc, acc.usrname);
+    out.put(TA_LMID, oc, m.mach().lmid);
+    out.put(TA_STATE, oc, "ACT");
+    out.put(TA_IDLETIME, oc, 0L);
+    out.put(TA_TPBLK_ALL, oc, 0L);
+    char cid[64];
+    snprintf(cid, sizeof(cid), "%ld.%d", (long)acc.pid, acc.rpid);
+    out.put(TA_CLIENTID, oc, cid);
+    oc++;
+  }
+  out.put(TA_OCCURS, 0, (long)oc);
+  out.put(TA_ERROR, 0, TAOK);
+  out.put(TA_MORE, 0, 0L);
+}
+
 static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   auto &m = getmib();
   auto servers = m.servers();
@@ -1043,9 +1092,11 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
 
         try {
 
-        // Runtime T_SERVER view comes from the bulletin board when the
-        // application is running; otherwise fall through to the file view.
-        if ((klass == "T_SERVER" || klass == "T_GROUP") &&
+        // Runtime T_SERVER/T_GROUP/T_CLIENT views come from the bulletin
+        // board when the application is running; otherwise fall through
+        // to the file view.
+        if ((klass == "T_SERVER" || klass == "T_GROUP" ||
+             klass == "T_CLIENT") &&
             operation == "GET") {
           try {
             bool exists = false;
@@ -1056,6 +1107,8 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
                 // the requester travels in caller for .TMIB calls and is
                 // the calling process itself for direct tpadmcall use
                 t_server_get(in, out, via_service ? caller : getpid());
+              } else if (klass == "T_CLIENT") {
+                t_client_get(in, out, via_service ? caller : getpid());
               } else {
                 t_group_get_live(in, out);
               }
