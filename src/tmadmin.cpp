@@ -265,6 +265,9 @@ static void do_printserver() {
     if (srv.state == state_t::INValid) {
       continue;
     }
+    if (srv.srvid >= 30000) {
+      continue;  // RM (TMS) servers are internal, the platform lists none
+    }
     auto grpidx = m.find_group(srv.grpno);
     const char *grp =
         grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
@@ -866,6 +869,11 @@ static void do_printqueue() {
             << std::endl;
 
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
+    auto rqaddr = out.get<std::string>(TA_RQADDR, oc);
+    if (rqaddr.size() >= 3 &&
+        rqaddr.compare(rqaddr.size() - 3, 3, ".TM") == 0) {
+      continue;  // RM (TMS) queues are internal, the platform lists none
+    }
     std::cout << std::left << std::setw(14)
               << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
               << " " << std::left << std::setw(9)

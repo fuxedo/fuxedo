@@ -34,6 +34,13 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- tmadmin psr/pq queue addresses match the platform layout: generated
+  request queues are named with five-digit zero-padded group and server
+  ids (00001.00010), and the BBL queue is the IPCKEY in decimal, not
+  .BBL. Resource-manager (TMS) servers no longer appear in psr and
+  their queues no longer appear in pq; the platform treats them as
+  internal and lists none, pinned on 12.2.2 against a two-RM domain
+  (Oracle XA + TUXEDO/QM).
 - The machine ENVFILE no longer overrides variables the process already
   exported: the file provides defaults for booted servers and joining
   clients, the environment wins, like the platform. An ENVFILE that
