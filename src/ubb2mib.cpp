@@ -95,7 +95,8 @@ void ubb2mib(ubbconfig &u, mib &m) {
   {
     //    in.reinit();
     //    tpadmcall(in.ptr(), out.ptrptr(), TPNOFLAGS);
-    auto &server = servers.at(m.make_server(0, 0, "BBL", "-A", ".BBL"));
+    auto &server = servers.at(
+        m.make_server(0, 0, "BBL", "-A", std::to_string(m.cfg().ipckey)));
     server.autostart = true;
   }
 
@@ -136,7 +137,9 @@ void ubb2mib(ubbconfig &u, mib &m) {
       auto srvid = basesrvid + n;
       auto rqaddr = srvconf.second["RQADDR"];
       if (rqaddr.empty()) {
-        rqaddr = std::to_string(grpno) + "." + std::to_string(srvid);
+        char rq[24];
+        snprintf(rq, sizeof rq, "%05d.%05ld", grpno, srvid);
+        rqaddr = rq;
       }
 
       auto &server = servers.at(m.make_server(srvid, grpno, srvconf.first,

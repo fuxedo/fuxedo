@@ -147,7 +147,9 @@ tables build(const ubbconfig &ubb) {
       throw std::out_of_range("Unknown SRVGRP " + s.srvgrp);
     }
     if (s.rqaddr.empty()) {
-      s.rqaddr = std::to_string(grp->grpno) + "." + std::to_string(s.srvid);
+      char rq[24];
+      snprintf(rq, sizeof rq, "%05d.%05d", grp->grpno, s.srvid);
+      s.rqaddr = rq;
     }
     t.servers.push_back(std::move(s));
   }
