@@ -237,6 +237,18 @@ static void do_suspend(const std::string &args, bool suspend) {
             << std::endl;
 }
 
+// display columns clip overlong values; most mark the cut with '+',
+// the Prog Name columns in printserver/printqueue truncate silently
+static std::string clip(const std::string &s, size_t width, bool mark = true) {
+  if (s.size() <= width) {
+    return s;
+  }
+  if (!mark || width < 2) {
+    return s.substr(0, width);
+  }
+  return s.substr(0, width - 1) + "+";
+}
+
 static void do_printserver() {
   fux::fml32buf in, out;
   in.put(TA_CLASS, 0, "T_SERVER");
@@ -248,12 +260,13 @@ static void do_printserver() {
   std::cout << "---------      ----------  --------      -- -----" << std::endl;
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
     std::cout << std::left << std::setw(14)
-              << out.get<std::string>(TA_SERVERNAME, oc) << " " << std::left
-              << std::setw(11) << out.get<std::string>(TA_RQADDR, oc) << " "
+              << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
+              << " " << std::left << std::setw(11)
+              << clip(out.get<std::string>(TA_RQADDR, oc), 11) << " "
               << std::left << std::setw(12)
-              << out.get<std::string>(TA_SRVGRP, oc) << " " << std::right
-              << std::setw(4) << out.get<long>(TA_SRVID, oc) << " "
-              << out.get<std::string>(TA_STATE, oc) << std::endl;
+              << clip(out.get<std::string>(TA_SRVGRP, oc), 12) << " "
+              << std::right << std::setw(4) << out.get<long>(TA_SRVID, oc)
+              << " " << out.get<std::string>(TA_STATE, oc) << std::endl;
   }
 }
 
@@ -263,8 +276,8 @@ static void do_printgroup() {
   in.put(TA_OPERATION, 0, "GET");
   tpadmcall(in.ptr(), out.ptrptr(), 0);
 
-  std::cout << "Group Name    ID    LMID       State" << std::endl;
-  std::cout << "----------    --    ----       -----" << std::endl;
+  std::cout << "Group Name    ID   LMID       State" << std::endl;
+  std::cout << "----------    --   ----       -----" << std::endl;
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
     std::cout << std::left << std::setw(13)
               << out.get<std::string>(TA_SRVGRP, oc) << " " << std::right
@@ -365,23 +378,23 @@ static void do_printservice(const std::string &args) {
   }
   tpadmcall(in.ptr(), out.ptrptr(), 0);
 
-  std::cout << "Service Name   Routine Name  Prog Name      Grp Name    "
-               "ID  Machine    # Done  # Queued  Status"
+  std::cout << "Service Name Routine Name Prog Name  Grp Name ID    "
+               "Machine   # Done # Queued  Status"
             << std::endl;
-  std::cout << "------------   ------------  ---------      --------    "
-               "--  -------    ------  --------  ------"
+  std::cout << "------------ ------------ ---------  -------- -----    "
+               "-------   ------ --------   ------"
             << std::endl;
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
-    std::cout << std::left << std::setw(14)
-              << out.get<std::string>(TA_SERVICENAME, oc) << " "
+    std::cout << std::left << std::setw(12)
+              << clip(out.get<std::string>(TA_SERVICENAME, oc), 12) << " "
               << std::left << std::setw(12)
-              << out.get<std::string>(TA_SERVICENAME, oc) << " " << std::left
-              << std::setw(13)
-              << out.get<std::string>(TA_SERVERNAME, oc, "") << " "
-              << std::left << std::setw(11)
-              << out.get<std::string>(TA_SRVGRP, oc, "") << " " << std::right
-              << std::setw(4) << out.get<long>(TA_SRVID, oc, 0L) << "  "
-              << std::left << std::setw(9) << "" << " " << std::right
+              << clip(out.get<std::string>(TA_SERVICENAME, oc), 12) << " "
+              << std::left << std::setw(10)
+              << clip(out.get<std::string>(TA_SERVERNAME, oc, ""), 10) << " "
+              << std::left << std::setw(8)
+              << clip(out.get<std::string>(TA_SRVGRP, oc, ""), 8) << " "
+              << std::right << std::setw(4) << out.get<long>(TA_SRVID, oc, 0L)
+              << "  " << std::left << std::setw(9) << "" << " " << std::right
               << std::setw(6) << 0 << " " << std::right << std::setw(9) << 0
               << "  " << out.get<std::string>(TA_STATE, oc, "") << std::endl;
   }
@@ -803,14 +816,16 @@ static void do_printqueue() {
 
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
     std::cout << std::left << std::setw(14)
-              << out.get<std::string>(TA_SERVERNAME, oc) << " " << std::left
-              << std::setw(9) << out.get<std::string>(TA_RQADDR, oc) << " "
+              << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
+              << " " << std::left << std::setw(9)
+              << clip(out.get<std::string>(TA_RQADDR, oc), 11) << " "
               << std::right << std::setw(9) << out.get<long>(TA_SERVERCNT, oc)
               << " " << std::right << std::setw(9)
               << out.get<long>(TA_WKQUEUED, oc) << " " << std::right
               << std::setw(9) << out.get<long>(TA_NQUEUED, oc) << " "
               << std::right << std::setw(9) << 0 << "     " << std::left
-              << std::setw(8) << out.get<std::string>(TA_LMID, oc) << std::endl;
+              << std::setw(8) << clip(out.get<std::string>(TA_LMID, oc), 8)
+              << std::endl;
   }
 }
 
