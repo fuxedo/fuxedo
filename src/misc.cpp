@@ -59,7 +59,11 @@ bool apply_envfile(const std::string &path) {
       std::cerr << "ENVFILE cannot override " << name << std::endl;
       continue;
     }
-    setenv(name.c_str(), value.c_str(), 1);
+    // environment wins over the ENVFILE, like the platform: the file
+    // provides defaults for booted servers and joining clients, and a
+    // caller that already exported FLDTBLDIR32 and friends (bankapp's
+    // ud, monitoring agents over .TMIB) keeps them
+    setenv(name.c_str(), value.c_str(), 0);
   }
   return true;
 }

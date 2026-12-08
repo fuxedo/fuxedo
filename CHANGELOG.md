@@ -34,6 +34,18 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- The machine ENVFILE no longer overrides variables the process already
+  exported: the file provides defaults for booted servers and joining
+  clients, the environment wins, like the platform. An ENVFILE that
+  sets FIELDTBLS32 (PeopleSoft domains, bankapp) used to clobber a
+  caller's tables and broke ud32/.TMIB access from monitoring tools.
+- AUTOTRAN transactions drove their two-phase outcome at tpreturn
+  without touching the begun/committed/aborted counters, so T_MACHINE
+  and T_SERVER transaction statistics undercounted every
+  platform-begun transaction; the counters move at the outcome site
+  now (begun == committed verified under a bankapp deposit load).
+
+### Fixed
 - tmadmin "Transactions active" and MIB TA_CURGTT reported the
   transaction table's high-water length, so the in-flight count never
   came back down; they count live entries now.

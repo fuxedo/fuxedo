@@ -543,12 +543,16 @@ struct server_thread {
         if (rval == TPMINVAL) {
           int drc = fux::tm::drive(&xid);
           ok = drc != 0;
+          if (ok) {
+            fux::tx::stat_tx(1);
+          }
         } else {
           // a failed return from a server-begun transaction: the
           // platform rolls the whole transaction back (the branch end
           // above only detached this server); the caller still gets the
           // service's rval (TPESVCFAIL), not a transaction error
           fux::tm::coordinate(&xid, fux::tm::rollback);
+          fux::tx::stat_tx(2);
         }
         fux::tx::set_autotran_begin(false);
       }
