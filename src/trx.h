@@ -19,6 +19,10 @@ bool own_begin();
 void clear_own_begin();
 bool autotran_begin();
 void set_autotran_begin(bool v);
+// transaction counters (T_MACHINE TA_NUMTRAN/CMT/ABT): which 0 begun,
+// 1 committed, 2 aborted; called by the TX API and the server-side
+// AUTOTRAN outcome driver alike
+void stat_tx(int which);
 bool transactional();
 bool tx_active();
 // true when the current transaction outlived its timeout (tpbegin
