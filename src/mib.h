@@ -198,6 +198,7 @@ struct service {
   long svctimeout;
   long trantime;
   bool conv = false;
+  bool configured = false;  // came from the ubb *SERVICES section
   char buftype[256];
   char routingname[128];
   char signature_required[2];
@@ -229,6 +230,7 @@ struct advertisement {
   size_t queue;
   size_t server;
   state_t state;
+  long numreq;  // bumped per dispatch, the psc "# Done" column
   bool secondary = false;  // advertised on the set's secondary queue
   // set by tmadmin suspend so resume restores exactly what suspend hid;
   // an unadvertised service (tmadmin unadv) stays down through suspend
@@ -429,17 +431,11 @@ class mib {
                                 size_t server, bool active);
   size_t set_server_advertisements_active(size_t server, bool active);
 
-  // True when at least one live advertisement points at the service;
-  // runtime service listings hide services with none (unadv/suspend).
-  bool has_active_advertisement(size_t service) {
-    for (size_t i = 0; i < advertisements()->len; i++) {
-      auto &a = advertisements().at(i);
-      if (a.service == service && a.state != state_t::INValid) {
-        return true;
-      }
-    }
-    return false;
-  }
+  // T_SERVICE visibility: a service with a live (or suspended)
+  // advertisement is ACT; a runtime-only service whose last
+  // advertisement died drops to INValid, while a configured one
+  // (ubb *SERVICES) stays listed like the platform's IDLESRVC
+  void sync_service_listing(size_t service);
 
   size_t find_queue(const std::string &rqaddr);
   size_t make_queue(const std::string &rqaddr);
