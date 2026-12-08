@@ -158,6 +158,54 @@ static void maybe_restart(mib &m, server &srv) {
   respawn(srv, path.str());
 }
 
+// *SERVICES SVCTIMEOUT: a call running past its limit gets the server
+// killed and the caller answered TPESVCERR with TPED_SVCTIMEOUT, like
+// the platform (pinned in tmp/detprobe). Restart afterwards follows
+// the normal dead-server path (RESTART/Y/MAXGEN)
+static void monitor_svctimeouts() {
+  mib &m = getmib();
+  auto servers = m.servers();
+  auto services = m.services();
+  time_t now = time(nullptr);
+
+  for (size_t i = 0; i < servers->len; i++) {
+    auto &srv = servers[i];
+    if (srv.pid == 0 || srv.currservice[0] == '\0' ||
+        srv.dispatch_service < 0) {
+      continue;
+    }
+    long limit = services.at(srv.dispatch_service).svctimeout;
+    if (limit <= 0 || now - srv.dispatch_time <= limit) {
+      continue;
+    }
+    int replyq = srv.dispatch_replyq;
+    long cd = srv.dispatch_cd;
+    char svcname[128];
+    checked_copy(srv.currservice, svcname);
+    // disarm before killing: the next tick must not answer twice
+    srv.currservice[0] = '\0';
+    srv.dispatch_service = -1;
+    userlog("SVCTIMEOUT: %s -g %d -i %d killed, service %s ran past %lds",
+            srv.servername, srv.grpno, srv.srvid, svcname, limit);
+    kill(srv.pid, SIGKILL);
+    if (replyq != -1) {
+      fux::ipc::msg res;
+      res->cat = fux::ipc::application;
+      res->mtype = cd;
+      res->cd = cd;
+      res->rval = TPESVCERR;
+      res->errdetail = TPED_SVCTIMEOUT;
+      res->rcode = 0;
+      res->replyq = -1;
+      res->caller = getpid();
+      if (!fux::ipc::qsend(replyq, res, 0, fux::ipc::noblock)) {
+        userlog("SVCTIMEOUT: caller of %s left no room for the error reply",
+                svcname);
+      }
+    }
+  }
+}
+
 static void monitor_servers() {
   mib &m = getmib();
   auto servers = m.servers();
@@ -221,6 +269,7 @@ static void run_watchdog() {
 
     reap_children();
     handle_blocktime();
+    monitor_svctimeouts();
     monitor_servers();
     monitor_clients();
   }

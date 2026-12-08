@@ -643,6 +643,12 @@ static void execute(server_thread *tp) {
   }
   auto &srvrec = main_ptr->m_.servers().at(main_ptr->mib_server);
   checked_copy(tpsvcinfo.name, srvrec.currservice);
+  auto svcidx = main_ptr->m_.find_service(tpsvcinfo.name);
+  // the BBL watches these against the service's SVCTIMEOUT
+  srvrec.dispatch_time = time(nullptr);
+  srvrec.dispatch_replyq = tp->req->replyq;
+  srvrec.dispatch_cd = tp->req->cd;
+  srvrec.dispatch_service = (long)svcidx;
   if (setjmp(tp->tpreturn_env) == 0) {
     auto &tracerec = srvrec;
     fux::trace::enable(tracerec.tracelvl[0] != '\0');
@@ -657,9 +663,10 @@ static void execute(server_thread *tp) {
   fux::callinfo::set_dispatch(nullptr);
   fux::trace::event("} tpservice");
   srvrec.currservice[0] = '\0';
+  srvrec.dispatch_service = -1;
   __sync_add_and_fetch(&srvrec.numreq, 1);
-  auto svcidx = main_ptr->m_.find_service(tpsvcinfo.name);
   if (svcidx != main_ptr->m_.badoff) {
+    srvrec.numload += main_ptr->m_.services().at(svcidx).load;
     auto ads = main_ptr->m_.advertisements();
     for (size_t i = 0; i < ads->len; i++) {
       auto &ad = ads.at(i);

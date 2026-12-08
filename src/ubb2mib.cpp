@@ -160,6 +160,8 @@ void ubb2mib(ubbconfig &u, mib &m) {
   // a SERVICES-level TRANTIME overrides it for that service
   long res_trantime =
       checked_get(u.resources, "TRANTIME", 0, 2147483647, 30);
+  long res_svctimeout =
+      checked_get(u.resources, "SVCTIMEOUT", 0, 2147483647, 0);
   for (auto &svcconf : u.services) {
     auto service = m.make_service(svcconf.first);
     auto conv = svcconf.second.find("BUFTYPECONV");
@@ -184,8 +186,8 @@ void ubb2mib(ubbconfig &u, mib &m) {
     auto &svc = services.at(service);
     svc.state = state_t::ACTive;
     svc.configured = true;
-    svc.svctimeout =
-        checked_get(svcconf.second, "SVCTIMEOUT", 0, 2147483647, 0);
+    svc.svctimeout = checked_get(svcconf.second, "SVCTIMEOUT", 0,
+                                 2147483647, res_svctimeout);
     svc.load = checked_get(svcconf.second, "LOAD", 1, 100, 50);
     svc.prio = checked_get(svcconf.second, "PRIO", 1, 100, 50);
     svc.blocktime = checked_get(svcconf.second, "BLOCKTIME", 0, 2147483647, 0);

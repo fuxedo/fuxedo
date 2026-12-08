@@ -250,23 +250,40 @@ static std::string clip(const std::string &s, size_t width, bool mark = true) {
 }
 
 static void do_printserver() {
-  fux::fml32buf in, out;
-  in.put(TA_CLASS, 0, "T_SERVER");
-  in.put(TA_OPERATION, 0, "GET");
-  tpadmcall(in.ptr(), out.ptrptr(), 0);
+  auto &m = getmib();
+  auto lock = m.data_lock();
+  auto servers = m.servers();
 
-  std::cout << "Prog Name      Queue Name  Grp Name      ID State"
+  std::cout << "Prog Name      Queue Name  2ndQueue Name Grp Name     ID   "
+               "RqDone Load Done Current Service State"
             << std::endl;
-  std::cout << "---------      ----------  --------      -- -----" << std::endl;
-  for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
-    std::cout << std::left << std::setw(14)
-              << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
+  std::cout << "---------      ----------  ------------- --------     --   "
+               "------ --------- --------------- -----"
+            << std::endl;
+  for (size_t i = 0; i < servers->len; i++) {
+    auto &srv = servers[i];
+    if (srv.state == state_t::INValid) {
+      continue;
+    }
+    auto grpidx = m.find_group(srv.grpno);
+    const char *grp =
+        grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
+    const char *current =
+        srv.currservice[0] != '\0' ? srv.currservice : "(  IDLE )";
+    std::cout << std::left << std::setw(14) << clip(srv.servername, 14, false)
               << " " << std::left << std::setw(11)
-              << clip(out.get<std::string>(TA_RQADDR, oc), 11) << " "
-              << std::left << std::setw(12)
-              << clip(out.get<std::string>(TA_SRVGRP, oc), 12) << " "
-              << std::right << std::setw(4) << out.get<long>(TA_SRVID, oc)
-              << " " << out.get<std::string>(TA_STATE, oc) << std::endl;
+              << clip(m.queues().at(srv.rqaddr).rqaddr, 11) << " "
+              << std::left << std::setw(13)
+              << ""  // secondary queues are unnamed in fuxedo
+              << " " << std::left << std::setw(12) << clip(grp, 12) << " "
+              << std::right << std::setw(4) << (long)srv.srvid << " "
+              << std::right << std::setw(6) << srv.numreq << " "
+              << std::right << std::setw(9) << srv.numload << " " << std::left
+              << std::setw(15) << clip(current, 15) << " "
+              << (srv.state == state_t::ACTive
+                      ? (alive(srv.pid) ? "ACTIVE" : "DEAD")
+                      : to_string(srv.state))
+              << std::endl;
   }
 }
 

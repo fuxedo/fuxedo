@@ -574,6 +574,9 @@ int client::tpgetrply(int *cd, char **data, long *len, long flags) {
       return 0;
     } else {
       TPERROR(res->rval, "Service failed with %d", res->rval);
+      if (res->errdetail != 0) {
+        fux::atmi::set_tperrordetail(res->errdetail);
+      }
     }
     return -1;
   }
