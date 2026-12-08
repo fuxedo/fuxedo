@@ -105,7 +105,18 @@ static int ud32_run(int argc, char *argv[]) {
     // starts a new buffer
     extreader r(stdin);
     fux::fml32ptr acc;
-    while (r.parse_ud(acc)) {
+    while (true) {
+      try {
+        if (!r.parse_ud(acc)) {
+          break;
+        }
+      } catch (const extreader::unknown_field &) {
+        // a field name the loaded tables do not know; the platform
+        // reports it per buffer, processing stops at this buffer
+        std::cerr << "ud32: unknown field name in input" << std::endl;
+        errors++;
+        break;
+      }
       FBFR32 *fbfr = acc.ptr();
 
       FLDID32 SRVCNM = Fldid32(const_cast<char *>("SRVCNM"));

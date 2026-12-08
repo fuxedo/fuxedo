@@ -3,6 +3,21 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- tmadmin printservice/printgroup headers sat one to two characters off
+  their own column widths, which cut into left-justified values
+  (group names, service routines) for anyone parsing the tables.
+- printserver/printservice/printqueue clip values that overflow their
+  display column, the way the platform does: most columns show the cut
+  with a '+' marker, the Prog Name columns truncate silently
+  (pinned on 12.2.2 with server, queue and service names of 12 to 17
+  characters).
+- ud32 aborts (uncaught exception) on an input field name the loaded
+  tables do not know; it now reports the unknown name on stderr and
+  stops, like the platform's syntax-error message.
+
 ## [1.0.18] - 2026-12-07
 
 ### Fixed
