@@ -1,0 +1,43 @@
+   Base directory: /home/build/cshome — the bootstrapped CSHOME. This is the installed, working installer:
+   • bin/cs-install.py, cs-admin, cs-config, etc. (plus its own python2.7/python3.8 from the Infrastructure bundle)
+   • cfg/installer.conf — written by the bootstrap (dblogin installer/@ALLINONE, password lives in the wallet cfg/password.gpg)
+   • cfg/tnsnames.ora — I created this; the container had none (alias ALLINONE → localhost:1521/ALLINONE.konts.lv, note the full service name)
+   • log/cs-install_20261128.log — full bootstrap log
+
+   Quick check by hand:
+
+   ```sh
+     docker exec -it allinone bash
+     export CSHOME=/home/build/cshome
+     cd $CSHOME && . ./setvar
+     export TNS_ADMIN=$CSHOME/cfg
+     export LD_LIBRARY_PATH=/home/build/fuxedo-install/lib:$LD_LIBRARY_PATH
+     $CSHOME/bin/python3 $CSHOME/bin/cs-install.py --print
+   ```
+
+   --print lists the installed packages (Infrastructure components, cs.bc.installer, cs.bc.pytool) from the installer DB.
+
+   Supporting pieces:
+   • /home/build/installer-src — the installer source copy I ran the bootstrap from (from the host private tree)
+   • /home/build/control/work/src/cs.pkg.Level1_AppBase-1.16/cs.bc.installer — same source dropped into the build tree, where make distdir produced the package
+   • /home/build/control/work/distdir/cs.pkg.Level1_AppBase-1.16.0..release_1_adc52ea — the distdir used for the bootstrap. Two files there carry my pre-seeded answers (deployment config, not code): installer.xml (OracleSchema element got
+     username/password/ORACLE_TNS/sysdba attrs) and cs.pkg.Level1_Infrastructure/install.xml (the 8 _password_GPG_* attrs on the libgpg_bundle Interface)
+   • /home/build/run_bootstrap.py — the pexpect driver (superseded; the final successful run was plain --bootstrap --no-interact with the seeded XMLs)
+   • /home/build/bootstrap.log — output of the successful run (EXIT=0)
+
+   Oracle side: user installer/installer in ALLINONE owns the installer schema (csinst_objects, 82 rows). The DB password for sys is Password_1, and TNS_ADMIN=/home/build/cshome/cfg is needed for any client-side connect.
+
+   The exact bootstrap command (if you want to redo it from scratch — drop cfg/installer.conf and the lock first, and DROP USER installer CASCADE + recreate):
+
+   ```sh
+     D=/home/build/control/work/distdir/cs.pkg.Level1_AppBase-1.16.0..release_1_adc52ea
+     export CSHOME=/home/build/cshome PYTHONPATH=/home/build/installer-src \
+       LD_LIBRARY_PATH=/home/build/fuxedo-install/lib:/home/build/control/work/lib \
+       ORACLE_HOME=/opt/oracle/product/19c/dbhome_1 TNS_ADMIN=/home/build/cshome/cfg \
+       TUXDIR=/home/build/fuxedo-install JAVA_HOME=/etc/alternatives/jre_11_openjdk \
+       PATH=/opt/oracle/product/19c/dbhome_1/bin:$PATH
+     /home/build/control/work/bin/python3.8 $CSHOME/bin/cs-install.py --bootstrap --no-interact \
+       -f $D/installer.xml $D/install.xml \
+       $D/cs.pkg.Level1_Infrastructure/install.xml $D/cs.bc.pytool/install.xml < /dev/null
+   ```
+
