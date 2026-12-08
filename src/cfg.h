@@ -28,6 +28,9 @@ struct domain {
   std::string notify;
   std::string sanityscan;
   uint16_t maxgtt = 0;
+  // SVCTIMEOUT default (seconds) for services that do not set their
+  // own in *SERVICES; 0 = no timeout, like the platform
+  long svctimeout = 0;
 };
 
 struct machine {

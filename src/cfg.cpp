@@ -75,6 +75,8 @@ tables build(const ubbconfig &ubb) {
   t.dom.sanityscan = param(ubb.resources, "SANITYSCAN");
   t.dom.maxgtt = static_cast<uint16_t>(
       to_long(param(ubb.resources, "MAXGTT"), "MAXGTT", 0, 32768, 0));
+  t.dom.svctimeout = to_long(param(ubb.resources, "SVCTIMEOUT"),
+                             "SVCTIMEOUT", 0, 2147483647, 0);
 
   if (ubb.machines.size() != 1) {
     throw std::logic_error("Exactly one MACHINE entry supported");
@@ -233,6 +235,9 @@ std::string emit(const tables &t) {
   }
   if (t.dom.maxgtt != 0) {
     out += "MAXGTT " + std::to_string(t.dom.maxgtt) + "\n";
+  }
+  if (t.dom.svctimeout != 0) {
+    out += "SVCTIMEOUT " + std::to_string(t.dom.svctimeout) + "\n";
   }
 
   out += "\n*MACHINES\n";

@@ -76,6 +76,10 @@ struct msgmem : msgbase {
   // service through tpgprio() - it does NOT affect dispatch order
   // (pinned against Oracle 12.2.2 and 22.1)
   long priority;
+  // tperrordetail companion for error replies (TPED_*); 0 = none.
+  // The BBL uses it to tell a killed caller TPED_SVCTIMEOUT apart
+  // from an ordinary service error
+  long errdetail;
   // out-of-band call info (tpsetcallinfo): raw FML32 bytes trailing
   // the exported payload
   long callinfo_len;
@@ -88,6 +92,7 @@ class msg {
     bytes_.resize(sizeof(msgmem));
     as_msgmem().mtype = 1;
     as_msgmem().callinfo_len = 0;
+    as_msgmem().errdetail = 0;
   }
   msgfile &as_msgfile() { return *reinterpret_cast<msgfile *>(buf()); }
   msgmem &as_msgmem() { return *reinterpret_cast<msgmem *>(buf()); }

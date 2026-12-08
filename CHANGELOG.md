@@ -24,6 +24,14 @@ All notable changes to Fuxedo are documented here. The format follows
   advertises it - the platform's semantics, pinned on 12.2.2
   (IDLESRVC: present in T_SERVICE with state ACT, absent from T_SVCGRP
   and psc). tmunloadcf emits the section.
+- SVCTIMEOUT is enforced: the BBL watchdog kills a server whose call
+  runs past the limit and answers the waiting caller TPESVCERR with
+  tperrordetail TPED_SVCTIMEOUT, the platform's behavior pinned in
+  tmp/detprobe; a RESOURCES-level SVCTIMEOUT sets the domain default.
+- printserver carries the platform's wider columns: RqDone, Load Done
+  (sum of service LOAD units), 2ndQueue Name, and Current Service;
+  printqueue and T_QUEUE TA_NQUEUED/TA_WKQUEUED (plus the totals) read
+  the live kernel queue depth instead of zeros.
 
 ### Fixed
 - tmadmin "Transactions active" and MIB TA_CURGTT reported the

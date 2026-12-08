@@ -863,11 +863,21 @@ static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
     out.put(TA_RQID, oc, q.msqid);
     out.put(TA_SERVERCNT, oc, q.servercnt);
 
-    out.put(TA_TOTNQUEUED, oc, 0);
-    out.put(TA_TOTWKQUEUED, oc, 0);
+    // live depth straight from the kernel queue; single-machine
+    // domain, so totals equal the local view (the Oracle MIB defers
+    // TA_NQUEUED away only for LDBAL=N or MP)
+    long depth = 0;
+    if (q.msqid >= 0) {
+      struct msqid_ds ds;
+      if (msgctl(q.msqid, IPC_STAT, &ds) == 0) {
+        depth = (long)ds.msg_qnum;
+      }
+    }
+    out.put(TA_TOTNQUEUED, oc, depth);
+    out.put(TA_TOTWKQUEUED, oc, depth);
     out.put(TA_SOURCE, oc, m.mach().lmid);
-    out.put(TA_NQUEUED, oc, 0);
-    out.put(TA_WKQUEUED, oc, 0);
+    out.put(TA_NQUEUED, oc, depth);
+    out.put(TA_WKQUEUED, oc, depth);
     oc++;
   }
 

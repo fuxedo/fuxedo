@@ -156,7 +156,15 @@ struct server {
   long numtran;
   long numtrancmt;
   long numtranabt;
+  long numload;  // sum of service LOAD units over the requests done
   char currservice[128];
+  // the in-flight call, watched by the BBL against SVCTIMEOUT; only
+  // meaningful while currservice is non-empty (zeroed shared memory
+  // never matches a live dispatch)
+  time_t dispatch_time;
+  int dispatch_replyq;
+  long dispatch_cd;
+  long dispatch_service;
 
   // MAXGEN restarts are allowed per sliding window of grace seconds.
   // Advances the window and consumes one restart slot; false = budget
