@@ -366,17 +366,22 @@ static void do_printinterface() {
 }
 
 static void do_printservice(const std::string &args) {
+  // the platform takes an optional -s filter: "psc -s PING"
   std::istringstream in_args(args);
-  std::string svc;
-  in_args >> svc;
-
-  fux::fml32buf in, out;
-  in.put(TA_CLASS, 0, "T_SERVICE");
-  in.put(TA_OPERATION, 0, "GET");
-  if (!svc.empty()) {
-    in.put(TA_SERVICENAME, 0, svc);
+  std::string opt, want;
+  in_args >> opt;
+  if (opt == "-s") {
+    in_args >> want;
+  } else {
+    want = opt;
   }
-  tpadmcall(in.ptr(), out.ptrptr(), 0);
+
+  auto &m = getmib();
+  auto lock = m.data_lock();
+  auto ads = m.advertisements();
+  auto services = m.services();
+  auto servers = m.servers();
+  auto queues = m.queues();
 
   std::cout << "Service Name Routine Name Prog Name  Grp Name ID    "
                "Machine   # Done # Queued  Status"
@@ -384,19 +389,40 @@ static void do_printservice(const std::string &args) {
   std::cout << "------------ ------------ ---------  -------- -----    "
                "-------   ------ --------   ------"
             << std::endl;
-  for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
+  for (size_t i = 0; i < ads->len; i++) {
+    auto &ad = ads.at(i);
+    if (ad.state == state_t::INValid) {
+      continue;
+    }
+    auto &service = services.at(ad.service);
+    if (!want.empty() && want != service.servicename) {
+      continue;
+    }
+    auto &srv = servers.at(ad.server);
+    auto grpidx = m.find_group(srv.grpno);
+    const char *grp =
+        grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
+    auto &q = queues.at(ad.queue);
+    long nqueued = 0;
+    if (q.msqid >= 0) {
+      struct msqid_ds ds;
+      if (msgctl(q.msqid, IPC_STAT, &ds) == 0) {
+        nqueued = (long)ds.msg_qnum;
+      }
+    }
+    // the platform's Status column speaks AVAIL/SUS, not the MIB's
+    // ACT/INA: a suspended advertisement reads SUS either way
+    const char *status =
+        (ad.state == state_t::ACTive && !ad.suspended) ? "AVAIL" : "SUS";
     std::cout << std::left << std::setw(12)
-              << clip(out.get<std::string>(TA_SERVICENAME, oc), 12) << " "
-              << std::left << std::setw(12)
-              << clip(out.get<std::string>(TA_SERVICENAME, oc), 12) << " "
-              << std::left << std::setw(10)
-              << clip(out.get<std::string>(TA_SERVERNAME, oc, ""), 10) << " "
-              << std::left << std::setw(8)
-              << clip(out.get<std::string>(TA_SRVGRP, oc, ""), 8) << " "
-              << std::right << std::setw(4) << out.get<long>(TA_SRVID, oc, 0L)
-              << "  " << std::left << std::setw(9) << "" << " " << std::right
-              << std::setw(6) << 0 << " " << std::right << std::setw(9) << 0
-              << "  " << out.get<std::string>(TA_STATE, oc, "") << std::endl;
+              << clip(service.servicename, 12) << " " << std::left
+              << std::setw(12) << clip(service.servicename, 12) << " "
+              << std::left << std::setw(10) << clip(srv.servername, 10)
+              << " " << std::left << std::setw(8) << clip(grp, 8) << " "
+              << std::right << std::setw(4) << (long)srv.srvid << "  "
+              << std::left << std::setw(9) << clip(m.mach().lmid, 9) << " "
+              << std::right << std::setw(6) << ad.numreq << " " << std::right
+              << std::setw(9) << nqueued << "  " << status << std::endl;
   }
 }
 
@@ -657,7 +683,15 @@ static void do_bbstats() {
   std::cout << "\tServers active\t\t" << active << std::endl;
   std::cout << "\tServices advertised\t" << services << std::endl;
   std::cout << "\tAccessers attached\t" << accessers << std::endl;
-  std::cout << "\tTransactions active\t" << m.transactions().len
+  std::cout << "\tTransactions active\t" << m.transactions().active_count()
+            << std::endl;
+  std::cout << "\tRequests dispatched\t" << m.stats().numreq.load()
+            << std::endl;
+  std::cout << "\tTransactions begun\t" << m.stats().numtran.load()
+            << std::endl;
+  std::cout << "\tTransactions committed\t" << m.stats().numtrancmt.load()
+            << std::endl;
+  std::cout << "\tTransactions aborted\t" << m.stats().numtranabt.load()
             << std::endl;
 }
 

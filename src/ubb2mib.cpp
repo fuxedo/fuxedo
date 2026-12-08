@@ -178,6 +178,21 @@ void ubb2mib(ubbconfig &u, mib &m) {
     if (rtname != svcconf.second.end()) {
       checked_copy(rtname->second, services.at(service).routingname);
     }
+    // a configured service is live in the T_SERVICE view whether or
+    // not any server advertises it yet (the platform lists IDLESRVC
+    // style entries with state ACT)
+    auto &svc = services.at(service);
+    svc.state = state_t::ACTive;
+    svc.configured = true;
+    svc.svctimeout =
+        checked_get(svcconf.second, "SVCTIMEOUT", 0, 2147483647, 0);
+    svc.load = checked_get(svcconf.second, "LOAD", 1, 100, 50);
+    svc.prio = checked_get(svcconf.second, "PRIO", 1, 100, 50);
+    svc.blocktime = checked_get(svcconf.second, "BLOCKTIME", 0, 2147483647, 0);
+    auto buftype = svcconf.second.find("BUFTYPE");
+    if (buftype != svcconf.second.end()) {
+      checked_copy(buftype->second, svc.buftype);
+    }
   }
 
   auto routings = m.routings();

@@ -191,7 +191,7 @@ void mib::advertise(const std::string &servicename, size_t queue,
     if (a.state != state_t::ACTive) {
       a.state = state_t::ACTive;
       a.suspended = false;
-      services().at(service).modified();
+      sync_service_listing(service);
     }
     return;
   }
@@ -216,6 +216,27 @@ void mib::advertise(const std::string &servicename, size_t queue,
   services().at(service).modified();
 }
 
+void mib::sync_service_listing(size_t service) {
+  bool present = false;
+  for (size_t i = 0; i < advertisements()->len; i++) {
+    auto &a = advertisements().at(i);
+    if (a.service == service &&
+        (a.state != state_t::INValid || a.suspended)) {
+      present = true;
+      break;
+    }
+  }
+  auto &svc = services().at(service);
+  if (present) {
+    if (svc.state == state_t::INValid) {
+      svc.state = state_t::ACTive;
+    }
+  } else if (!svc.configured) {
+    svc.state = state_t::INValid;
+  }
+  svc.modified();
+}
+
 void mib::unadvertise(const std::string &servicename, size_t queue,
                       size_t server) {
   auto service = find_service(servicename);
@@ -231,7 +252,7 @@ void mib::unadvertise(const std::string &servicename, size_t queue,
   advertisement.state = state_t::INValid;
   advertisement.service = advertisement.queue = advertisement.server = badoff;
 
-  services().at(service).modified();
+  sync_service_listing(service);
 }
 
 void mib::cleanup_server_advertisements(size_t server) {
@@ -239,10 +260,11 @@ void mib::cleanup_server_advertisements(size_t server) {
     auto &advertisement = advertisements().at(i);
     if (advertisement.server == server &&
         advertisement.state != state_t::INValid) {
-      services().at(advertisement.service).modified();
+      auto service = advertisement.service;
       advertisement.state = state_t::INValid;
       advertisement.service = advertisement.queue = advertisement.server =
           badoff;
+      sync_service_listing(service);
     }
   }
 }
@@ -258,7 +280,7 @@ size_t mib::set_service_advertised(const std::string &servicename,
     if (a.service == service && a.server == server) {
       a.state = active ? state_t::ACTive : state_t::INValid;
       a.suspended = false;
-      services().at(service).modified();
+      sync_service_listing(service);
       return 1;
     }
   }
@@ -275,12 +297,12 @@ size_t mib::set_server_advertisements_active(size_t server, bool active) {
     if (!active && a.state == state_t::ACTive) {
       a.state = state_t::INValid;
       a.suspended = true;
-      services().at(a.service).modified();
+      sync_service_listing(a.service);
       flipped++;
     } else if (active && a.suspended) {
       a.state = state_t::ACTive;
       a.suspended = false;
-      services().at(a.service).modified();
+      sync_service_listing(a.service);
       flipped++;
     }
   }

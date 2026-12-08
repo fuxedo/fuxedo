@@ -169,6 +169,41 @@ tables build(const ubbconfig &ubb) {
     t.routings.push_back(std::move(r));
   }
 
+  for (auto &svcconf : ubb.services) {
+    service s;
+    s.servicename = svcconf.first;
+    if (s.servicename.empty()) {
+      throw std::out_of_range("SERVICES entry without a name");
+    }
+    if (std::find_if(t.services.begin(), t.services.end(), [&](auto &o) {
+          return o.servicename == s.servicename;
+        }) != t.services.end()) {
+      throw std::out_of_range("Duplicate service " + s.servicename);
+    }
+    s.svctimeout =
+        to_long(param(svcconf.second, "SVCTIMEOUT"), "SVCTIMEOUT", 0,
+                2147483647, 0);
+    s.load = to_long(param(svcconf.second, "LOAD"), "LOAD", 1, 100, 50);
+    s.prio = to_long(param(svcconf.second, "PRIO"), "PRIO", 1, 100, 50);
+    s.autotran = param(svcconf.second, "AUTOTRAN") == "Y" ? "Y" : "N";
+    s.trantime =
+        to_long(param(svcconf.second, "TRANTIME"), "TRANTIME", 0, 2147483647, 30);
+    s.blocktime =
+        to_long(param(svcconf.second, "BLOCKTIME"), "BLOCKTIME", 0, 2147483647, 0);
+    s.buftype = param(svcconf.second, "BUFTYPE");
+    if (s.buftype.empty()) {
+      s.buftype = "ALL";
+    }
+    s.routingname = param(svcconf.second, "ROUTING");
+    if (!s.routingname.empty() &&
+        std::find_if(t.routings.begin(), t.routings.end(), [&](auto &o) {
+          return o.name == s.routingname;
+        }) == t.routings.end()) {
+      throw std::out_of_range("Unknown ROUTING " + s.routingname);
+    }
+    t.services.push_back(std::move(s));
+  }
+
   return t;
 }
 
@@ -266,6 +301,21 @@ std::string emit(const tables &t) {
       }
       if (s.threadstacksize != 0) {
         out += " THREADSTACKSIZE=" + std::to_string(s.threadstacksize);
+      }
+      out += "\n";
+    }
+  }
+
+  if (!t.services.empty()) {
+    out += "\n*SERVICES\n";
+    for (auto &s : t.services) {
+      out += s.servicename + " SVCTIMEOUT=" + std::to_string(s.svctimeout) +
+             " LOAD=" + std::to_string(s.load) + " PRIO=" +
+             std::to_string(s.prio) + " AUTOTRAN=" + s.autotran +
+             " TRANTIME=" + std::to_string(s.trantime) + " BLOCKTIME=" +
+             std::to_string(s.blocktime) + " BUFTYPE=\"" + s.buftype + "\"";
+      if (!s.routingname.empty()) {
+        out += " ROUTING=\"" + s.routingname + "\"";
       }
       out += "\n";
     }

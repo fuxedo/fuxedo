@@ -5,7 +5,30 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Per-advertisement request counters in the bulletin board, bumped in
+  shared memory on every dispatch: printservice "# Done" and MIB
+  T_SVCGRP TA_NUMREQ report real per-(service, server) counts instead
+  of zeros. printservice now reads the bulletin board directly, prints
+  the server's program name, a live "# Queued" from the queue, and a
+  Status column in the platform's AVAIL/SUS vocabulary (the MIB keeps
+  ACT/INA/SUS/PAR, pinned from the 12.2.2 MIB reference).
+- bbstats reports the cumulative domain counters: requests dispatched,
+  transactions begun, committed and aborted (the counters already fed
+  T_MACHINE).
+- *SERVICES entries are first-class configuration: tmloadcf validates
+  the section (duplicate names and unknown ROUTING are rejected), the
+  attributes (SVCTIMEOUT, LOAD, PRIO, AUTOTRAN, TRANTIME, BLOCKTIME,
+  BUFTYPE, ROUTING) are carried into the bulletin board at boot, and
+  MIB T_SERVICE lists every configured service whether or not a server
+  advertises it - the platform's semantics, pinned on 12.2.2
+  (IDLESRVC: present in T_SERVICE with state ACT, absent from T_SVCGRP
+  and psc). tmunloadcf emits the section.
+
 ### Fixed
+- tmadmin "Transactions active" and MIB TA_CURGTT reported the
+  transaction table's high-water length, so the in-flight count never
+  came back down; they count live entries now.
 - tmadmin printservice/printgroup headers sat one to two characters off
   their own column widths, which cut into left-justified values
   (group names, service routines) for anyone parsing the tables.

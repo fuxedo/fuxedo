@@ -149,7 +149,7 @@ void get_machine(const fux::cfg::tables &t, fml32buf &out,
       }
     }
     curaccessers = curclients + actservers;
-    curgtt = (long)m.transactions().len;
+    curgtt = (long)m.transactions().active_count();
   }
   out.put(TA_NUMREQ, 0, numreq);
   out.put(TA_NUMENQUEUE, 0, numenq);
@@ -418,8 +418,7 @@ static void t_service_get(fml32buf & /*in*/, fml32buf &out) {
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < services.length(); i++) {
     auto &service = services.at(i);
-    if (service.state == state_t::INValid ||
-        !mibcon.has_active_advertisement(i)) {
+    if (service.state == state_t::INValid) {
       continue;
     }
 
@@ -454,6 +453,10 @@ static void t_svcgrp_get(fml32buf & /*in*/, fml32buf &out) {
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < svcgrp.length(); i++) {
     auto &adv = svcgrp.at(i);
+    // unadvertised entries leave the view; suspended ones stay (INA)
+    if (adv.state == state_t::INValid && !adv.suspended) {
+      continue;
+    }
     auto &service = m.services().at(adv.service);
     out.put(TA_SERVICENAME, oc, service.servicename);
     auto grpidx = m.find_group(srv.at(adv.server).grpno);
@@ -470,6 +473,7 @@ static void t_svcgrp_get(fml32buf & /*in*/, fml32buf &out) {
     out.put(TA_LMID, oc, m.mach().lmid);
     out.put(TA_RQADDR, oc, m.queues().at(adv.queue).rqaddr);
     out.put(TA_SRVID, oc, srv.at(adv.server).srvid);
+    out.put(TA_NUMREQ, oc, (long)adv.numreq);
     // Function name if possible char[128]
     out.put(TA_SVCRNAM, oc, "?");
     out.put(TA_BUFTYPE, oc, service.buftype);

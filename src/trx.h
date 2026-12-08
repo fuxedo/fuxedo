@@ -247,4 +247,15 @@ struct transaction_table {
     memset(&t, 0, entry_size);
     t.xid.formatID = -1;
   }
+
+  // in-flight transactions: len itself is a high-water append counter
+  size_t active_count() {
+    size_t n = 0;
+    for (size_t i = 0; i < len; i++) {
+      if ((*this)[i].xid.formatID != -1) {
+        n++;
+      }
+    }
+    return n;
+  }
 };

@@ -105,11 +105,32 @@ struct routing {
   }
 };
 
+// a *SERVICES entry: the name plus the modeled tuning parameters
+struct service {
+  std::string servicename;
+  long svctimeout = 0;
+  long load = 50;
+  long prio = 50;
+  std::string autotran = "N";
+  long trantime = 30;
+  long blocktime = 0;
+  std::string buftype = "ALL";
+  std::string routingname;
+
+  bool operator==(const service &o) const {
+    return servicename == o.servicename && svctimeout == o.svctimeout &&
+           load == o.load && prio == o.prio && autotran == o.autotran &&
+           trantime == o.trantime && blocktime == o.blocktime &&
+           buftype == o.buftype && routingname == o.routingname;
+  }
+};
+
 struct tables {
   domain dom;
   machine mach;
   std::vector<group> groups;
   std::vector<server> servers;
+  std::vector<service> services;
   std::vector<routing> routings;
 };
 

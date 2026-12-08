@@ -658,6 +658,17 @@ static void execute(server_thread *tp) {
   fux::trace::event("} tpservice");
   srvrec.currservice[0] = '\0';
   __sync_add_and_fetch(&srvrec.numreq, 1);
+  auto svcidx = main_ptr->m_.find_service(tpsvcinfo.name);
+  if (svcidx != main_ptr->m_.badoff) {
+    auto ads = main_ptr->m_.advertisements();
+    for (size_t i = 0; i < ads->len; i++) {
+      auto &ad = ads.at(i);
+      if (ad.service == svcidx && ad.server == main_ptr->mib_server) {
+        __sync_add_and_fetch(&ad.numreq, 1);
+        break;
+      }
+    }
+  }
   main_ptr->m_.stats().numreq++;
 }
 
