@@ -913,6 +913,18 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
                 << std::endl;
     }
 
+    // the platform fails to start at all when the configuration cannot
+    // be opened or the bulletin board cannot be attached; interactive
+    // command errors after a good attach keep the session alive
+    if (!g_config) {
+      try {
+        getmib();
+      } catch (const std::exception &e) {
+        std::cerr << "tmadmin: " << e.what() << std::endl;
+        return 1;
+      }
+    }
+
     std::string line;
     std::cout << "> " << std::flush;
     while (getline(std::cin, line)) {
