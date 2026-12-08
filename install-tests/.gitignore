@@ -40,6 +40,7 @@ core
 /server/defserver
 /server/defmtserver
 /server/failserver
+/server/growsrv
 /tmshutdown/client
 /tmshutdown/server
 /tpacall/client

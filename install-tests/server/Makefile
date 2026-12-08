@@ -78,4 +78,4 @@ tpreturn_client: tpreturn_client.c
 	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
 
 clean:
-	-rm -f *.o ubbconfig tuxconfig tpreturn_client tpforward_client client server mtserver failserver defserver defmtserver ULOG.* stdout stderr access.*
+	-rm -f *.o ubbconfig tuxconfig tpreturn_client tpforward_client client server mtserver failserver defserver defmtserver growsrv ULOG.* stdout stderr access.*

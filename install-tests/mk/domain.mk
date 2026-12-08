@@ -6,8 +6,13 @@
 # pipeline before the include, e.g.:
 #   UBB_EXTRA_SED = | sed 's|@THREADLINE@|$(THREADLINE)|'
 
+# clean must work in a bare shell too (the top-level clean runs without
+# TUXDIR; without this the guard left every generated artifact in place,
+# including stale binaries that shadow rebuilds)
+ifeq ($(filter clean,$(MAKECMDGOALS)),)
 ifndef TUXDIR
 $(error TUXDIR is not set)
+endif
 endif
 
 export PATH := $(TUXDIR)/bin:$(PATH)

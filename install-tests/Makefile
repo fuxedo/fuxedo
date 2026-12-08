@@ -81,14 +81,19 @@ clean:
 	make -C tpacall clean
 	make -C tpadvertise clean
 	make -C tpforward clean
+	make -C mssq clean
 	make -C blocktime clean
 	make -C eventbr clean
 	make -C conv clean
-	make -C txnull
-	make -C qmtx
-	make -C restart
+	make -C txnull clean
+	make -C qmtx clean
+	make -C restart clean
 	make -C qsample clean
 	make -C bbl clean
+	make -C flags clean
+	make -C xafail clean
+	make -C callinfo clean
+	make -C tstack clean
 	make -C routing clean
 	make -C thrinit clean
 	make -C qcorrupt clean
