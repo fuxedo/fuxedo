@@ -10,6 +10,7 @@
 
 #include "misc.h"
 #include "fux.h"
+#include "compat.h"
 #include "mib.h"
 #include "servermain.h"
 
@@ -85,10 +86,11 @@ static void respawn(server &srv, const std::string &path) {
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   // respawned servers get APPDIR as cwd like tmboot's spawn; the
-  // chdir action runs before the relative stdout/stderr opens
-  const char *appdir = getmib().mach().appdir;
-  if (appdir[0] != '\0') {
-    posix_spawn_file_actions_addchdir_np(&fa, appdir);
+  // chdir action runs before the relative stdout/stderr opens. APPDIR
+  // may be a colon search list, the first component is the cwd
+  auto appdir = fux::compat::first_appdir(getmib().mach().appdir);
+  if (!appdir.empty()) {
+    posix_spawn_file_actions_addchdir_np(&fa, appdir.c_str());
   }
   posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "/dev/null", O_RDONLY,
                                    0);

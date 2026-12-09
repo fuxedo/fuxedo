@@ -736,9 +736,62 @@ static uint64_t fingerprint_of(const fux::cfg::domain &cfg) {
 
 mib::mib(const fux::cfg::domain &domain) : cfg_(domain) {
   auto fp = fingerprint_of(cfg_);
-  shmid_ = shmget(cfg_.ipckey, needed(cfg_), 0600 | IPC_CREAT);
+  size_t want = needed(cfg_);
+  shmid_ = shmget(cfg_.ipckey, want, 0600 | IPC_CREAT);
   if (shmid_ == -1) {
-    throw std::system_error(errno, std::system_category(), "shmget failed");
+    auto err = errno;
+    std::string hint;
+    if (err == EINVAL || err == EACCES) {
+      // A segment with our key already exists but cannot be adopted:
+      // EINVAL when it is smaller than this build's layout (a board
+      // from an older build cannot grow), EACCES when another uid owns
+      // it. When nobody has it attached it is a leftover from a killed
+      // domain and ours to recycle; otherwise say exactly what blocks.
+      auto existing = shmget(cfg_.ipckey, 0, 0);
+      if (existing != -1) {
+        struct shmid_ds ds = {};
+        if (shmctl(existing, IPC_STAT, &ds) == 0) {
+          if (ds.shm_nattch == 0 &&
+              shmctl(existing, IPC_RMID, nullptr) == 0) {
+            userlog("Removing stale bulletin board at key 0x%x (%zu bytes, "
+                    "this build needs %zu)",
+                    cfg_.ipckey, (size_t)ds.shm_segsz, want);
+            shmid_ = shmget(cfg_.ipckey, want, 0600 | IPC_CREAT);
+          } else if (err == EINVAL) {
+            char msg[256];
+            snprintf(msg, sizeof msg,
+                     "stale bulletin board at key 0x%x is %zu bytes, this "
+                     "build needs %zu; it is still attached or owned by "
+                     "uid %d, remove it (ipcrm -m %d) or raise the "
+                     "resource limits",
+                     cfg_.ipckey, (size_t)ds.shm_segsz, want,
+                     (int)ds.shm_perm.uid, existing);
+            throw std::system_error(EINVAL, std::system_category(), msg);
+          } else {
+            char msg[192];
+            snprintf(msg, sizeof msg,
+                     "bulletin board at key 0x%x belongs to uid %d and "
+                     "this user cannot use it; remove it (ipcrm -m %d as "
+                     "root) or change IPCKEY",
+                     cfg_.ipckey, (int)ds.shm_perm.uid, existing);
+            throw std::system_error(EACCES, std::system_category(), msg);
+          }
+        }
+      }
+      if (shmid_ == -1) {
+        char msg[224];
+        snprintf(msg, sizeof msg,
+                 "shmget failed%s: a bulletin board at key 0x%x from an "
+                 "older build or another user blocks this domain; find "
+                 "it with 'ipcs -m | grep %x' and remove it (ipcrm -m "
+                 "<shmid>) or change IPCKEY",
+                 err == EINVAL ? " (EINVAL)" : "", cfg_.ipckey,
+                 cfg_.ipckey);
+        throw std::system_error(err, std::system_category(), msg);
+      }
+    } else {
+      throw std::system_error(err, std::system_category(), "shmget failed");
+    }
   }
 
   mem_ = reinterpret_cast<mibmem *>(shmat(shmid_, nullptr, 0));
