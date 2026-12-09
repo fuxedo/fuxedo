@@ -350,6 +350,15 @@ static void do_printclient() {
   auto &m = getmib();
   auto lock = m.data_lock();
   auto accessers = m.accessers();
+  auto servers = m.servers();
+  auto is_server_pid = [&](pid_t pid) {
+    for (size_t j = 0; j < servers->len; j++) {
+      if (servers[j].pid == pid) {
+        return true;
+      }
+    }
+    return false;
+  };
   // the platform table; Time is h:mm:ss since connect, the Status and
   // per-client transaction tallies are not tracked per client
   std::cout << "     LMID         User Name       Client Name    Time    "
@@ -361,6 +370,11 @@ static void do_printclient() {
   for (size_t i = 0; i < accessers->len; i++) {
     auto &acc = accessers[i];
     if (!acc.valid()) {
+      continue;
+    }
+    // servers run on client slots internally, but the platform keeps
+    // them out of pclt (pinned on 12.2.2)
+    if (is_server_pid(acc.pid)) {
       continue;
     }
     auto secs = std::chrono::duration_cast<std::chrono::seconds>(

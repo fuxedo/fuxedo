@@ -34,6 +34,10 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- Server processes no longer appear in tmadmin pclt or MIB T_CLIENT:
+  they run on internal client slots, and the platform keeps them out of
+  the client listing (pinned on 12.2.2, where a two-RM domain's pclt
+  shows only the admin session).
 - The tmadmin print family follows the platform layouts pinned on
   12.2.2: printqueue column widths and right-justified counters,
   printclient as the LMID/User/Client/Time/Status/Bgn-Cmmt-Abrt table
