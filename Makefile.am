@@ -12,7 +12,7 @@ AM_CXXFLAGS = -g -Wall -Wextra -Werror $(gcov_flags) \
               -I$(top_srcdir)/tests \
               -I$(top_srcdir)/src -I$(top_builddir)/src
 
-AM_LDFLAGS = $(gcov_ldflags)
+AM_LDFLAGS = $(gcov_ldflags) -Wl,-rpath,'$$ORIGIN/../lib'
 
 include_HEADERS = include/atmi.h include/xatmi.h \
                   include/Usysflds.h \

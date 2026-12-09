@@ -34,6 +34,9 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- Bundled executables locate libfuxedo through ORIGIN/../lib instead of a
+  host-specific RPATH, so boot tools and application servers cannot load
+  different fuxedo builds from the same bundle.
 - CLOPT -s service:function advertises native and Python services with the
   correct service and routine names, including a dynamic PY-only dispatch
   table with no tpsvrinit advertisement.
