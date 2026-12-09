@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oracle Tuxedo migration assessment - Fuxedo</title>
+<meta name="description" content="A fixed-scope Oracle Tuxedo migration assessment. Review UBBCONFIG, field tables, binaries, source and build scripts, then prove a representative domain on Fuxedo and leave with a concrete migration plan.">
+<meta name="keywords" content="Oracle Tuxedo migration assessment, Tuxedo compatibility audit, Tuxedo readiness assessment, Tuxedo migration plan, Fuxedo assessment, Tuxedo license exit">
+<link rel="canonical" href="https://fuxedo.io/migration/assessment/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fuxedo.io/migration/assessment/">
+<meta property="og:title" content="Oracle Tuxedo migration assessment - Fuxedo">
+<meta property="og:description" content="Understand the size and risk of moving your Tuxedo estate to Fuxedo before committing to the migration.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Oracle Tuxedo migration assessment - Fuxedo">
+<meta name="twitter:description" content="Configuration and binary review, source and build analysis, a sandbox proof of concept, and a practical migration plan.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">Know what your Tuxedo migration will take before you start it</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>A migration plan based on your estate</h2>
+
+<p>Moving off Oracle Tuxedo should not begin with a rewrite or an
+open-ended consulting engagement. The Fuxedo readiness assessment is a
+bounded technical review of the system you actually run: its
+configuration, binaries, build process, resource managers, and operating
+procedures. You get a compatibility matrix, a working proof of concept
+for a representative slice, and a migration plan with effort, risks, and
+rollback explained.</p>
+
+<p>If we find a blocker, we say what it is and what it would take to solve
+it. If the estate is a good fit, the assessment gives you a practical way
+to move forward without changing the application model that already
+works.</p>
+
+<h2>What you get</h2>
+
+<ul>
+<li><strong>Estate and configuration review.</strong> UBBCONFIG and
+DMCONFIG, FML/FML32 field tables, VIEW definitions, /Q setup, resource
+managers, and the way domains are started and stopped.</li>
+<li><strong>Compatibility and edge-case matrix.</strong> The XATMI, FML,
+XA, MIB, and administration interfaces found in your estate, mapped to
+verified Fuxedo behavior and to the cases that still need a test.</li>
+<li><strong>Build and smoke-test proof of concept.</strong> One
+representative service slice rebuilt and booted on Fuxedo in a sandbox,
+with service calls, transactions, and IPC behavior checked against the
+current platform.</li>
+<li><strong>Migration and rollback plan.</strong> A phased sequence for
+the rest of the estate, with estimated effort, remaining unknowns, and a
+way back at each stage.</li>
+</ul>
+
+<h2>How the work proceeds</h2>
+
+<p><strong>Initial call and fit check.</strong> We start with Oracle
+Tuxedo version, operating system, domain shape, resource managers, and
+your migration constraints. From there we choose a small set of sanitized
+configuration files and binaries for an initial static review. Source
+code is not required for this first step.</p>
+
+<p><strong>Static analysis.</strong> Configuration and field tables show
+which features the estate uses. Binary dependencies and undefined symbols
+show which Tuxedo libraries and APIs it links against. This is evidence,
+not a compatibility guarantee: generated code, wrappers, static linking,
+and runtime behavior need the next stage.</p>
+
+<p><strong>Source and build review, when needed.</strong> Under NDA we
+look at buildserver/buildclient/buildtms commands, custom preprocessors,
+API flags, buffer ownership, error handling, and administration scripts.
+This is where hidden assumptions about buffer sizes, output formats, and
+transaction boundaries become visible.</p>
+
+<p><strong>Sandbox proof of concept.</strong> We rebuild a selected slice
+against Fuxedo, recreate its configuration and persistent state, boot it,
+and exercise the scenarios that matter to your application. The goal is
+to find migration problems in a sandbox, not during production cutover.</p>
+
+<p><strong>Readout.</strong> You receive the findings, the working slice,
+the compatibility matrix, and the rollout plan. You can execute the
+migration yourself, ask us to close specific gaps, or stop with a clear
+picture of what remains.</p>
+
+<h2>Typical scope and timing</h2>
+
+<p>A full assessment is designed for ten business days. The ten-day scope
+assumes timely access to source, build instructions, test data, and a
+working test environment.</p>
+
+<ul>
+<li><strong>Days 1-2:</strong> discovery, architecture, sanitized inputs,
+and evidence collection.</li>
+<li><strong>Days 3-6:</strong> configuration, binary, source, and build
+analysis.</li>
+<li><strong>Days 7-8:</strong> sandbox build, boot, and behavioral checks.</li>
+<li><strong>Days 9-10:</strong> report, effort estimate, migration and
+rollback readout.</li>
+</ul>
+
+<p>A smaller static review is possible before the full assessment. It
+uses sanitized configuration, field tables, and binary inspection to
+identify likely blockers and choose the proof-of-concept slice. It does
+not claim to prove migration readiness without a build and runtime test.</p>
+
+<h2>Data handling</h2>
+
+<p>No production access is required. Configuration can be sanitized to
+remove passwords, connection credentials, wallets, and private keys.
+Queue payloads, transaction logs, core dumps, and general environment
+archives are not needed. Binary inspection can run on your side so
+proprietary executables do not have to leave it. Source review happens
+only after the appropriate confidentiality terms are in place.</p>
+
+<h2>Who this is for</h2>
+
+<p>Teams maintaining C, C++, COBOL, or Python services on Oracle Tuxedo,
+especially where an upcoming renewal, platform refresh, or container
+migration has made the middleware decision urgent. It also fits teams
+that need an independent technical answer before approving a larger
+modernization program.</p>
+
+<p>The assessment is not a generic rewrite proposal, a licensing opinion,
+or a promise that every estate is a drop-in replacement. It is a bounded
+engineering review with evidence attached.</p>
+
+<p><a href="mailto:hello@fuxedo.io?subject=Tuxedo%20migration%20assessment">Start with a short call</a>
+and include your Tuxedo version, operating system, approximate domain
+size, resource managers, and migration window. We will agree the first
+collection step from there. For the technical background, see the
+<a href="/migration/">Fuxedo migration guide</a>.</p>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle. Questions:
+<a href="mailto:hello@fuxedo.io">hello@fuxedo.io</a>.
+</footer>
+
+</div>
+</body>
+</html>
