@@ -39,7 +39,7 @@ char *Ustrerror(int err) {
 char *tuxgetenv(const char *name) { return std::getenv(name); }
 
 namespace fux {
-bool apply_envfile(const std::string &path) {
+bool apply_envfile(const std::string &path, bool replace_loader_paths) {
   std::ifstream env(path);
   if (!env) {
     return false;
@@ -62,8 +62,11 @@ bool apply_envfile(const std::string &path) {
     // environment wins over the ENVFILE, like the platform: the file
     // provides defaults for booted servers and joining clients, and a
     // caller that already exported FLDTBLDIR32 and friends (bankapp's
-    // ud, monitoring agents over .TMIB) keeps them
-    setenv(name.c_str(), value.c_str(), 0);
+    // ud, monitoring agents over .TMIB) keeps them. tmboot alone replaces
+    // inherited loader paths so the file can add runtime dependencies.
+    bool loader_path = name == "PATH" || name == "LD_LIBRARY_PATH";
+    setenv(name.c_str(), value.c_str(),
+           replace_loader_paths && loader_path ? 1 : 0);
   }
   return true;
 }

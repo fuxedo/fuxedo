@@ -281,7 +281,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     // PATH and LD_LIBRARY_PATH found here replace the inherited values
     // before the platform prefix below is applied.
     if (m.mach().envfile[0] != '\0' &&
-        !fux::apply_envfile(m.mach().envfile)) {
+        !fux::apply_envfile(m.mach().envfile, true)) {
       std::cerr << "tmboot: cannot open ENVFILE " << m.mach().envfile
                 << std::endl;
       return -1;

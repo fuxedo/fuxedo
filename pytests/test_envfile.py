@@ -13,6 +13,7 @@ import subprocess
 from fuxtest import check_env, is_fuxedo, main, run, scratch
 
 SERVER = """#!/usr/bin/env python3
+import os
 import sys
 
 import tuxedo as t
@@ -20,6 +21,8 @@ import tuxedo as t
 
 class Server:
     def tpsvrinit(self, args):
+        with open("server-ld.txt", "w") as f:
+            f.write(os.environ.get("LD_LIBRARY_PATH", ""))
         t.tpadvertise("ECHO")
         return 0
 
@@ -55,6 +58,7 @@ G1 LMID=tuxapp GRPNO=1
 ENVFILE = """# server and client environment: field tables live only here
 FLDTBLDIR={dir}
 FIELDTBLS=env.flds
+LD_LIBRARY_PATH={tuxdir}/lib:{dir}/oracle-libs
 """
 
 
@@ -69,7 +73,7 @@ def test_client_envfile():
                          tuxdir=tuxdir)
         (dir / "env.flds").write_text(FLDS)
         (dir / "ubbconfig").write_text(ubb)
-        (dir / "envfile").write_text(ENVFILE.format(dir=dir))
+        (dir / "envfile").write_text(ENVFILE.format(dir=dir, tuxdir=tuxdir))
         (dir / "echosvr.py").write_text(SERVER)
         os.chmod(dir / "echosvr.py", 0o755)
 
@@ -78,6 +82,8 @@ def test_client_envfile():
                "FIELDTBLS32": "env.flds"}
         run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
         run(["tmboot", "-y"], env=env, cwd=dir)
+        actual_ld = (dir / "server-ld.txt").read_text()
+        assert actual_ld == f"{tuxdir}/lib:{dir}/oracle-libs"
 
         import time
         import tuxedo as t
