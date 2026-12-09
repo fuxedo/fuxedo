@@ -519,3 +519,19 @@ TEST_CASE("Fstrerror uses the catalog strings", "[fml16]") {
   REQUIRE(strlen(Fstrerror(21)) == 0);
   REQUIRE(strlen(Fstrerror(666)) == 0);
 }
+
+TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
+  const char *old = getenv("TUXDIR");
+  setenv("TUXDIR", ".", 1);
+  CHECK(Fldid(const_cast<char *>("INITMSK")) == 40961);
+  CHECK(Fldid(const_cast<char *>("CURSID")) == 8194);
+  CHECK(Fldid(const_cast<char *>("SRVCNM")) == 40968);
+  CHECK(Fldid(const_cast<char *>("UPDTMOD")) == 7);
+  CHECK(Fldid(const_cast<char *>("VALONENTRY")) == 40979);
+  CHECK(Fldid(const_cast<char *>("NOT_A_SYSTEM_FIELD")) == BADFLDID);
+  if (old == nullptr) {
+    unsetenv("TUXDIR");
+  } else {
+    setenv("TUXDIR", old, 1);
+  }
+}

@@ -23,7 +23,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fstream>
+#include <map>
+
 #include "fbfr16.h"
+#include "fieldtbl32.h"
 
 #include "errors.h"
 #include "misc.h"
@@ -490,18 +494,56 @@ const char *Fstrerror(int err) {
 #undef FML16_ERROR
 }
 
-static const struct {
-  const char *name;
-  FLDID id;
-} system_fields[] = {
-    {"INITMSK", 40961},   {"CURSID", 8194},     {"CURSOC", 8195},
-    {"LEVKEY", 40964},    {"STATLIN", 40965},   {"FORMNAM", 40966},
-    {"UPDTMOD", 7},       {"SRVCNM", 40968},    {"NEWFORM", 40969},
-    {"CHGATTS", 49162},   {"USYS1FLD", 40971},  {"USYS2FLD", 40972},
-    {"USYS3FLD", 40973},  {"USYS4FLD", 49166},  {"USYS5FLD", 49167},
-    {"USYS6FLD", 49168},  {"DESTSRVC", 40977},  {"MODS", 49170},
-    {"VALONENTRY", 40979},
-};
+static std::map<std::string, FLDID> load_system_fields() {
+  std::vector<std::string> paths;
+  if (const char *tuxdir = getenv("TUXDIR")) {
+    paths.push_back(std::string(tuxdir) + "/udataobj/Usysflds");
+    paths.push_back(std::string(tuxdir) + "/udataobj/Usysfl32");
+  }
+  if (const char *dirs = getenv("FLDTBLDIR32")) {
+    std::string all(dirs);
+    size_t pos = 0;
+    while (pos <= all.size()) {
+      auto colon = all.find(':', pos);
+      auto dir = all.substr(pos, colon == std::string::npos
+                                       ? std::string::npos
+                                       : colon - pos);
+      if (!dir.empty()) {
+        paths.push_back(dir + "/Usysflds");
+        paths.push_back(dir + "/Usysfl32");
+      }
+      if (colon == std::string::npos) {
+        break;
+      }
+      pos = colon + 1;
+    }
+  }
+
+  std::map<std::string, FLDID> fields;
+  for (const auto &path : paths) {
+    std::ifstream in(path);
+    if (!in) {
+      continue;
+    }
+    try {
+      field_table_parser parser(in);
+      parser.parse();
+      for (const auto &field : parser.fields()) {
+        fields[field.name] = Fmkfldid(Fldtype32(field.fieldid),
+                                      static_cast<long>(Fldno32(field.fieldid)));
+      }
+    } catch (const std::exception &) {
+      fields.clear();
+      continue;
+    }
+    break;
+  }
+  return fields;
+}
+
+static std::map<std::string, FLDID> system_fields() {
+  return load_system_fields();
+}
 
 static const char *name_of(FLDID id) {
   // pinned on 12.2.2: Ffprint resolves names through the field tables
@@ -521,10 +563,10 @@ FLDID Fldid(char *name) {
   if (id32 != 0) {
     return Fmkfldid(Fldtype32(id32), static_cast<long>(Fldno32(id32)));
   }
-  for (auto &f : system_fields) {
-    if (strcmp(name, f.name) == 0) {
-      return f.id;
-    }
+  auto fields = system_fields();
+  auto system = fields.find(name);
+  if (system != fields.end()) {
+    return system->second;
   }
   F16ERROR(FBADNAME, "unknown field name");
   return BADFLDID;
