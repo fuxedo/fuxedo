@@ -34,6 +34,10 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- tmboot replaces inherited PATH and LD_LIBRARY_PATH with the machine
+  ENVFILE values so server runtime dependencies are honored; clients keep
+  their existing environment precedence. This restores Oracle XA bankapp
+  boots when the caller exported only the fuxedo library path.
 - tmadmin psc lists dynamic primary and secondary advertisements with the
   dispatch routine name, and psr names secondary queues #S.RQADDR.
 - tpadmcall and .TMIB honor TA_FILTER through Fproj32, preserving the

@@ -21,8 +21,10 @@ extern void (*poll_hook)();
 // Applies a machine ENVFILE (VAR=VALUE lines) to the process
 // environment; TUXDIR/TUXCONFIG/APPDIR from the configuration always
 // win. Used for booted servers and for clients at tpinit, matching the
-// platform. Returns false when the file cannot be opened.
-bool apply_envfile(const std::string &path);
+// platform. replace_loader_paths lets tmboot replace inherited PATH and
+// LD_LIBRARY_PATH. Returns false when the file cannot be opened.
+bool apply_envfile(const std::string &path,
+                   bool replace_loader_paths = false);
 
 class fml32buf_error : public std::exception {
  public:
