@@ -15,6 +15,7 @@ check:
 	make -C tpcall
 	make -C tpacall
 	make -C tpadvertise
+	make -C clopt
 	make -C tpforward
 	make -C mssq
 	make -C blocktime
@@ -45,7 +46,7 @@ check:
 # wedges the no-recv tpreturn path there - see the version-differences
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
-              tpadvertise tpforward mssq blocktime bbl eventbr flags \
+              tpadvertise clopt tpforward mssq blocktime bbl eventbr flags \
               callinfo routing thrinit appdir
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
@@ -81,6 +82,7 @@ clean:
 	make -C tpcall clean
 	make -C tpacall clean
 	make -C tpadvertise clean
+	make -C clopt clean
 	make -C tpforward clean
 	make -C mssq clean
 	make -C blocktime clean
