@@ -3,35 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.0.19] - 2026-12-09
-
-### Added
-- Per-advertisement request counters in the bulletin board, bumped in
-  shared memory on every dispatch: printservice "# Done" and MIB
-  T_SVCGRP TA_NUMREQ report real per-(service, server) counts instead
-  of zeros. printservice now reads the bulletin board directly, prints
-  the server's program name, a live "# Queued" from the queue, and a
-  Status column in the platform's AVAIL/SUS vocabulary (the MIB keeps
-  ACT/INA/SUS/PAR, pinned from the 12.2.2 MIB reference).
-- bbstats reports the cumulative domain counters: requests dispatched,
-  transactions begun, committed and aborted (the counters already fed
-  T_MACHINE).
-- *SERVICES entries are first-class configuration: tmloadcf validates
-  the section (duplicate names and unknown ROUTING are rejected), the
-  attributes (SVCTIMEOUT, LOAD, PRIO, AUTOTRAN, TRANTIME, BLOCKTIME,
-  BUFTYPE, ROUTING) are carried into the bulletin board at boot, and
-  MIB T_SERVICE lists every configured service whether or not a server
-  advertises it - the platform's semantics, pinned on 12.2.2
-  (IDLESRVC: present in T_SERVICE with state ACT, absent from T_SVCGRP
-  and psc). tmunloadcf emits the section.
-- SVCTIMEOUT is enforced: the BBL watchdog kills a server whose call
-  runs past the limit and answers the waiting caller TPESVCERR with
-  tperrordetail TPED_SVCTIMEOUT, the platform's behavior pinned in
-  tmp/detprobe; a RESOURCES-level SVCTIMEOUT sets the domain default.
-- printserver carries the platform's wider columns: RqDone, Load Done
-  (sum of service LOAD units), 2ndQueue Name, and Current Service;
-  printqueue and T_QUEUE TA_NQUEUED/TA_WKQUEUED (plus the totals) read
-  the live kernel queue depth instead of zeros.
+## [Unreleased]
 
 ### Fixed
 - Bundled executables locate libfuxedo through ORIGIN/../lib instead of a
@@ -76,6 +48,38 @@ All notable changes to Fuxedo are documented here. The format follows
   recreated, and a board that blocks (still attached, smaller than
   this build's layout, or owned by another uid) produces an error
   naming the key, the sizes, the owner, and the ipcrm command.
+
+## [1.0.19] - 2026-12-09
+
+### Added
+- Per-advertisement request counters in the bulletin board, bumped in
+  shared memory on every dispatch: printservice "# Done" and MIB
+  T_SVCGRP TA_NUMREQ report real per-(service, server) counts instead
+  of zeros. printservice now reads the bulletin board directly, prints
+  the server's program name, a live "# Queued" from the queue, and a
+  Status column in the platform's AVAIL/SUS vocabulary (the MIB keeps
+  ACT/INA/SUS/PAR, pinned from the 12.2.2 MIB reference).
+- bbstats reports the cumulative domain counters: requests dispatched,
+  transactions begun, committed and aborted (the counters already fed
+  T_MACHINE).
+- *SERVICES entries are first-class configuration: tmloadcf validates
+  the section (duplicate names and unknown ROUTING are rejected), the
+  attributes (SVCTIMEOUT, LOAD, PRIO, AUTOTRAN, TRANTIME, BLOCKTIME,
+  BUFTYPE, ROUTING) are carried into the bulletin board at boot, and
+  MIB T_SERVICE lists every configured service whether or not a server
+  advertises it - the platform's semantics, pinned on 12.2.2
+  (IDLESRVC: present in T_SERVICE with state ACT, absent from T_SVCGRP
+  and psc). tmunloadcf emits the section.
+- SVCTIMEOUT is enforced: the BBL watchdog kills a server whose call
+  runs past the limit and answers the waiting caller TPESVCERR with
+  tperrordetail TPED_SVCTIMEOUT, the platform's behavior pinned in
+  tmp/detprobe; a RESOURCES-level SVCTIMEOUT sets the domain default.
+- printserver carries the platform's wider columns: RqDone, Load Done
+  (sum of service LOAD units), 2ndQueue Name, and Current Service;
+  printqueue and T_QUEUE TA_NQUEUED/TA_WKQUEUED (plus the totals) read
+  the live kernel queue depth instead of zeros.
+
+### Fixed
 - Server processes no longer appear in tmadmin pclt or MIB T_CLIENT:
   they run on internal client slots, and the platform keeps them out of
   the client listing (pinned on 12.2.2, where a two-RM domain's pclt
