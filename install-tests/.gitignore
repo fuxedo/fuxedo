@@ -47,6 +47,7 @@ core
 /tpacall/server
 /tpadvertise/client
 /tpadvertise/server
+/tpadvertise/admin.out
 /tpcall/client
 /tpcall/server
 /tpforward/client

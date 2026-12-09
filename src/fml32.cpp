@@ -18,6 +18,7 @@ void set_Ferror32(int err, const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(Flasterr32_, sizeof(Flasterr32_), fmt, ap);
   va_end(ap);
+  FUXEDO_DETAILED_FSTRERROR32(Flasterr32_);
 }
 
 void reset_Ferror32() {
@@ -35,58 +36,60 @@ extern "C" int *_Fget_Ferror_addr32(void) { return _tls_Ferror32(); }
 extern "C" void setFerror32(int err) { *_tls_Ferror32() = err; }
 
 static const char *Fstrerror32_(int err) {
+#define FML32_ERROR(code, text) "LIBFML_CAT:" #code ": ERROR: " text
   switch (err) {
     case FALIGNERR:
-      return "Fielded buffer not aligned";
+      return FML32_ERROR(1, "Fielded buffer not aligned");
     case FNOTFLD:
-      return "Buffer not fielded";
+      return FML32_ERROR(2, "Buffer not fielded");
     case FNOSPACE:
-      return "No space in fielded buffer";
+      return FML32_ERROR(3, "No space in fielded buffer");
     case FNOTPRES:
-      return "Field not present";
+      return FML32_ERROR(4, "Field not present");
     case FBADFLD:
-      return "Unknown field number or type";
+      return FML32_ERROR(5, "Unknown field number or type");
     case FTYPERR:
-      return "Illegal field type";
+      return FML32_ERROR(6, "Invalid field type");
     case FEUNIX:
-      return "case UNIX system call error";
+      return FML32_ERROR(7, "UNIX system call error");
     case FBADNAME:
-      return "Unknown field name";
+      return FML32_ERROR(8, "Unknown field name");
     case FMALLOC:
-      return "malloc failed";
+      return FML32_ERROR(9, "Memory allocation failed");
     case FSYNTAX:
-      return "Bad syntax in Boolean expression";
+      return FML32_ERROR(10, "Bad syntax in boolean expression");
     case FFTOPEN:
-      return "Cannot find or open field table";
+      return FML32_ERROR(11, "Cannot find or open field table");
     case FFTSYNTAX:
-      return "Syntax error in field table";
+      return "LIBFML_CAT:12: ";
     case FEINVAL:
-      return "Invalid argument to function";
+      return FML32_ERROR(13, "Invalid argument to function");
     case FBADTBL:
-      return "Destructive concurrent access to field table";
+      return FML32_ERROR(14, "Destructive concurrent access to field table");
     case FBADVIEW:
-      return "Cannot find or get view";
+      return FML32_ERROR(15, "Cannot find or get view");
     case FVFSYNTAX:
-      return "Syntax error in viewfile";
+      return FML32_ERROR(16, "Syntax error in viewfile");
     case FVFOPEN:
-      return "Cannot find or open viewfile";
+      return FML32_ERROR(17, "Cannot find or open viewfile");
     case FBADACM:
-      return "ACM contains negative value";
+      return FML32_ERROR(18, "ACM contains negative value");
     case FNOCNAME:
-      return "cname not found";
+      return FML32_ERROR(19, "Cname not found");
     case FEBADOP:
-      return "Invalid field type";
+      return FML32_ERROR(20, "Invalid field type");
     case FNOTRECORD:
-      return "Invalid record type";
+      return FML32_ERROR(21, "Invalid record type");
     case FRFSYNTAX:
-      return "Syntax error in recordfile";
+      return FML32_ERROR(22, "Syntax error in recordfile");
     case FRFOPEN:
-      return "Cannot find or open recordfile";
+      return FML32_ERROR(23, "Cannot find or open recordfile");
     case FBADRECORD:
-      return "Cannot find or get record";
+      return FML32_ERROR(24, "Cannot find or get record");
     default:
       return "";
   }
+#undef FML32_ERROR
 }
 
 char *Fstrerror32(int err) { return const_cast<char *>(Fstrerror32_(err)); }
@@ -210,7 +213,7 @@ FBFR32 *Falloc32(FLDOCC32 F, FLDLEN32 V) {
 #define FLDID32_CHECK(err, fldid)                                           \
   do {                                                                      \
     if ((fldid) == 0) {                                                     \
-      FERROR(FEINVAL, "fldid is 0");                                        \
+      FERROR(FBADFLD, "fldid is 0");                                        \
       return err;                                                           \
     }                                                                       \
     if (!Fbfr32fields::valid_fldtype32(Fbfr32fields::Fldtype32(fieldid))) { \

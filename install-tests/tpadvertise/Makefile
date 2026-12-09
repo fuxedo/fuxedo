@@ -4,6 +4,10 @@ check: server client tuxconfig
 	-rm -f ULOG.*
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
+	printf 'psr\npsc\nq\n' | tmadmin -r > admin.out
+	grep -q '^SERVICE ' admin.out
+	grep -q '^SECOND       SERVICE' admin.out
+	grep -q '#S.00001.00001' admin.out
 	./client
 	tmshutdown -y
 	-tmshutdown -y -k KILL
@@ -17,4 +21,4 @@ client: client.c
 
 clean:
 	-tmipcrm -y
-	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr access.*
+	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr access.* admin.out

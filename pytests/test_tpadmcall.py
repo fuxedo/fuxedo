@@ -139,6 +139,41 @@ def test_offline_states_and_no_synthesized_servers():
         assert set(out["TA_STATE"]) == {"INACTIVE"}
 
 
+def test_filter_and_expanded_instances():
+    with scratch("tpadmcall-filter") as dir:
+        tuxconfig = dir / "tuxconfig"
+        os.environ["TUXCONFIG"] = str(tuxconfig)
+        _populate()
+        t.tpadmcall({
+            "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET", "TA_STATE": "NEW",
+            "TA_SRVGRP": "GROUP2", "TA_SERVERNAME": "many.py", "TA_SRVID": 10,
+            "TA_MIN": 2, "TA_MAX": 4})
+
+        request = {
+            "TA_CLASS": "T_SERVER", "TA_OPERATION": "GET",
+            "TA_FILTER": [t.Fldid32("TA_SERVERNAME"), t.Fldid32("TA_SRVID"),
+                          t.Fldid32("TA_STATE")],
+        }
+        out = t.tpadmcall(request).data
+        assert set(out) == {"TA_ERROR", "TA_MORE", "TA_OCCURS", "TA_CLASS",
+                            "TA_SERVERNAME", "TA_SRVID", "TA_STATE"}
+        assert out["TA_CLASS"] == ["T_SERVER"]
+        assert out["TA_SRVID"] == [1, 2, 10, 11, 12, 13]
+        assert out["TA_OCCURS"] == [6]
+        assert out["TA_STATE"] == ["INACTIVE"] * 6
+
+        request["TA_OPERATION"] = "GETNEXT"
+        request["TA_CURSOR"] = "0"
+        ids = []
+        while True:
+            out = t.tpadmcall(request).data
+            if out["TA_OCCURS"] == [0]:
+                break
+            ids.extend(out["TA_SRVID"])
+            request["TA_CURSOR"] = out["TA_CURSOR"][0]
+        assert ids == [1, 2, 10, 11, 12, 13]
+
+
 def _populate():
     t.tpadmcall({
         "TA_CLASS": "T_DOMAIN", "TA_OPERATION": "SET", "TA_STATE": "NEW",

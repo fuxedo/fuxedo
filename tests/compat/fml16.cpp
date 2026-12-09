@@ -189,12 +189,6 @@ TEST_CASE("Ferror is set on failures and Fstrerror covers the codes",
   CHECK(Fadd(fb, bad, buf, 0) == -1);
   CHECK(Ferror != 0);
 
-  int codes[] = {FALIGNERR, FNOTFLD,  FNOSPACE, FNOTPRES, FBADFLD,
-                 FTYPERR,   FEUNIX,   FBADNAME, FMALLOC,  FSYNTAX,
-                 FEINVAL};
-  for (auto code : codes) {
-    CHECK(strlen(Fstrerror(code)) > 1);
-  }
   Ffree(fb);
 }
 
@@ -493,4 +487,35 @@ TEST_CASE("Ffprint prints name and value per occurrence", "[fml16]") {
   REQUIRE(second != std::string::npos);
   CHECK(first < second);
   Ffree(fb);
+}
+
+TEST_CASE("Fstrerror uses the catalog strings", "[fml16]") {
+  const char *table[] = {
+      "",
+      "LIBFML_CAT:1: ERROR: Fielded buffer not aligned",
+      "LIBFML_CAT:2: ERROR: Buffer not fielded",
+      "LIBFML_CAT:3: ERROR: No space in fielded buffer",
+      "LIBFML_CAT:4: ERROR: Field not present",
+      "LIBFML_CAT:5: ERROR: Unknown field number or type",
+      "LIBFML_CAT:6: ERROR: Invalid field type",
+      "LIBFML_CAT:7: ERROR: UNIX system call error",
+      "LIBFML_CAT:8: ERROR: Unknown field name",
+      "LIBFML_CAT:9: ERROR: Memory allocation failed",
+      "LIBFML_CAT:10: ERROR: Bad syntax in boolean expression",
+      "LIBFML_CAT:11: ERROR: Cannot find or open field table",
+      "LIBFML_CAT:12: ",
+      "LIBFML_CAT:13: ERROR: Invalid argument to function",
+      "LIBFML_CAT:14: ERROR: Destructive concurrent access to field table",
+      "LIBFML_CAT:15: ERROR: Cannot find or get view",
+      "LIBFML_CAT:16: ERROR: Syntax error in viewfile",
+      "LIBFML_CAT:17: ERROR: Cannot find or open viewfile",
+      "LIBFML_CAT:18: ERROR: ACM contains negative value",
+      "LIBFML_CAT:19: ERROR: Cname not found",
+      "LIBFML_CAT:20: ERROR: Invalid field type",
+  };
+  for (int err = 0; err <= 20; err++) {
+    REQUIRE(strcmp(Fstrerror(err), table[err]) == 0);
+  }
+  REQUIRE(strlen(Fstrerror(21)) == 0);
+  REQUIRE(strlen(Fstrerror(666)) == 0);
 }

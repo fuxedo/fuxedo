@@ -8,32 +8,40 @@
 #define DECONST(x) const_cast<char *>(x)
 
 TEST_CASE("tpstrerror", "[xatmi]") {
-  REQUIRE(strlen(tpstrerror(TPEABORT)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEBADDESC)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEBLOCK)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEINVAL)) > 1);
-  REQUIRE(strlen(tpstrerror(TPELIMIT)) > 1);
-  REQUIRE(strlen(tpstrerror(TPENOENT)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEOS)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEPERM)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEPROTO)) > 1);
-  REQUIRE(strlen(tpstrerror(TPESVCERR)) > 1);
-  REQUIRE(strlen(tpstrerror(TPESVCFAIL)) > 1);
-  REQUIRE(strlen(tpstrerror(TPESYSTEM)) > 1);
-  REQUIRE(strlen(tpstrerror(TPETIME)) > 1);
-  REQUIRE(strlen(tpstrerror(TPETRAN)) > 1);
-  REQUIRE(strlen(tpstrerror(TPGOTSIG)) > 1);
-  REQUIRE(strlen(tpstrerror(TPERMERR)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEITYPE)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEOTYPE)) > 1);
-  REQUIRE(strlen(tpstrerror(TPERELEASE)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEHAZARD)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEHEURISTIC)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEEVENT)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEMATCH)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEDIAGNOSTIC)) > 1);
-  REQUIRE(strlen(tpstrerror(TPEMIB)) > 1);
-
+  const char *table[] = {
+      "",
+      "TPEABORT - transaction cannot commit",
+      "TPEBADDESC - bad communication descriptor",
+      "TPEBLOCK - blocking condition found",
+      "TPEINVAL - invalid arguments given",
+      "TPELIMIT - a system limit has been reached",
+      "TPENOENT - no entry found",
+      "TPEOS - operating system error",
+      "TPEPERM - bad permissions",
+      "TPEPROTO - protocol error",
+      "TPESVCERR - server error while handling request",
+      "TPESVCFAIL - application level service failure",
+      "TPESYSTEM - internal system error",
+      "TPETIME - timeout occured",
+      "TPETRAN - error starting transaction",
+      "TPGOTSIG - signal received and TPSIGRSTRT not specified",
+      "TPERMERR - resource manager error",
+      "TPEITYPE - type and/or subtype do not match service's",
+      "TPEOTYPE - type and/or subtype do not match buffer's or unknown",
+      "TPERELEASE - invalid release",
+      "TPEHAZARD - hazard exists that transaction heuristically completed",
+      "TPEHEURISTIC - transaction heuristically completed",
+      "TPEEVENT - event occurred",
+      "TPEMATCH - service name cannot be advertised due to matching conflict",
+      "TPEDIAGNOSTIC - function failed - check diagnostic value",
+      "TPEMIB - Management Information Base access error",
+      "TPENOSINGLETON  - service name is already advertised for the other server instance in the current domain",
+      "TPENOSECONDARYRQ - service name is advertised on the secondary request queue of server , but the secondary request queue does not exist",
+      "",
+  };
+  for (int err = 0; err <= 28; err++) {
+    REQUIRE(strcmp(tpstrerror(err), table[err]) == 0);
+  }
   REQUIRE(strlen(tpstrerror(666)) == 0);
 }
 

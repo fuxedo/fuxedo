@@ -202,7 +202,18 @@ struct server_main {
                   svcname);
           return -1;
         }
-        m_.advertise(svcname, queue, mib_server, secondary);
+        const char *routine = svcname;
+        if (tmsvrargs != nullptr && tmsvrargs->tmdsptchtbl != nullptr) {
+          for (auto *rec = tmsvrargs->tmdsptchtbl; rec->svcname != nullptr;
+               rec++) {
+            if (rec->svcfunc == func && rec->funcname != nullptr &&
+                rec->funcname[0] != '\0') {
+              routine = rec->funcname;
+              break;
+            }
+          }
+        }
+        m_.advertise(svcname, queue, mib_server, secondary, routine);
       } catch (const std::out_of_range &e) {
         TPERROR(TPELIMIT, "%s", e.what());
         return -1;

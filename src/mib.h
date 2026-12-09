@@ -240,6 +240,7 @@ struct advertisement {
   size_t server;
   state_t state;
   long numreq;  // bumped per dispatch, the psc "# Done" column
+  char routine[128];
   bool secondary = false;  // advertised on the set's secondary queue
   // set by tmadmin suspend so resume restores exactly what suspend hid;
   // an unadvertised service (tmadmin unadv) stays down through suspend
@@ -425,7 +426,7 @@ class mib {
   }
 
   void advertise(const std::string &servicename, size_t queue, size_t server,
-                 bool secondary = false);
+                 bool secondary = false, const std::string &routine = "");
   void unadvertise(const std::string &servicename, size_t queue, size_t server);
 
   // Drop every advertisement owned by a server entry (dead server cleanup
