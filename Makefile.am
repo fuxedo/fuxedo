@@ -316,7 +316,7 @@ fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env src/version.h
 
-TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/compat/fml16 tests/compat/view16 tests/impl/endian
+TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/view16 tests/impl/endian
 check_PROGRAMS = $(TESTS)
 
 AM_TESTS_ENVIRONMENT = FLDTBLDIR32=.:src:tests FIELDTBLS32=dummy,fields \
@@ -399,6 +399,10 @@ tests_impl_trx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_impl_trx_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_qm_SOURCES = tests/impl/qm.cpp tests/tests-main.cpp
+
+tests_impl_qmadmin_SOURCES = tests/impl/qmadmin.cpp tests/tests-main.cpp
+tests_impl_qmadmin_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qmadmin_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_routing_SOURCES = tests/impl/routing.cpp tests/tests-main.cpp
 tests_impl_routing_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd

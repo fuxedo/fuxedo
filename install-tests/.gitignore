@@ -115,6 +115,11 @@ orarm/ENVFILE
 # mssq suite binaries
 /mssq/srv
 
+# appdir suite binaries and working directories
+/appdir/bin
+/appdir/client
+/appdir/work
+
 # bootorder suite binaries and logs
 /bootorder/SVCA
 /bootorder/SVCB

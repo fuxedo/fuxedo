@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "../../src/cfg.h"
+#include "../../src/compat.h"
 #include "../../src/dmcfg.h"
 #include "../../src/ubbreader.h"
 
@@ -239,4 +240,12 @@ TOLOWER	LACCESSPOINT=DOM1 RACCESSPOINT=DOM2 RNAME=TOLOWER
   REQUIRE(dm2.locals.size() == 1);
   REQUIRE(dm2.imports.size() == 1);
   REQUIRE(dm2.imports[0].raccesspoint == "DOM2");
+}
+
+TEST_CASE("APPDIR search lists select the first working directory", "[cfg]") {
+  REQUIRE(fux::compat::first_appdir("/srv/app") == "/srv/app");
+  REQUIRE(fux::compat::first_appdir("/srv/app:/srv/bin:/srv/lib") ==
+          "/srv/app");
+  REQUIRE(fux::compat::first_appdir("/srv/app:") == "/srv/app");
+  REQUIRE(fux::compat::first_appdir(":/srv/bin").empty());
 }
