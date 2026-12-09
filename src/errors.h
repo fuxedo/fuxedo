@@ -7,12 +7,21 @@
 // misc.h so the utility header stays free of API plumbing.
 
 #include <xatmi.h>
+#include <userlog.h>
 
 #include <cstdarg>
 #include <cstdio>
 #include <exception>
 #include <string>
 #include <utility>
+
+#ifdef FUXEDO_DETAILED_ERRORS
+#define FUXEDO_DETAILED_FSTRERROR32(message) userlog("FML32 detail: %s", message)
+#define FUXEDO_DETAILED_TPSTRERROR(message) userlog("ATMI detail: %s", message)
+#else
+#define FUXEDO_DETAILED_FSTRERROR32(message) ((void)0)
+#define FUXEDO_DETAILED_TPSTRERROR(message) ((void)0)
+#endif
 
 #define FERROR(err, fmt, args...)                                          \
   fux::fml32::set_Ferror32(err, "%s() in %s:%d: " fmt, __func__, __FILE__, \

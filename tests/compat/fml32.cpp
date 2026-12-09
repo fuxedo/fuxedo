@@ -48,32 +48,43 @@ TEST_CASE("fldid32", "[fml32]") {
 }
 
 TEST_CASE("Fstrerror32", "[fml32]") {
-  REQUIRE(strlen(Fstrerror32(FALIGNERR)) > 1);
-  REQUIRE(strlen(Fstrerror32(FNOTFLD)) > 1);
-  REQUIRE(strlen(Fstrerror32(FNOSPACE)) > 1);
-  REQUIRE(strlen(Fstrerror32(FNOTPRES)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADFLD)) > 1);
-  REQUIRE(strlen(Fstrerror32(FTYPERR)) > 1);
-  REQUIRE(strlen(Fstrerror32(FEUNIX)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADNAME)) > 1);
-  REQUIRE(strlen(Fstrerror32(FMALLOC)) > 1);
-  REQUIRE(strlen(Fstrerror32(FSYNTAX)) > 1);
-  REQUIRE(strlen(Fstrerror32(FFTOPEN)) > 1);
-  REQUIRE(strlen(Fstrerror32(FFTSYNTAX)) > 1);
-  REQUIRE(strlen(Fstrerror32(FEINVAL)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADTBL)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADVIEW)) > 1);
-  REQUIRE(strlen(Fstrerror32(FVFSYNTAX)) > 1);
-  REQUIRE(strlen(Fstrerror32(FVFOPEN)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADACM)) > 1);
-  REQUIRE(strlen(Fstrerror32(FNOCNAME)) > 1);
-  REQUIRE(strlen(Fstrerror32(FEBADOP)) > 1);
-  REQUIRE(strlen(Fstrerror32(FNOTRECORD)) > 1);
-  REQUIRE(strlen(Fstrerror32(FRFSYNTAX)) > 1);
-  REQUIRE(strlen(Fstrerror32(FRFOPEN)) > 1);
-  REQUIRE(strlen(Fstrerror32(FBADRECORD)) > 1);
-
+  const char *table[] = {
+      "",
+      "LIBFML_CAT:1: ERROR: Fielded buffer not aligned",
+      "LIBFML_CAT:2: ERROR: Buffer not fielded",
+      "LIBFML_CAT:3: ERROR: No space in fielded buffer",
+      "LIBFML_CAT:4: ERROR: Field not present",
+      "LIBFML_CAT:5: ERROR: Unknown field number or type",
+      "LIBFML_CAT:6: ERROR: Invalid field type",
+      "LIBFML_CAT:7: ERROR: UNIX system call error",
+      "LIBFML_CAT:8: ERROR: Unknown field name",
+      "LIBFML_CAT:9: ERROR: Memory allocation failed",
+      "LIBFML_CAT:10: ERROR: Bad syntax in boolean expression",
+      "LIBFML_CAT:11: ERROR: Cannot find or open field table",
+      "LIBFML_CAT:12: ",
+      "LIBFML_CAT:13: ERROR: Invalid argument to function",
+      "LIBFML_CAT:14: ERROR: Destructive concurrent access to field table",
+      "LIBFML_CAT:15: ERROR: Cannot find or get view",
+      "LIBFML_CAT:16: ERROR: Syntax error in viewfile",
+      "LIBFML_CAT:17: ERROR: Cannot find or open viewfile",
+      "LIBFML_CAT:18: ERROR: ACM contains negative value",
+      "LIBFML_CAT:19: ERROR: Cname not found",
+      "LIBFML_CAT:20: ERROR: Invalid field type",
+      "LIBFML_CAT:21: ERROR: Invalid record type",
+      "LIBFML_CAT:22: ERROR: Syntax error in recordfile",
+      "LIBFML_CAT:23: ERROR: Cannot find or open recordfile",
+      "LIBFML_CAT:24: ERROR: Cannot find or get record",
+  };
+  for (int err = 0; err <= 24; err++) {
+    REQUIRE(strcmp(Fstrerror32(err), table[err]) == 0);
+  }
   REQUIRE(strlen(Fstrerror32(666)) == 0);
+
+  auto fbfr = Falloc32(4, 128);
+  REQUIRE(fbfr != nullptr);
+  REQUIRE(Fchg32(fbfr, BADFLDID, 0, const_cast<char *>("x"), 0) == -1);
+  REQUIRE(Ferror32 == FBADFLD);
+  Ffree32(fbfr);
 }
 
 TEST_CASE("Finit32-Fsizeof32", "[fml32]") {

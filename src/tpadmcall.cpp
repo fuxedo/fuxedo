@@ -13,6 +13,7 @@
 #include <cstring>
 #include <limits.h>
 #include <fstream>
+#include <vector>
 
 #ifdef HAVE_CXX_FILESYSTEM
 #include <filesystem>
@@ -213,6 +214,28 @@ void get_server(const fux::cfg::server &s, FLDOCC32 oc, fml32buf &out) {
   out.put(TA_STATE, oc, STATE_INA);
 }
 
+size_t server_instance_count(const fux::cfg::tables &t) {
+  size_t count = 0;
+  for (auto &s : t.servers) {
+    count += s.max;
+  }
+  return count;
+}
+
+void get_server_instance(const fux::cfg::tables &t, size_t at, FLDOCC32 oc,
+                         fml32buf &out) {
+  for (auto &s : t.servers) {
+    if (at < s.max) {
+      auto instance = s;
+      instance.srvid += at;
+      get_server(instance, oc, out);
+      return;
+    }
+    at -= s.max;
+  }
+  throw std::out_of_range("server instance cursor");
+}
+
 size_t cursor(fml32buf &in) {
   auto c = in.get<std::string>(TA_CURSOR, 0, "0");
   try {
@@ -233,8 +256,8 @@ void getnext(const fux::cfg::tables &t, const std::string &klass, fml32buf &in,
       return;
     }
   } else if (klass == "T_SERVER") {
-    if (at < t.servers.size()) {
-      get_server(t.servers[at], 0, out);
+    if (at < server_instance_count(t)) {
+      get_server_instance(t, at, 0, out);
       out.put(TA_CURSOR, 0, std::to_string(at + 1).c_str());
       out.put(TA_OCCURS, 0, 1L);
       return;
@@ -1089,8 +1112,8 @@ static bool caller_is_admin(pid_t caller) {
   }
 }
 
-static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
-                          bool via_service, pid_t caller) {
+static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
+                                bool via_service, pid_t caller) {
   return fux::atmi::exception_boundary(
       [&] {
         // the platform requires a preallocated FML32 output buffer and
@@ -1289,8 +1312,8 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             return 0;
           } else if (klass == "T_SERVER") {
             FLDOCC32 oc = 0;
-            for (auto &s : tables.servers) {
-              get_server(s, oc++, out);
+            for (size_t at = 0; at < server_instance_count(tables); at++) {
+              get_server_instance(tables, at, oc++, out);
             }
             out.put(TA_OCCURS, 0, (long)oc);
             out.put(TA_ERROR, 0, TAOK);
@@ -1380,6 +1403,36 @@ static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
         }
       },
       -1);
+}
+
+static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long flags,
+                          bool via_service, pid_t caller) {
+  int rc = tpadmcall_unfiltered(inbuf, outbuf, flags, via_service, caller);
+  if (rc != 0) {
+    return rc;
+  }
+
+  auto klass = Ffind32(inbuf, TA_CLASS, 0, nullptr);
+  if (klass != nullptr && Fchg32(*outbuf, TA_CLASS, 0, klass, 0) == -1) {
+    return -1;
+  }
+
+  auto count = Foccur32(inbuf, TA_FILTER);
+  if (count <= 0) {
+    return 0;
+  }
+  std::vector<FLDID32> keep = {TA_ERROR, TA_MORE, TA_OCCURS, TA_CURSOR,
+                               TA_CLASS};
+  for (FLDOCC32 oc = 0; oc < count; oc++) {
+    long fieldid;
+    if (Fget32(inbuf, TA_FILTER, oc, reinterpret_cast<char *>(&fieldid),
+               nullptr) == -1) {
+      return -1;
+    }
+    keep.push_back(static_cast<FLDID32>(fieldid));
+  }
+  keep.push_back(BADFLDID);
+  return Fproj32(*outbuf, keep.data()) == -1 ? -1 : 0;
 }
 
 int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {

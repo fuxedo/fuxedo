@@ -171,7 +171,8 @@ size_t mib::find_advertisement(size_t service, size_t queue, size_t server) {
 }
 
 void mib::advertise(const std::string &servicename, size_t queue,
-                    size_t server, bool secondary) {
+                    size_t server, bool secondary,
+                    const std::string &routine) {
   auto service = find_service(servicename);
   if (service == badoff) {
     service = make_service(servicename);
@@ -208,6 +209,8 @@ void mib::advertise(const std::string &servicename, size_t queue,
   advertisement.server = server;
   advertisement.state = state_t::ACTive;
   advertisement.secondary = secondary;
+  checked_copy(routine.empty() ? servicename : routine,
+               advertisement.routine);
 
   if (i == advertisements()->len) {
     advertisements()->len++;

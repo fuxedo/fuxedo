@@ -441,36 +441,53 @@ FBFR *Falloc(FLDOCC /*flds*/, FLDLEN len) {
 void Ffree(FBFR *fb) { free(fb); }
 
 const char *Fstrerror(int err) {
+  constexpr int F16_EINVAL = 13;
+#define FML16_ERROR(code, text) "LIBFML_CAT:" #code ": ERROR: " text
   switch (err) {
-    case 0:
-      return "success";
     case FALIGNERR:
-      return "fielded buffer not aligned";
+      return FML16_ERROR(1, "Fielded buffer not aligned");
     case FNOTFLD:
-      return "buffer not fielded";
+      return FML16_ERROR(2, "Buffer not fielded");
     case FNOSPACE:
-      return "no space in fielded buffer";
+      return FML16_ERROR(3, "No space in fielded buffer");
     case FNOTPRES:
-      return "field not present";
+      return FML16_ERROR(4, "Field not present");
     case FBADFLD:
-      return "bad field identifier";
+      return FML16_ERROR(5, "Unknown field number or type");
     case FTYPERR:
-      return "bad field type";
+      return FML16_ERROR(6, "Invalid field type");
     case FEUNIX:
-      return "operating system error";
+      return FML16_ERROR(7, "UNIX system call error");
     case FBADNAME:
-      return "bad field name";
+      return FML16_ERROR(8, "Unknown field name");
     case FMALLOC:
-      return "memory allocation failed";
-    case FOPEN:
-      return "open failed";
-    case FSYNTAX:
-      return "bad syntax";
-    case FEINVAL:
-      return "invalid argument";
+      return FML16_ERROR(9, "Memory allocation failed");
+    case FALIGNMENT:
+      return FML16_ERROR(10, "Bad syntax in boolean expression");
+    case FFTOPEN:
+      return FML16_ERROR(11, "Cannot find or open field table");
+    case FFTSYNTAX:
+      return "LIBFML_CAT:12: ";
+    case F16_EINVAL:
+      return FML16_ERROR(13, "Invalid argument to function");
+    case FBADTBL:
+      return FML16_ERROR(14, "Destructive concurrent access to field table");
+    case FBADVIEW:
+      return FML16_ERROR(15, "Cannot find or get view");
+    case FVFSYNTAX:
+      return FML16_ERROR(16, "Syntax error in viewfile");
+    case FVFOPEN:
+      return FML16_ERROR(17, "Cannot find or open viewfile");
+    case FBADACM:
+      return FML16_ERROR(18, "ACM contains negative value");
+    case FNOCNAME:
+      return FML16_ERROR(19, "Cname not found");
+    case FEBADOP:
+      return FML16_ERROR(20, "Invalid field type");
     default:
-      return "unknown FML16 error";
+      return "";
   }
+#undef FML16_ERROR
 }
 
 static const struct {

@@ -24,8 +24,8 @@ void set_tperrno(int err, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(tplasterr_, sizeof(tplasterr_), fmt, ap);
-  userlog("%s\n", tplasterr_);
   va_end(ap);
+  FUXEDO_DETAILED_TPSTRERROR(tplasterr_);
 }
 
 void reset_tperrno() {
@@ -52,55 +52,59 @@ long *_tmget_tpurcode_addr(void) { return &fux::atmi::tpurcode_; }
 static const char *tpstrerror_(int err) {
   switch (err) {
     case TPEABORT:
-      return "TPEABORT";
+      return "TPEABORT - transaction cannot commit";
     case TPEBADDESC:
-      return "TPEBADDESC";
+      return "TPEBADDESC - bad communication descriptor";
     case TPEBLOCK:
-      return "TPEBLOCK";
+      return "TPEBLOCK - blocking condition found";
     case TPEINVAL:
-      return "TPEINVAL";
+      return "TPEINVAL - invalid arguments given";
     case TPELIMIT:
-      return "TPELIMIT";
+      return "TPELIMIT - a system limit has been reached";
     case TPENOENT:
-      return "TPENOENT";
+      return "TPENOENT - no entry found";
     case TPEOS:
-      return "TPEOS";
+      return "TPEOS - operating system error";
     case TPEPERM:
-      return "TPEPERM";
+      return "TPEPERM - bad permissions";
     case TPEPROTO:
-      return "TPEPROTO";
+      return "TPEPROTO - protocol error";
     case TPESVCERR:
-      return "TPESVCERR";
+      return "TPESVCERR - server error while handling request";
     case TPESVCFAIL:
-      return "TPESVCFAIL";
+      return "TPESVCFAIL - application level service failure";
     case TPESYSTEM:
-      return "TPESYSTEM";
+      return "TPESYSTEM - internal system error";
     case TPETIME:
-      return "TPETIME";
+      return "TPETIME - timeout occured";
     case TPETRAN:
-      return "TPETRAN";
+      return "TPETRAN - error starting transaction";
     case TPGOTSIG:
-      return "TPGOTSIG";
+      return "TPGOTSIG - signal received and TPSIGRSTRT not specified";
     case TPERMERR:
-      return "TPERMERR";
+      return "TPERMERR - resource manager error";
     case TPEITYPE:
-      return "TPEITYPE";
+      return "TPEITYPE - type and/or subtype do not match service's";
     case TPEOTYPE:
-      return "TPEOTYPE";
+      return "TPEOTYPE - type and/or subtype do not match buffer's or unknown";
     case TPERELEASE:
-      return "TPERELEASE";
+      return "TPERELEASE - invalid release";
     case TPEHAZARD:
-      return "TPEHAZARD";
+      return "TPEHAZARD - hazard exists that transaction heuristically completed";
     case TPEHEURISTIC:
-      return "TPEHEURISTIC";
+      return "TPEHEURISTIC - transaction heuristically completed";
     case TPEEVENT:
-      return "TPEEVENT";
-    case TPEDIAGNOSTIC:
-      return "TPEDIAGNOSTIC";
-    case TPEMIB:
-      return "TPEMIB";
+      return "TPEEVENT - event occurred";
     case TPEMATCH:
-      return "TPEMATCH";
+      return "TPEMATCH - service name cannot be advertised due to matching conflict";
+    case TPEDIAGNOSTIC:
+      return "TPEDIAGNOSTIC - function failed - check diagnostic value";
+    case TPEMIB:
+      return "TPEMIB - Management Information Base access error";
+    case TPENOSINGLETON:
+      return "TPENOSINGLETON  - service name is already advertised for the other server instance in the current domain";
+    case TPENOSECONDARYRQ:
+      return "TPENOSECONDARYRQ - service name is advertised on the secondary request queue of server , but the secondary request queue does not exist";
     default:
       return "";
   }

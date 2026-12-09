@@ -34,6 +34,14 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- tmadmin psc lists dynamic primary and secondary advertisements with the
+  dispatch routine name, and psr names secondary queues #S.RQADDR.
+- tpadmcall and .TMIB honor TA_FILTER through Fproj32, preserving the
+  common MIB reply fields. Offline T_SERVER reads expand every configured
+  instance through MAX, for GET and GETNEXT alike.
+- Fstrerror, Fstrerror32 and tpstrerror return the platform's catalog
+  strings. Internal diagnostic details are logged only when built with
+  FUXEDO_DETAILED_ERRORS.
 - tmboot and the BBL respawn no longer fail every server when APPDIR
   is a colon-separated search list (the platform idiom:
   APPDIR="$HOME/domain:$ROOT/bin:$ROOT/lib"): exec still searches

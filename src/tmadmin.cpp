@@ -256,10 +256,10 @@ static void do_printserver() {
   auto lock = m.data_lock();
   auto servers = m.servers();
 
-  std::cout << "Prog Name      Queue Name  2ndQueue Name Grp Name     ID   "
+  std::cout << "Prog Name      Queue Name  2ndQueue Name  Grp Name     ID   "
                "RqDone Load Done Current Service State"
             << std::endl;
-  std::cout << "---------      ----------  ------------- --------     --   "
+  std::cout << "---------      ----------  -------------- --------     --   "
                "------ --------- --------------- -----"
             << std::endl;
   for (size_t i = 0; i < servers->len; i++) {
@@ -275,11 +275,14 @@ static void do_printserver() {
         grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
     const char *current =
         srv.currservice[0] != '\0' ? srv.currservice : "(  IDLE )";
+    std::string secondary;
+    if (srv.secondaryrq) {
+      secondary = "#S." + std::string(m.queues().at(srv.rqaddr).rqaddr);
+    }
     std::cout << std::left << std::setw(14) << clip(srv.servername, 14, false)
               << " " << std::left << std::setw(11)
               << clip(m.queues().at(srv.rqaddr).rqaddr, 11) << " "
-              << std::left << std::setw(13)
-              << ""  // secondary queues are unnamed in fuxedo
+              << std::left << std::setw(14) << clip(secondary, 14, false)
               << " " << std::left << std::setw(12) << clip(grp, 12) << " "
               << std::right << std::setw(4) << (long)srv.srvid << " "
               << std::right << std::setw(6) << srv.numreq << " "
@@ -476,7 +479,7 @@ static void do_printservice(const std::string &args) {
         (ad.state == state_t::ACTive && !ad.suspended) ? "AVAIL" : "SUS";
     std::cout << std::left << std::setw(12)
               << clip(service.servicename, 12) << " " << std::left
-              << std::setw(12) << clip(service.servicename, 12) << "  "
+              << std::setw(12) << clip(ad.routine, 12) << "  "
               << std::left << std::setw(9) << clip(srv.servername, 9, false)
               << "  " << std::left << std::setw(8) << clip(grp, 8) << "  "
               << std::right << std::setw(2) << (long)srv.srvid << "    "
