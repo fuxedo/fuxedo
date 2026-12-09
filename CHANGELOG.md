@@ -34,6 +34,8 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- BBL respawn uses fork/execvp, keeping APPDIR-aware restarts working on
+  older glibc without posix_spawn chdir actions.
 - tmboot replaces inherited PATH and LD_LIBRARY_PATH with the machine
   ENVFILE values so server runtime dependencies are honored; clients keep
   their existing environment precedence. This restores Oracle XA bankapp

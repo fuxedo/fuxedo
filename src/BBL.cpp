@@ -83,33 +83,7 @@ static void respawn(server &srv, const std::string &path) {
   std::vector<const char *> argv = {srv.servername, "-g", grpno.c_str(),
                                     "-i", srvid.c_str(), "-A", nullptr};
 
-  posix_spawn_file_actions_t fa;
-  posix_spawn_file_actions_init(&fa);
-  // respawned servers get APPDIR as cwd like tmboot's spawn; the
-  // chdir action runs before the relative stdout/stderr opens. APPDIR
-  // may be a colon search list, the first component is the cwd
   auto appdir = fux::compat::first_appdir(getmib().mach().appdir);
-  if (!appdir.empty()) {
-    posix_spawn_file_actions_addchdir_np(&fa, appdir.c_str());
-  }
-  posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "/dev/null", O_RDONLY,
-                                   0);
-  posix_spawn_file_actions_addopen(&fa, STDOUT_FILENO, "stdout",
-                                   O_WRONLY | O_CREAT | O_APPEND, 0666);
-  posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "stderr",
-                                   O_WRONLY | O_CREAT | O_APPEND, 0666);
-
-  std::vector<std::string> env;
-  for (char **e = environ; *e != nullptr; e++) {
-    env.emplace_back(*e);
-  }
-  env.push_back("PATH=" + path);
-  std::vector<char *> envp_v;
-  for (auto &e : env) {
-    envp_v.push_back(const_cast<char *>(e.c_str()));
-  }
-  envp_v.push_back(nullptr);
-
   pid_t pid = 0;
   int rc = 0;
   bool already_up = false;
@@ -121,14 +95,28 @@ static void respawn(server &srv, const std::string &path) {
     if (srv.pid != 0 && alive(srv.pid)) {
       already_up = true;
     } else {
-      rc = posix_spawnp(&pid, srv.servername, &fa, nullptr,
-                        const_cast<char *const *>(&argv[0]), envp_v.data());
+      pid = fork();
+      if (pid == 0) {
+        if (!appdir.empty() && chdir(appdir.c_str()) == -1) {
+          _exit(127);
+        }
+        if (freopen("/dev/null", "r", stdin) == nullptr ||
+            freopen("stdout", "a", stdout) == nullptr ||
+            freopen("stderr", "a", stderr) == nullptr) {
+          _exit(127);
+        }
+        setenv("PATH", path.c_str(), 1);
+        execvp(srv.servername, const_cast<char *const *>(&argv[0]));
+        _exit(127);
+      }
+      if (pid < 0) {
+        rc = errno;
+      }
       if (rc == 0) {
         srv.pid = pid;
       }
     }
   }
-  posix_spawn_file_actions_destroy(&fa);
   if (already_up) {
     return;
   }
