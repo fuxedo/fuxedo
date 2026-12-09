@@ -538,9 +538,22 @@ static void t_client_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   bool self_only = (flags & MIB_SELF) != 0 && selfpid != 0;
 
   FLDOCC32 oc = 0;
+  auto servers = m.servers();
   for (size_t i = 0; i < accessers->len; i++) {
     auto &acc = accessers[i];
     if (!acc.valid()) {
+      continue;
+    }
+    // servers run on client slots internally, but the platform keeps
+    // them out of T_CLIENT (pinned on 12.2.2)
+    bool is_server = false;
+    for (size_t j = 0; j < servers->len; j++) {
+      if (servers[j].pid == acc.pid) {
+        is_server = true;
+        break;
+      }
+    }
+    if (is_server) {
       continue;
     }
     if (self_only && acc.pid != selfpid) {
