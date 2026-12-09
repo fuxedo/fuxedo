@@ -490,6 +490,7 @@ size_t mib::make_accesser(pid_t pid, const char *cltname,
   }
   auto &accesser = accessers().at(at);
   accesser.rpid_timeout = INVALID_TIME;
+  accesser.login = std::chrono::steady_clock::now();
   accesser.pid = pid;
   checked_copy(cltname != nullptr ? cltname : "", accesser.cltname);
   checked_copy(usrname != nullptr ? usrname : "", accesser.usrname);

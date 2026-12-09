@@ -3,8 +3,10 @@
 
 #include <clara.hpp>
 #include <cstdlib>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <pwd.h>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -291,21 +293,35 @@ static void do_printserver() {
 }
 
 static void do_printgroup() {
-  fux::fml32buf in, out;
-  in.put(TA_CLASS, 0, "T_GROUP");
-  in.put(TA_OPERATION, 0, "GET");
-  tpadmcall(in.ptr(), out.ptrptr(), 0);
+  auto &m = getmib();
+  auto lock = m.data_lock();
+  auto groups = m.groups();
 
-  std::cout << "Group Name    ID   LMID       State" << std::endl;
-  std::cout << "----------    --   ----       -----" << std::endl;
-  for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
-    std::cout << std::left << std::setw(13)
-              << out.get<std::string>(TA_SRVGRP, oc) << " " << std::right
-              << std::setw(4) << out.get<long>(TA_GRPNO, oc) << "  "
-              << std::left << std::setw(10)
-              << out.get<std::string>(TA_LMID, oc, "") << " "
-              << out.get<std::string>(TA_STATE, oc, "") << std::endl;
+  std::cout << "\nServer group parameters:\n" << std::endl;
+  bool first = true;
+  for (size_t i = 0; i < groups->len; i++) {
+    auto &grp = groups[i];
+    if (grp.srvgrp[0] == '\0') {
+      continue;
+    }
+    if (!first) {
+      std::cout << std::endl;
+    }
+    first = false;
+    std::cout << std::right << std::setw(27) << "Group Name" << ": "
+              << grp.srvgrp << std::endl;
+    std::cout << std::right << std::setw(27) << "Group Number" << ": "
+              << grp.grpno << std::endl;
+    if (grp.tmsname[0] != '\0') {
+      std::cout << std::right << std::setw(27) << "Group Options" << ": RM"
+                << std::endl;
+    }
+    std::cout << std::right << std::setw(27) << "Primary Machine" << ": "
+              << m.mach().lmid << std::endl;
+    std::cout << std::right << std::setw(27) << "Current Machine" << ": "
+              << m.mach().lmid << std::endl;
   }
+  std::cout << std::endl;
 }
 
 static void do_printrm() {
@@ -334,19 +350,29 @@ static void do_printclient() {
   auto &m = getmib();
   auto lock = m.data_lock();
   auto accessers = m.accessers();
-  std::cout << "PID       Client Name        User Name          Reply Q"
+  // the platform table; Time is h:mm:ss since connect, the Status and
+  // per-client transaction tallies are not tracked per client
+  std::cout << "     LMID         User Name       Client Name    Time    "
+               "Status  Bgn/Cmmt/Abrt"
             << std::endl;
-  std::cout << "---       -----------        ---------          -------"
+  std::cout << "--------------- --------------- --------------- -------- "
+               "------- -------------"
             << std::endl;
   for (size_t i = 0; i < accessers->len; i++) {
     auto &acc = accessers[i];
     if (!acc.valid()) {
       continue;
     }
-    std::cout << std::left << std::setw(10) << acc.pid << " "
-              << std::left << std::setw(18) << acc.cltname << " "
-              << std::left << std::setw(18) << acc.usrname << " "
-              << acc.rpid << std::endl;
+    auto secs = std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::steady_clock::now() - acc.login)
+                    .count();
+    char since[32];
+    snprintf(since, sizeof since, "%ld:%02ld:%02ld", secs / 3600,
+             (secs / 60) % 60, secs % 60);
+    std::cout << std::left << std::setw(16) << m.mach().lmid
+              << std::setw(16) << acc.usrname << std::setw(17) << acc.cltname
+              << std::setw(8) << since << std::setw(7) << "IDLE" << " "
+              << "0/0/0" << std::endl;
   }
 }
 
@@ -354,35 +380,39 @@ static void do_printroute() {
   auto &m = getmib();
   auto lock = m.data_lock();
   auto routings = m.routings();
-  std::cout << "Routing Name    Field          Buffer Type      Ranges"
-            << std::endl;
-  std::cout << "------------    -----          -----------      ------"
-            << std::endl;
+  bool any = false;
+  for (size_t i = 0; i < routings->len; i++) {
+    if (routings[i].name[0] != '\0') {
+      any = true;
+      break;
+    }
+  }
+  if (!any) {
+    // the platform prints nothing at all when no routes exist
+    return;
+  }
+  std::cout << "Routing Name Type     Field       Ranges" << std::endl;
+  std::cout << "------------ ----     -----       ------" << std::endl;
   for (size_t i = 0; i < routings->len; i++) {
     auto &r = routings[i];
     if (r.name[0] == '\0') {
       continue;
     }
-    std::cout << std::left << std::setw(15) << r.name << " "
-              << std::left << std::setw(14) << r.field << " "
-              << std::left << std::setw(16) << r.buftype << " " << r.ranges
-              << std::endl;
+    std::cout << std::left << std::setw(12) << clip(r.name, 12) << " "
+              << std::left << std::setw(8) << "SERVICE" << " "
+              << std::left << std::setw(11) << clip(r.field, 11) << " "
+              << r.ranges << std::endl;
   }
 }
 
 static void do_printnet() {
-  // single-machine domains have no inter-machine links; the shape
-  // matches the platform's SHM output: the machine row, no peers
-  auto &m = getmib();
-  std::cout << std::left << std::setw(30) << m.mach().lmid
-            << "Connected To:  msgs sent    msgs received" << std::endl;
+  // single-machine SHM domains have no network LMIDs; the platform
+  // says so with a leading tab and nothing else
+  std::cout << "\tNo network LMIDs available" << std::endl;
 }
 
 static void do_printinterface() {
-  // no CORBA interfaces exist in fuxedo; an empty listing, like the
-  // platform prints for a domain without them
-  std::cout << "Interface Name        # Done" << std::endl;
-  std::cout << "--------------        ------" << std::endl;
+  // no CORBA interfaces exist; the platform prints nothing at all
 }
 
 static void do_printservice(const std::string &args) {
@@ -401,13 +431,12 @@ static void do_printservice(const std::string &args) {
   auto ads = m.advertisements();
   auto services = m.services();
   auto servers = m.servers();
-  auto queues = m.queues();
 
-  std::cout << "Service Name Routine Name Prog Name  Grp Name ID    "
-               "Machine   # Done # Queued  Status"
+  std::cout << "Service Name Routine Name Prog Name  Grp Name  ID    "
+               "Machine  # Done Status"
             << std::endl;
-  std::cout << "------------ ------------ ---------  -------- -----    "
-               "-------   ------ --------   ------"
+  std::cout << "------------ ------------ ---------  --------  --    "
+               "-------  ------ ------"
             << std::endl;
   for (size_t i = 0; i < ads->len; i++) {
     auto &ad = ads.at(i);
@@ -415,6 +444,11 @@ static void do_printservice(const std::string &args) {
       continue;
     }
     auto &service = services.at(ad.service);
+    // the platform keeps its internal .TM* services (.TMIB, .TM,
+    // .TMEVT) out of psc
+    if (strncmp(service.servicename, ".TM", 3) == 0) {
+      continue;
+    }
     if (!want.empty() && want != service.servicename) {
       continue;
     }
@@ -422,27 +456,19 @@ static void do_printservice(const std::string &args) {
     auto grpidx = m.find_group(srv.grpno);
     const char *grp =
         grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
-    auto &q = queues.at(ad.queue);
-    long nqueued = 0;
-    if (q.msqid >= 0) {
-      struct msqid_ds ds;
-      if (msgctl(q.msqid, IPC_STAT, &ds) == 0) {
-        nqueued = (long)ds.msg_qnum;
-      }
-    }
     // the platform's Status column speaks AVAIL/SUS, not the MIB's
     // ACT/INA: a suspended advertisement reads SUS either way
     const char *status =
         (ad.state == state_t::ACTive && !ad.suspended) ? "AVAIL" : "SUS";
     std::cout << std::left << std::setw(12)
               << clip(service.servicename, 12) << " " << std::left
-              << std::setw(12) << clip(service.servicename, 12) << " "
-              << std::left << std::setw(10) << clip(srv.servername, 10)
-              << " " << std::left << std::setw(8) << clip(grp, 8) << " "
-              << std::right << std::setw(4) << (long)srv.srvid << "  "
-              << std::left << std::setw(9) << clip(m.mach().lmid, 9) << " "
-              << std::right << std::setw(6) << ad.numreq << " " << std::right
-              << std::setw(9) << nqueued << "  " << status << std::endl;
+              << std::setw(12) << clip(service.servicename, 12) << "  "
+              << std::left << std::setw(9) << clip(srv.servername, 9, false)
+              << "  " << std::left << std::setw(8) << clip(grp, 8) << "  "
+              << std::right << std::setw(2) << (long)srv.srvid << "    "
+              << std::left << std::setw(7) << clip(m.mach().lmid, 7) << "  "
+              << std::right << std::setw(6) << ad.numreq << " " << status
+              << std::endl;
   }
 }
 
@@ -876,15 +902,14 @@ static void do_printqueue() {
     }
     std::cout << std::left << std::setw(14)
               << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
-              << " " << std::left << std::setw(9)
-              << clip(out.get<std::string>(TA_RQADDR, oc), 11) << " "
-              << std::right << std::setw(9) << out.get<long>(TA_SERVERCNT, oc)
-              << " " << std::right << std::setw(9)
-              << out.get<long>(TA_WKQUEUED, oc) << " " << std::right
-              << std::setw(9) << out.get<long>(TA_NQUEUED, oc) << " "
-              << std::right << std::setw(9) << 0 << "     " << std::left
-              << std::setw(8) << clip(out.get<std::string>(TA_LMID, oc), 8)
-              << std::endl;
+              << " " << std::left << std::setw(11)
+              << clip(rqaddr, 11) << std::right << std::setw(8)
+              << out.get<long>(TA_SERVERCNT, oc) << std::setw(10)
+              << out.get<long>(TA_WKQUEUED, oc) << std::setw(10)
+              << out.get<long>(TA_NQUEUED, oc) << std::setw(10) << std::fixed
+              << std::setprecision(1) << 0.0f << std::defaultfloat
+              << "    " << std::right << std::setw(7)
+              << clip(out.get<std::string>(TA_LMID, oc, ""), 7) << std::endl;
   }
 }
 
@@ -926,7 +951,15 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
     // command errors after a good attach keep the session alive
     if (!g_config) {
       try {
-        getmib();
+        auto &m = getmib();
+        // the platform lists its own admin session among the domain's
+        // clients; a read-only attach stays invisible
+        if (!g_readonly) {
+          auto lock = m.data_lock();
+          struct passwd *pw = getpwuid(getuid());
+          m.make_accesser(getpid(), "tmadmin",
+                          pw != nullptr ? pw->pw_name : "");
+        }
       } catch (const std::exception &e) {
         std::cerr << "tmadmin: " << e.what() << std::endl;
         return 1;
@@ -1045,6 +1078,17 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
   } catch (const std::exception &e) {
     std::cerr << e.what() << std::endl;
     return -1;
+  }
+
+  if (!g_config && !g_readonly) {
+    auto &m = getmib();
+    auto lock = m.data_lock();
+    auto accessers = m.accessers();
+    for (size_t i = 0; i < accessers->len; i++) {
+      if (accessers[i].pid == getpid()) {
+        accessers[i].invalidate();
+      }
+    }
   }
 
   return 0;

@@ -34,6 +34,19 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- The tmadmin print family follows the platform layouts pinned on
+  12.2.2: printqueue column widths and right-justified counters,
+  printclient as the LMID/User/Client/Time/Status/Bgn-Cmmt-Abrt table
+  (tmadmin lists its own session, like the platform; Time is real,
+  Status and the per-client tallies are not tracked per client),
+  printgroup as the per-group parameter block, printroute with the
+  Type column (SERVICE) and nothing at all when no routes exist,
+  printnet and printinterface silent in a single-machine domain.
+- tmadmin psc matches the platform table: internal .TM* services
+  (.TMIB, .TM, .TMEVT) no longer appear, the gratuitous "# Queued"
+  column is gone, and the column widths and spacing follow the
+  platform layout pinned on 12.2.2 (Prog 9 silent-truncate, ID 2,
+  Machine 7).
 - tmadmin psr/pq queue addresses match the platform layout: generated
   request queues are named with five-digit zero-padded group and server
   ids (00001.00010), and the BBL queue is the IPCKEY in decimal, not
