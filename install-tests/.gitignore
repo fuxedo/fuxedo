@@ -48,6 +48,9 @@ core
 /tpadvertise/client
 /tpadvertise/server
 /tpadvertise/admin.out
+/clopt/cloptsrv
+/clopt/client
+/clopt/admin.out
 /tpcall/client
 /tpcall/server
 /tpforward/client
