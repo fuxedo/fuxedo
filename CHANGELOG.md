@@ -34,6 +34,26 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- tmboot and the BBL respawn no longer fail every server when APPDIR
+  is a colon-separated search list (the platform idiom:
+  APPDIR="$HOME/domain:$ROOT/bin:$ROOT/lib"): exec still searches
+  every component, and the process working directory is the FIRST
+  component, not the literal colon string. A cardsuite suite that
+  boots Python servers from such an APPDIR saw every exec fail with
+  no ULOG line before this.
+- qmadmin tokenization keeps quoted empty arguments (qspacecreate
+  ... "" 'y' 16): the empty string is a real argument, so the
+  positional answers no longer shift and the "Blocking factor" prompt
+  cannot swallow the next script line.
+- qspacecreate leaves the freshly created space open, like the
+  platform, so a qcreate right after qspacecreate works without an
+  explicit qopen.
+- A stale bulletin board from a killed domain or an older build no
+  longer bricks the next boot with a bare "shmget failed: Invalid
+  argument": an unattached board with the same key is removed and
+  recreated, and a board that blocks (still attached, smaller than
+  this build's layout, or owned by another uid) produces an error
+  naming the key, the sizes, the owner, and the ipcrm command.
 - Server processes no longer appear in tmadmin pclt or MIB T_CLIENT:
   they run on internal client slots, and the platform keeps them out of
   the client listing (pinned on 12.2.2, where a two-RM domain's pclt

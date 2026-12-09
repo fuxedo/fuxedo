@@ -44,6 +44,7 @@ std::vector<std::string> tokenize(const std::string &line) {
   std::vector<std::string> out;
   std::string cur;
   char quote = 0;
+  bool quoted = false;  // a quoted empty ("") is still a real argument
   for (char c : line) {
     if (quote != 0) {
       if (c == quote) {
@@ -53,16 +54,20 @@ std::vector<std::string> tokenize(const std::string &line) {
       }
     } else if (c == '\'' || c == '"') {
       quote = c;
+      quoted = true;
     } else if (::isspace(static_cast<unsigned char>(c))) {
-      if (!cur.empty()) {
+      if (!cur.empty() || quoted) {
         out.push_back(cur);
         cur.clear();
+        quoted = false;
       }
     } else {
       cur += c;
     }
   }
-  if (!cur.empty()) out.push_back(cur);
+  if (!cur.empty() || quoted) {
+    out.push_back(cur);
+  }
   return out;
 }
 
@@ -231,6 +236,10 @@ void cmd_qspacecreate(const std::vector<std::string> &args) {
       std::cout << "...................." << std::endl;
     }
     std::cout << "Queue space " << name << " created" << std::endl;
+    // the platform leaves a freshly created space open, so a qcreate
+    // right after qspacecreate works without an explicit qopen
+    current_qspace = name;
+    current_queue.clear();
   } catch (const std::exception &e) {
     std::cout << "QMEOS: " << e.what() << std::endl;
   }

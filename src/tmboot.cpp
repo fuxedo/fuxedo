@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "compat.h"
+
 #include <sys/wait.h>
 #include <unistd.h>
 #include <cstdlib>
@@ -69,8 +71,10 @@ static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
 
       // servers run with APPDIR as the working directory, like the
       // platform: relative paths in services (and the stdout/stderr
-      // capture files below) resolve there
-      if (m.mach().appdir[0] != '\0' && chdir(m.mach().appdir) == -1) {
+      // capture files below) resolve there; APPDIR may be a colon
+      // search list, the first component is the working directory
+      auto cwd = fux::compat::first_appdir(m.mach().appdir);
+      if (!cwd.empty() && chdir(cwd.c_str()) == -1) {
         exit(-1);
       }
       if (freopen("/dev/null", "r", stdin) == nullptr ||
