@@ -34,6 +34,11 @@ All notable changes to Fuxedo are documented here. The format follows
   the live kernel queue depth instead of zeros.
 
 ### Fixed
+- CLOPT -s service:function advertises native and Python services with the
+  correct service and routine names, including a dynamic PY-only dispatch
+  table with no tpsvrinit advertisement.
+- Duplicate field numbers resolve to the last definition in the field
+  table, matching the book and platform behavior.
 - BBL respawn uses fork/execvp, keeping APPDIR-aware restarts working on
   older glibc without posix_spawn chdir actions.
 - tmboot replaces inherited PATH and LD_LIBRARY_PATH with the machine

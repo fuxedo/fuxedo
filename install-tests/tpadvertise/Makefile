@@ -7,6 +7,7 @@ check: server client tuxconfig
 	printf 'psr\npsc\nq\n' | tmadmin -r > admin.out
 	grep -q '^SERVICE ' admin.out
 	grep -q '^SECOND       SERVICE' admin.out
+	grep -q '^ALIASED      SERVICE' admin.out
 	grep -q '#S.00001.00001' admin.out
 	./client
 	tmshutdown -y

@@ -957,16 +957,24 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
   // looked up in the dispatch table the way the platform's generated
   // main does; names already advertised via -A are skipped
   for (auto &name : services) {
+    auto colon = name.find(':');
+    auto svcname = name.substr(0, colon);
+    auto func = colon == std::string::npos ? "" : name.substr(colon + 1);
     struct tmdsptchtbl_t *rec = tmsvrargs->tmdsptchtbl;
     bool found = false;
-    while (rec->svcname != nullptr && strlen(rec->svcname) > 0) {
-      if (name == rec->svcname) {
-        if (main_ptr->advertisements.find(rec->svcname) ==
+    bool dynamic_only = rec->svcname != nullptr && rec->svcname[0] == '\0' &&
+                        rec[1].svcname == nullptr;
+    while (rec->svcname != nullptr) {
+      bool function_match = !func.empty() && rec->funcname != nullptr &&
+                            func == rec->funcname;
+      if ((dynamic_only || svcname == rec->svcname || function_match) &&
+          (func.empty() || function_match)) {
+        if (main_ptr->advertisements.find(svcname.c_str()) ==
             main_ptr->advertisements.end()) {
-          if (tpadvertise(const_cast<char *>(rec->svcname), rec->svcfunc) ==
+          if (tpadvertise(const_cast<char *>(svcname.c_str()), rec->svcfunc) ==
               -1) {
             userlog("Failed to advertise service %s / function %s : %s",
-                    rec->svcname, rec->funcname, tpstrerror(tperrno));
+                    name.c_str(), rec->funcname, tpstrerror(tperrno));
             return -1;
           }
         }
