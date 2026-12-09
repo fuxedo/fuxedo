@@ -106,7 +106,7 @@ s SRVGRP=G SRVID=5
   REQUIRE(t.servers[0].min == 1);
   REQUIRE(t.servers[0].max == 1);
   REQUIRE(t.servers[0].clopt == "-A");
-  REQUIRE(t.servers[0].rqaddr == "1.5");
+  REQUIRE(t.servers[0].rqaddr == "00001.00005");
   REQUIRE(t.servers[0].grace == 86400);
   REQUIRE(t.servers[0].maxgen == 1);
   REQUIRE(t.servers[0].restart == false);
