@@ -110,8 +110,8 @@ struct Fbfr32fields {
     field_table_parser p(fields);
     p.parse();
     for (auto field : p.fields()) {
-      id_to_name.insert(make_pair(Fldno32(field.fieldid), field.name));
-      name_to_id.insert(make_pair(field.name, field.fieldid));
+      id_to_name[Fldno32(field.fieldid)] = field.name;
+      name_to_id[field.name] = field.fieldid;
     }
 
     return true;

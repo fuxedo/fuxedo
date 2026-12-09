@@ -12,6 +12,7 @@
 #include <climits>
 #include <cfloat>
 #include <vector>
+#include <filesystem>
 
 #include <fstream>
 
@@ -1982,6 +1983,34 @@ TEST_CASE("field tables", "[fml32]") {
   REQUIRE(Fname32(Fmkfldid32(FLD_CHAR, 11)) == std::string("FCHAR"));
   REQUIRE(Fname32(Fmkfldid32(FLD_LONG, 21)) == std::string("FLONG"));
   REQUIRE(Fname32(Fmkfldid32(FLD_FML32, 31)) == std::string("FFML32"));
+}
+
+TEST_CASE("duplicate field numbers resolve to the last name", "[fml32]") {
+  namespace fs = std::filesystem;
+  auto dir = fs::absolute("tmp");
+  fs::create_directories(dir);
+  auto file = dir / ("duplicate-fields-" + std::to_string(getpid()));
+  {
+    std::ofstream out(file);
+    out << "*base 6000\nDUPENUMBER1 100 long\nDUPENUMBER2 100 long\n";
+  }
+  auto olddir = getenv("FLDTBLDIR32");
+  auto oldtables = getenv("FIELDTBLS32");
+  setenv("FLDTBLDIR32", dir.c_str(), 1);
+  setenv("FIELDTBLS32", file.filename().c_str(), 1);
+  Fidnm_unload32();
+  Fnmid_unload32();
+
+  auto first = Fldid32(DECONST("DUPENUMBER1"));
+  auto second = Fldid32(DECONST("DUPENUMBER2"));
+  REQUIRE(first == second);
+  REQUIRE(std::string(Fname32(first)) == "DUPENUMBER2");
+
+  setenv("FLDTBLDIR32", olddir, 1);
+  setenv("FIELDTBLS32", oldtables, 1);
+  Fidnm_unload32();
+  Fnmid_unload32();
+  fs::remove(file);
 }
 
 TEST_CASE("field table reload", "[fml32]") {
