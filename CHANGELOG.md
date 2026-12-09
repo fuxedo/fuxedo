@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.19] - 2026-12-09
 
 ### Added
 - Per-advertisement request counters in the bulletin board, bumped in
