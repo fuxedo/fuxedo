@@ -23,6 +23,7 @@ check:
 	make -C txnull
 	make -C qmtx
 	make -C restart
+	make -C appdir
 	make -C qsample
 	make -C bbl
 	make -C flags
@@ -45,7 +46,7 @@ check:
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
               tpadvertise tpforward mssq blocktime bbl eventbr flags \
-              callinfo routing thrinit
+              callinfo routing thrinit appdir
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
 # run without an attached bulletin board, which wedges the boot-oriented
@@ -88,6 +89,7 @@ clean:
 	make -C txnull clean
 	make -C qmtx clean
 	make -C restart clean
+	make -C appdir clean
 	make -C qsample clean
 	make -C bbl clean
 	make -C flags clean

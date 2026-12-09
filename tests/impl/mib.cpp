@@ -2,8 +2,10 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <catch.hpp>
+#include <cerrno>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
 
 #include <tpadm.h>
 
@@ -196,4 +198,98 @@ TEST_CASE("tpadmcall allows the reply in the request buffer", "[mib]") {
   char *st = Ffind32(out, TA_STATUS, 0, nullptr);
   REQUIRE((st == nullptr ||
            std::string(st).find("TA_CLASS") == std::string::npos));
+}
+
+namespace {
+
+struct shm_segment {
+  int id;
+  key_t key_;
+  void *addr = nullptr;
+
+  explicit shm_segment(size_t size) {
+    key_t candidate = 0x5f000000 | ((getpid() & 0xffff) << 4);
+    do {
+      key_ = candidate++;
+      id = shmget(key_, size, 0600 | IPC_CREAT | IPC_EXCL);
+    } while (id == -1 && errno == EEXIST);
+    REQUIRE(id >= 0);
+  }
+
+  ~shm_segment() {
+    if (addr != nullptr) {
+      shmdt(addr);
+    }
+    if (id >= 0) {
+      shmctl(id, IPC_RMID, nullptr);
+    }
+  }
+
+  key_t key() const { return key_; }
+
+  void attach() {
+    addr = shmat(id, nullptr, 0);
+    REQUIRE(addr != reinterpret_cast<void *>(-1));
+  }
+};
+
+fux::cfg::domain shm_domain(key_t key) {
+  fux::cfg::domain domain;
+  domain.ipckey = key;
+  domain.maxservers = 5;
+  domain.maxservices = 5;
+  domain.maxgroups = 5;
+  domain.maxqueues = 5;
+  return domain;
+}
+
+struct board {
+  mib m;
+
+  explicit board(const fux::cfg::domain &domain) : m(domain) {}
+
+  ~board() {
+    auto mem = m.operator->();
+    try {
+      m.remove();
+    } catch (...) {
+    }
+    shmdt(mem);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("an unattached undersized bulletin board is replaced", "[mib]") {
+  shm_segment old(64);
+  auto domain = shm_domain(old.key());
+  auto old_id = old.id;
+
+  board current(domain);
+  old.id = -1;
+
+  int current_id = shmget(domain.ipckey, 0, 0);
+  REQUIRE(current_id >= 0);
+  REQUIRE(current_id != old_id);
+  shmid_ds ds = {};
+  REQUIRE(shmctl(current_id, IPC_STAT, &ds) == 0);
+  REQUIRE(ds.shm_segsz == mib::needed(domain));
+}
+
+TEST_CASE("an attached undersized segment is never removed", "[mib]") {
+  shm_segment existing(64);
+  auto domain = shm_domain(existing.key());
+  existing.attach();
+
+  try {
+    board unexpected(domain);
+    FAIL("an attached segment must block bulletin board creation");
+  } catch (const std::system_error &e) {
+    REQUIRE(e.code().value() == EINVAL);
+  }
+
+  REQUIRE(shmget(domain.ipckey, 0, 0) == existing.id);
+  shmid_ds ds = {};
+  REQUIRE(shmctl(existing.id, IPC_STAT, &ds) == 0);
+  REQUIRE(ds.shm_nattch == 1);
 }
