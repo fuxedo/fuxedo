@@ -6,6 +6,8 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- FML16 system fields resolve through udataobj/Usysflds instead of a
+  hard-coded table, matching the field file shipped by the platform.
 - Bundled executables locate libfuxedo through ORIGIN/../lib instead of a
   host-specific RPATH, so boot tools and application servers cannot load
   different fuxedo builds from the same bundle.

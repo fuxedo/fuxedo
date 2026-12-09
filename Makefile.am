@@ -307,7 +307,7 @@ src_tmipcrm_LDADD = src/libfuxedo.la
 src_tmipcrm_DEPENDENCIES = src/libfuxedo.la
 
 udataobjdir = $(prefix)/udataobj
-udataobj_DATA = RM include/tpadm udataobj/Usysfl32
+udataobj_DATA = RM include/tpadm udataobj/Usysfl32 udataobj/Usysflds
 
 fux.env: $(srcdir)/fux.env.in
 	sed 's,[@]prefix[@],$(prefix),g' $(srcdir)/fux.env.in > $@
