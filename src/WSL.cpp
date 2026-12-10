@@ -40,6 +40,7 @@
 #include "trx.h"
 #include "wire.h"
 #include "servermain.h"
+#include "jsl.h"
 
 namespace {
 
@@ -65,6 +66,20 @@ std::unique_ptr<fux::link::security> sec;
 std::map<int, wslink> links;
 steady::time_point now;
 size_t max_clients = 0;  // 0 = unlimited (WSL -x or machine MAXWSCLIENTS)
+bool jolt_listener = false;
+
+void listener_log(const char *format) {
+  std::string message = jolt_listener ? "JSL: " : "WSL: ";
+  message += format;
+  userlog("%s", message.c_str());
+}
+
+template <typename... Args>
+void listener_log(const char *format, Args... args) {
+  std::string message = jolt_listener ? "JSL: " : "WSL: ";
+  message += format;
+  userlog(message.c_str(), args...);
+}
 
 // transaction control operations (mirrors the client's wire constants)
 constexpr uint16_t kTxBegin = 0;
@@ -102,7 +117,7 @@ void rollback_tx(wslink &l) {
     auto &tbl = getmib().transactions();
     tbl.end(tbl.find(xid));
   } catch (const std::exception &e) {
-    userlog("WSL: transaction rollback failed: %s", e.what());
+    listener_log("transaction rollback failed: %s", e.what());
   }
   l.tx.clear();
   l.tx_timeout = 0;
@@ -168,7 +183,7 @@ void handle_login(int fd, fux::link::frame &f) {
     }
   }
   if (max_clients > 0 && logged_in >= max_clients) {
-    userlog("WSL: client limit %zu reached, refusing %s", max_clients,
+    listener_log("client limit %zu reached, refusing %s", max_clients,
             cltname.c_str());
     std::vector<char> ack;
     fux::wire::writer w(ack);
@@ -183,7 +198,7 @@ void handle_login(int fd, fux::link::frame &f) {
     l.cltname = cltname;
     l.cl = std::make_unique<client>(getmib());
   } catch (const std::exception &e) {
-    userlog("WSL: cannot create client context: %s", e.what());
+    listener_log("cannot create client context: %s", e.what());
     eng.cut(fd);
     return;
   }
@@ -193,7 +208,7 @@ void handle_login(int fd, fux::link::frame &f) {
   w.u32(static_cast<uint32_t>(getmib().mach().scanunit_ms));
   w.u32(getmib().mach().scanunit_ms_units != 0 ? 1 : 0);
   send_frame(fd, fux::link::login, std::move(ack));
-  userlog("WSL: client %s logged in on fd %d", cltname.c_str(), fd);
+  listener_log("client %s logged in on fd %d", cltname.c_str(), fd);
 }
 
 void handle_request(int fd, fux::link::frame &f) {
@@ -227,6 +242,7 @@ void handle_request(int fd, fux::link::frame &f) {
     w.u32(static_cast<uint32_t>(rval));
     w.u64(0);
     w.bytes(dummy.data(), dummy.size());
+    w.u32(static_cast<uint32_t>(tperrordetail(0)));
     send_frame(fd, fux::link::reply, std::move(reply));
   };
   if (buf == nullptr) {
@@ -250,7 +266,7 @@ void handle_request(int fd, fux::link::frame &f) {
   bool intx = (flags & TPTRAN) != 0;
   if (intx && gtrid != l.tx) {
     // a client may only run the transaction it began on this connection
-    userlog("WSL: transactional request for %s refused (%s)", svc.c_str(),
+    listener_log("transactional request for %s refused (%s)", svc.c_str(),
             gtrid.empty() ? "no transaction id"
                           : "unknown transaction for this connection");
     tpfree(buf);
@@ -265,11 +281,11 @@ void handle_request(int fd, fux::link::frame &f) {
   if (intx) {
     try {
       fux::tx_adopt(fux::to_xid(gtrid));
-      userlog("WSL: %s runs in transaction %s (level %d)", svc.c_str(),
+      listener_log("%s runs in transaction %s (level %d)", svc.c_str(),
               gtrid.c_str(), fux::tx::transactional() ? 1 : 0);
     } catch (const std::exception &e) {
       tpfree(buf);
-      userlog("WSL: cannot adopt transaction for %s: %s", svc.c_str(),
+      listener_log("cannot adopt transaction for %s: %s", svc.c_str(),
               e.what());
       refuse(TPEABORT);
       return;
@@ -337,7 +353,7 @@ void handle_txctl(int fd, fux::link::frame &f) {
     try {
       getmib().transactions().start(xid);
     } catch (const std::exception &e) {
-      userlog("WSL: cannot start transaction: %s", e.what());
+      listener_log("cannot start transaction: %s", e.what());
       ack(TPESYSTEM, "");
       return;
     }
@@ -366,7 +382,7 @@ void handle_txctl(int fd, fux::link::frame &f) {
     try {
       committed = fux::tm::drive(&xid);
     } catch (const std::exception &e) {
-      userlog("WSL: transaction drive failed: %s", e.what());
+      listener_log("transaction drive failed: %s", e.what());
     }
     try {
       auto &tbl = getmib().transactions();
@@ -383,7 +399,7 @@ void handle_txctl(int fd, fux::link::frame &f) {
     try {
       fux::tm::coordinate(&xid, fux::tm::rollback);
     } catch (const std::exception &e) {
-      userlog("WSL: rollback failed: %s", e.what());
+      listener_log("rollback failed: %s", e.what());
     }
     try {
       auto &tbl = getmib().transactions();
@@ -426,23 +442,27 @@ void drain_replies() {
       }
       int cd = 0;
       long len = 0;
-      if (l.cl->tpgetrply(&cd, &buf, &len, TPNOBLOCK | TPGETANY) == -1) {
-        if (tperrno != TPEBLOCK && tperrno != TPEPROTO) {
-          userlog("WSL: drain fd=%d tpgetrply failed tperrno=%d", fd,
-                  tperrno);
+      int getrc = l.cl->tpgetrply(&cd, &buf, &len, TPNOBLOCK | TPGETANY);
+      long rval = TPMINVAL;
+      if (getrc == -1) {
+        if (tperrno == TPEBLOCK) {
+          tpfree(buf);
+          break;
         }
         if (tperrno == TPEPROTO) {
           // pending and the client's descriptor set disagree: drop the
           // stale descriptors instead of spinning forever
-          userlog("WSL: fd=%d dropping %zu stale pending descriptors "
+          listener_log("fd=%d dropping %zu stale pending descriptors "
                   "(first %d)",
                   fd, l.pending.size(), *l.pending.begin());
           l.pending.clear();
           l.cdmap.clear();
+          tpfree(buf);
+          break;
         }
-        tpfree(buf);
-        break;  // nothing ready right now
+        rval = tperrno;
       }
+      long detail = tperrordetail(0);
       l.pending.erase(cd);
       uint32_t wire_cd = static_cast<uint32_t>(cd);
       auto m = l.cdmap.find(cd);
@@ -452,7 +472,6 @@ void drain_replies() {
       }
 
       long rcode = tpurcode;
-      long rval = TPMINVAL;
       std::vector<char> wire;
       if (!export_buf(buf, len, wire)) {
         rval = TPESYSTEM;
@@ -466,6 +485,7 @@ void drain_replies() {
       w.u32(static_cast<uint32_t>(rval));
       w.u64(static_cast<uint64_t>(rcode));
       w.bytes(wire.data(), wire.size());
+      w.u32(static_cast<uint32_t>(detail));
       send_frame(fd, fux::link::reply, std::move(reply));
     }
   }
@@ -480,7 +500,7 @@ void reap_expired_tx() {
     if (now - l.tx_started < std::chrono::seconds(l.tx_timeout)) {
       continue;
     }
-    userlog("WSL: transaction %s timed out after %us, rolling back",
+    listener_log("transaction %s timed out after %us, rolling back",
             l.tx.c_str(), l.tx_timeout);
     rollback_tx(l);
   }
@@ -516,17 +536,33 @@ bool split_nwaddr(const std::string &nwaddr, std::string &host, uint16_t &port) 
 
 }  // namespace
 
-static int wsl_svrinit(int argc, char *argv[]) {
+int wsl_server_init(int argc, char *argv[], bool jolt) {
+  jolt_listener = jolt;
   std::string naddr;
+  std::string secure_port;
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
       naddr = argv[++i];
-    } else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
+    } else if (!jolt && strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
       max_clients = std::stoul(argv[++i]);
+    } else if (strcmp(argv[i], "-s") == 0 && i + 1 < argc) {
+      secure_port = argv[++i];
+    }
+  }
+  if (!secure_port.empty()) {
+    if (naddr.empty()) {
+      naddr = "//0.0.0.0:" + secure_port;
+    } else {
+      auto colon = naddr.rfind(':');
+      if (colon == std::string::npos) {
+        listener_log("cannot combine listener address %s with -s", naddr.c_str());
+        return -1;
+      }
+      naddr = naddr.substr(0, colon + 1) + secure_port;
     }
   }
   if (naddr.empty()) {
-    userlog("WSL: no listener address, use CLOPT=\"-n //host:port --\"");
+    listener_log("no listener address, use CLOPT=\"-n //host:port --\"");
     return -1;
   }
   if (max_clients == 0) {
@@ -536,7 +572,7 @@ static int wsl_svrinit(int argc, char *argv[]) {
   std::string host;
   uint16_t port = 0;
   if (!split_nwaddr(naddr, host, port)) {
-    userlog("WSL: cannot parse listener address %s", naddr.c_str());
+    listener_log("cannot parse listener address %s", naddr.c_str());
     return -1;
   }
 
@@ -555,7 +591,7 @@ static int wsl_svrinit(int argc, char *argv[]) {
                                                   "wsl-" +
                                                       std::to_string(port));
     } catch (const std::exception &e) {
-      userlog("WSL: cannot set up link security: %s", e.what());
+      listener_log("cannot set up link security: %s", e.what());
       return -1;
     }
     eng.secure(sec.get());
@@ -563,10 +599,10 @@ static int wsl_svrinit(int argc, char *argv[]) {
   }
 
   if (eng.listen(host, port) == -1) {
-    userlog("WSL: cannot listen on %s", naddr.c_str());
+    listener_log("cannot listen on %s", naddr.c_str());
     return -1;
   }
-  userlog("WSL: listening on %s", naddr.c_str());
+  listener_log("listening on %s", naddr.c_str());
 
   // idle drive: a periodic timer interrupts the dispatch receive so
   // socket events and queued replies keep flowing
@@ -582,15 +618,19 @@ static int wsl_svrinit(int argc, char *argv[]) {
   return 0;
 }
 
-static void wsl_svrdone() {
+void wsl_server_done() {
   fux::poll_hook = nullptr;
   struct itimerval it = {};
   setitimer(ITIMER_REAL, &it, nullptr);
 }
 
+static int wsl_svrinit(int argc, char *argv[]) {
+  return wsl_server_init(argc, argv, false);
+}
+
 static struct tmdsptchtbl_t _tmdsptchtbl[] = {{NULL, NULL, NULL, 0, 0, NULL}};
 static struct tmsvrargs_t tmsvrargs =
-    fuxedo_server_args(nullptr, _tmdsptchtbl, false, wsl_svrinit, wsl_svrdone);
+    fuxedo_server_args(nullptr, _tmdsptchtbl, false, wsl_svrinit, wsl_server_done);
 static struct tmsvrargs_t *_tmgetsvrargs() { return &tmsvrargs; }
 
 extern "C" int _WSL_main(int argc, char **argv) {

@@ -6,6 +6,10 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [1.0.20] - 2026-12-10
 
 ### Added
+- The optional core Java API (--enable-jolt-java) installs as
+  udataobj/jolt/jolt.jar. JSL provides its name-based TLS bridge with
+  bulk-file service definitions, typed and nested FML32 occurrences, failed
+  application replies, and transaction propagation.
 - check-clean snapshots the sources into fresh out-of-tree build and install
   directories, with compiler and loader paths scrubbed. Python bindings are
   rebuilt locally and their loaded libraries and tool paths are verified
@@ -14,6 +18,10 @@ All notable changes to Fuxedo are documented here. The format follows
   parser as ud, with conversion support for every FML16 base type.
 
 ### Fixed
+- WSL forwards failed service replies with their payload, application code,
+  and error detail, and no longer requires a client certificate that its
+  client verification callback would accept unconditionally.
+- buildclient and buildserver accept positional source and object files.
 - T_SERVER GET and GETNEXT honor TA_STATE for live and offline reads;
   ACT on a stopped application returns zero rows, matching the platform.
 - tpenqueue and tpdequeue accept and forward TPNOTRAN, and accept

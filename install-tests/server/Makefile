@@ -56,7 +56,7 @@ server: server.c
 	buildserver -o $@ -f $< -s SERVICE -v -f "-Wl,--no-as-needed"
 
 defserver: defserver.c
-	buildserver -o $@ -f $< -s DEFSERVICE -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -s DEFSERVICE -v $< -f "-Wl,--no-as-needed"
 
 growsrv: growsrv.c
 	buildserver -o $@ -f $< -s GROWSERVICE -v -f "-Wl,--no-as-needed"
@@ -71,7 +71,7 @@ defmtserver: defmtserver.c
 	buildserver -t -o $@ -f $< -s DEFMTSERVICE -v -f "-Wl,--no-as-needed"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ $< -v -f "-Wl,--no-as-needed"
 tpforward_client: tpforward_client.c
 	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
 tpreturn_client: tpreturn_client.c

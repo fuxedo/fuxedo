@@ -16,6 +16,7 @@ namespace fux::wire {
 class writer {
  public:
   explicit writer(std::vector<char> &out) : b(out) {}
+  void u8(uint8_t v) { b.push_back(static_cast<char>(v)); }
   void u16(uint16_t v) {
     v = htons(v);
     const char *p = reinterpret_cast<const char *>(&v);
@@ -36,6 +37,9 @@ class writer {
   }
   void bytes(const void *p, size_t n) {
     u32(static_cast<uint32_t>(n));
+    raw(p, n);
+  }
+  void raw(const void *p, size_t n) {
     const char *c = static_cast<const char *>(p);
     b.insert(b.end(), c, c + n);
   }
@@ -47,6 +51,11 @@ class writer {
 class reader {
  public:
   reader(const std::vector<char> &v) : p(v.data()), n(v.size()) {}
+  bool u8(uint8_t &v) {
+    if (off + 1 > n) return false;
+    v = static_cast<uint8_t>(p[off++]);
+    return true;
+  }
   bool u16(uint16_t &v) {
     if (off + 2 > n) return false;
     memcpy(&v, p + off, 2);
@@ -76,11 +85,15 @@ class reader {
   }
   bool bytes(std::vector<char> &v) {
     uint32_t len;
-    if (!u32(len) || off + len > n) return false;
+    return u32(len) && raw(v, len);
+  }
+  bool raw(std::vector<char> &v, size_t len) {
+    if (off + len > n) return false;
     v.assign(p + off, p + off + len);
     off += len;
     return true;
   }
+  bool done() const { return off == n; }
 
  private:
   const char *p;

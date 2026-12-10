@@ -30,10 +30,11 @@ include_HEADERS = include/atmi.h include/xatmi.h \
 
 lib_LTLIBRARIES = src/libfuxedo.la
 
-noinst_HEADERS = src/compat.h src/tpmem.h src/fbfr16.h src/errors.h
+noinst_HEADERS = src/compat.h src/tpmem.h src/fbfr16.h src/errors.h src/joltwire.h src/jsl.h
 
 fuxedo_sources = \
 	src/BBL.cpp \
+	src/JSL.cpp \
 	src/GWADM.cpp \
 	src/GWTDOMAIN.cpp \
 	src/TMQFORWARD.cpp \
@@ -65,6 +66,7 @@ fuxedo_sources = \
 	src/fv32.cpp \
 	src/getopt.cpp \
 	src/ipc.cpp \
+	src/joltwire.cpp \
 	src/mem.cpp \
 	src/mib.cpp \
 	src/misc.cpp \
@@ -137,7 +139,7 @@ bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 s
                src/buildserver src/buildclient src/buildtms \
                src/tmboot src/tmshutdown \
                src/BBL src/TMS src/TMS_QM src/TMQUEUE src/TMQFORWARD src/GWADM \
-               src/GWTDOMAIN src/WSL src/TMUSREVT src/TMSYSEVT
+               src/GWTDOMAIN src/WSL src/JSL src/TMUSREVT src/TMSYSEVT
 
 src_qmadmin_SOURCES = src/toolwrapper.c
 src_qmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_qmadmin_main
@@ -229,6 +231,11 @@ src_WSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_WSL_main
 src_WSL_LDADD = src/libfuxedo.la
 src_WSL_DEPENDENCIES = src/libfuxedo.la
 
+src_JSL_SOURCES = src/toolwrapper.c
+src_JSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_JSL_main
+src_JSL_LDADD = src/libfuxedo.la
+src_JSL_DEPENDENCIES = src/libfuxedo.la
+
 src_tmadmin_SOURCES = src/toolwrapper.c
 src_tmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmadmin_main
 src_tmadmin_LDADD = src/libfuxedo.la
@@ -305,6 +312,62 @@ src_tmipcrm_SOURCES = src/toolwrapper.c
 src_tmipcrm_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmipcrm_main
 src_tmipcrm_LDADD = src/libfuxedo.la
 src_tmipcrm_DEPENDENCIES = src/libfuxedo.la
+
+JOLT_DIST_FILES = \
+	jolt/src/main/java/bea/jolt/ApplicationException.java \
+	jolt/src/main/java/bea/jolt/Definition.java \
+	jolt/src/main/java/bea/jolt/DefinitionException.java \
+	jolt/src/main/java/bea/jolt/EventException.java \
+	jolt/src/main/java/bea/jolt/JoltCodec.java \
+	jolt/src/main/java/bea/jolt/JoltDefAttrs.java \
+	jolt/src/main/java/bea/jolt/JoltDefinition.java \
+	jolt/src/main/java/bea/jolt/JoltException.java \
+	jolt/src/main/java/bea/jolt/JoltMessage.java \
+	jolt/src/main/java/bea/jolt/JoltParam.java \
+	jolt/src/main/java/bea/jolt/JoltRemoteService.java \
+	jolt/src/main/java/bea/jolt/JoltReply.java \
+	jolt/src/main/java/bea/jolt/JoltRepository.java \
+	jolt/src/main/java/bea/jolt/JoltRequest.java \
+	jolt/src/main/java/bea/jolt/JoltSession.java \
+	jolt/src/main/java/bea/jolt/JoltSessionAttributes.java \
+	jolt/src/main/java/bea/jolt/JoltTransaction.java \
+	jolt/src/main/java/bea/jolt/JoltView32.java \
+	jolt/src/main/java/bea/jolt/Message.java \
+	jolt/src/main/java/bea/jolt/MessageException.java \
+	jolt/src/main/java/bea/jolt/Request.java \
+	jolt/src/main/java/bea/jolt/ServiceException.java \
+	jolt/src/main/java/bea/jolt/Session.java \
+	jolt/src/main/java/bea/jolt/SessionException.java \
+	jolt/src/main/java/bea/jolt/SessionState.java \
+	jolt/src/main/java/bea/jolt/TofuTrustManager.java \
+	jolt/src/main/java/bea/jolt/Transaction.java \
+	jolt/src/main/java/bea/jolt/TransactionException.java \
+	jolt/src/main/java/bea/jolt/Transport.java \
+	jolt/src/main/java/bea/jolt/WslTransport.java \
+	jolt/src/test/java/bea/jolt/FakeTransportTest.java \
+	jolt/src/test/java/examples/BankAppClient.java \
+	jolt/src/test/java/examples/ExampleSuite.java \
+	jolt/src/test/java/examples/ToUpperClient.java \
+	jolt/Makefile jolt/tests/integration.py jolt/tests/example_server.c
+
+if BUILD_JOLT_JAVA
+JOLT_JAR = jolt/build/jolt.jar
+
+all-local: $(JOLT_JAR)
+
+jolt-force:
+
+$(JOLT_JAR): jolt-force
+	$(MAKE) -C $(top_srcdir)/jolt BUILD=$(abs_top_builddir)/jolt/build \
+		JAVAC="$(JAVAC)" JAR="$(JAR)" all
+
+check-local:
+	$(MAKE) -C $(top_srcdir)/jolt BUILD=$(abs_top_builddir)/jolt/build \
+		JAVA="$(JAVA)" JAVAC="$(JAVAC)" JAR="$(JAR)" test
+
+joltdir = $(prefix)/udataobj/jolt
+nodist_jolt_DATA = $(JOLT_JAR)
+endif
 
 udataobjdir = $(prefix)/udataobj
 udataobj_DATA = RM include/tpadm udataobj/Usysfl32 udataobj/Usysflds
@@ -435,6 +498,10 @@ clang-format:
 
 installcheck-local:
 	TUXDIR=$(prefix) CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS) $(AM_CXXFLAGS) $(AM_LDFLAGS)" $(MAKE) -C $(srcdir)/install-tests
+if BUILD_JOLT_JAVA
+	$(MAKE) -C $(top_srcdir)/jolt BUILD=$(abs_top_builddir)/jolt/build \
+		JAVA="$(JAVA)" JAVAC="$(JAVAC)" JAR="$(JAR)" integration TUXDIR=$(prefix)
+endif
 
 check-clean:
 	$(srcdir)/tests/clean-build.sh
@@ -456,6 +523,8 @@ EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check
 	docs/api/examples/enqueue.c docs/api/examples/dequeue.c \
 	docs/api/examples/demo
 
+EXTRA_DIST += $(JOLT_DIST_FILES)
+
 
 # Relocatable binary bundle in the shape of the platform's minimal SDK
 # installs: untar anywhere, export TUXDIR=<untarred dir> (or source
@@ -476,8 +545,9 @@ bundle: all
 
 clean-local:
 	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
+	$(MAKE) -C $(top_srcdir)/jolt BUILD=$(abs_top_builddir)/jolt/build clean
 
-.PHONY: bundle check-clean
+.PHONY: bundle check-clean jolt-force
 
 install-exec-hook:
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libtmib.so)

@@ -33,6 +33,18 @@ AM_SILENT_RULES([yes])
 
 AC_PROG_CXX
 
+AC_ARG_ENABLE([jolt-java],
+  AS_HELP_STRING([--enable-jolt-java], [build the Java client jar @<:@default=no@:>@]),
+  [], [enable_jolt_java=no])
+AS_IF([test "x$enable_jolt_java" = xyes], [
+  AC_PATH_PROG([JAVA], [java])
+  AC_PATH_PROG([JAVAC], [javac])
+  AC_PATH_PROG([JAR], [jar])
+  AS_IF([test -z "$JAVA" || test -z "$JAVAC" || test -z "$JAR"],
+    [AC_MSG_ERROR([--enable-jolt-java requires java, javac, and jar])])
+])
+AM_CONDITIONAL([BUILD_JOLT_JAVA], [test "x$enable_jolt_java" = xyes])
+
 AC_ARG_ENABLE([code-coverage],
   AS_HELP_STRING([--enable-code-coverage],
   [Whether to enable code coverage support]),,

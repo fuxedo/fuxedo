@@ -525,11 +525,13 @@ int wsconn::tpgetrply(int *cd, char **data, long *len, long flags) {
       fux::wire::reader r(reply);
       uint32_t rcvd, rval;
       uint64_t rcode;
+      uint32_t detail = 0;
       std::vector<char> payload;
       if (!r.u32(rcvd) || !r.u32(rval) || !r.u64(rcode) || !r.bytes(payload)) {
         TPERROR(TPESYSTEM, "bad reply from WSL");
         return -1;
       }
+      r.u32(detail);
       *cd = static_cast<int>(rcvd);
       tpurcode = static_cast<long>(rcode);
       long ilen = static_cast<long>(payload.size()) - fux::mem::headersize();
@@ -546,11 +548,14 @@ int wsconn::tpgetrply(int *cd, char **data, long *len, long flags) {
         return 0;
       }
       if (!payload.empty()) {
-        long ilen = 0;
-        tpimport(payload.data(), static_cast<long>(payload.size()), data,
-                 &ilen, 0);
+        long imported = 0;
+        if (tpimport(payload.data(), static_cast<long>(payload.size()), data,
+                     &imported, 0) != -1 && len != nullptr) {
+          *len = imported;
+        }
       }
       TPERROR(static_cast<int>(rval), "Service failed with %d", rval);
+      fux::atmi::set_tperrordetail(detail);
       return -1;
     }
 
