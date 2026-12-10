@@ -5,6 +5,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 unit=0
 install_tests=0
 python_tests=0
+jolt_java=0
 keep=0
 
 while (($#)); do
@@ -13,9 +14,10 @@ while (($#)); do
     --install-tests) install_tests=1 ;;
     --python) python_tests=1 ;;
     --all) unit=1; install_tests=1; python_tests=1 ;;
+    --jolt-java) jolt_java=1 ;;
     --keep) keep=1 ;;
     -h|--help)
-      echo "usage: $0 [--unit] [--install-tests] [--python] [--all] [--keep]"
+      echo "usage: $0 [--unit] [--install-tests] [--python] [--all] [--jolt-java] [--keep]"
       echo "default: --all; TUXEDO_PYTHON and JOBS may be set in the environment"
       exit 0
       ;;
@@ -60,7 +62,7 @@ fi
 {
   git ls-files -z
   git ls-files --others --exclude-standard -z -- \
-    src include tests pytests install-tests docs m4 samples \
+    src include tests pytests install-tests docs m4 samples jolt \
     configure.ac Makefile.am autogen.sh
 } | tar --null --files-from=- -cf - | tar -xf - -C "$SOURCE"
 
@@ -76,12 +78,19 @@ echo "clean source:  $SOURCE"
 echo "clean build:   $BUILD"
 echo "clean install: $INSTALL"
 (cd "$SOURCE" && "${CLEAN_ENV[@]}" ./autogen.sh)
-(cd "$BUILD" && "${CLEAN_ENV[@]}" "$SOURCE/configure" --prefix="$INSTALL")
+configure_args=(--prefix="$INSTALL")
+if ((jolt_java)); then configure_args+=(--enable-jolt-java); fi
+(cd "$BUILD" && "${CLEAN_ENV[@]}" "$SOURCE/configure" "${configure_args[@]}")
 "${CLEAN_ENV[@]}" make -C "$BUILD" -j"$JOBS"
 if ((unit)); then
   "${CLEAN_ENV[@]}" make -C "$BUILD" check
 fi
 "${CLEAN_ENV[@]}" make -C "$BUILD" install
+if ((jolt_java)); then
+  test -f "$INSTALL/udataobj/jolt/jolt.jar"
+else
+  test ! -e "$INSTALL/udataobj/jolt/jolt.jar"
+fi
 if ((install_tests)); then
   "${CLEAN_ENV[@]}" make -C "$BUILD" installcheck
 fi

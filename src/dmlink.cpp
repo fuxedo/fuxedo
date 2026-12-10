@@ -210,8 +210,7 @@ security::security(const std::string &dir, const std::string &cn)
   }
   // request peer certificates; the chain itself is not validated here,
   // fingerprints are compared by the application instead
-  SSL_CTX_set_verify(server_, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
-                     accept_any);
+  SSL_CTX_set_verify(server_, SSL_VERIFY_PEER, accept_any);
   SSL_CTX_set_verify(client_, SSL_VERIFY_PEER, accept_any);
   EVP_PKEY_free(key);
   X509_free(cert);

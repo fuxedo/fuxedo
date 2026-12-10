@@ -75,6 +75,7 @@
     _GWADM_main;
     _GWTDOMAIN_main;
     _WSL_main;
+    _JSL_main;
     _TMUSREVT_main;
     _TMSYSEVT_main;
   local:
