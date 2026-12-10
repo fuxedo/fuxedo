@@ -50,6 +50,15 @@ def test_create_open_close_delete():
         assert not (dir / "qdevice" / "QS1").exists()
 
 
+def test_destroy_aliases():
+    with scratch("qmadmin-destroy") as dir:
+        proc = qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ n 16\nqcreate Q1 fifo none 0 0 100% 0% ""\nqopen QS1\nqdestroy -y Q1\nqclose\nqspacedestroy -f -y QS1\nq\n")
+        assert "not found" not in proc.stdout, proc.stdout
+        assert "Queue Q1 deleted" in proc.stdout, proc.stdout
+        assert "Queue space QS1 deleted" in proc.stdout
+        assert not (dir / "qdevice" / "QS1").exists()
+
+
 def test_queue_lifecycle():
     with scratch("qmadmin-queue") as dir:
         qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\nqopen QS1\nqcreate Q1 priority top,msgid 1 30 100m 50m\nq\n")
