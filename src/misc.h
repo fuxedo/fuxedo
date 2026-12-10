@@ -159,6 +159,9 @@ static constexpr size_t nearest64(size_t n) { return nearest(n, 64); }
 // kill(pid, 0) succeeds for zombies, which are as good as dead here: a
 // dead child not yet reaped would otherwise look alive forever.
 inline bool alive(pid_t pid) {
+  if (pid <= 0) {
+    return false;
+  }
   if (kill(pid, 0) == -1) {
     return false;
   }

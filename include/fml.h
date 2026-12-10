@@ -83,6 +83,7 @@ extern int Fprint(FBFR *fb);
 extern int Ffprint(FBFR *fb, FILE *iop);
 extern int Fwrite(FBFR *fb, FILE *iop);
 extern int Fread(FBFR *fb, FILE *iop);
+extern int Fextread(FBFR *fbfr, FILE *iop);
 
 /* counted-length variants carry a user type for conversion checks; the
  * fuxedo records are already typed, so these mirror the plain calls */

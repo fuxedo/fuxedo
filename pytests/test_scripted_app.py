@@ -187,8 +187,9 @@ def test_scripted_application():
             assert server_reply() == online
 
             # Dynamic primary and secondary advertisements are visible.
-            admin = run(["tmadmin", "-r"], env=env, cwd=dir,
-                        input="psr\npsc\nq\n")
+            admin = run(["tmadmin"], env=env, cwd=dir,
+                        input="psr\npsc\npq\npclt\npg\nbbstats\nprt\nq\n")
+            assert not admin.stderr, admin.stderr
             for service in ("TOUPPER", "TOUPPER_PY2", "FIELDMOD",
                             "FIELDMOD_PY2", "TOUPPER_SECOND"):
                 display = service if len(service) <= 12 else service[:11] + "+"
@@ -196,6 +197,53 @@ def test_scripted_application():
                            for line in admin.stdout.splitlines()), \
                     f"{service} missing from psc:\n{admin.stdout}"
             assert "#S.UPPERQ" in admin.stdout
+            assert "QSPACE:TMQU+" not in admin.stdout
+            assert any(line.startswith("QSPACE ")
+                       for line in admin.stdout.splitlines())
+            assert any(line.startswith("TMS ")
+                       for line in admin.stdout.splitlines())
+            assert "QGROUP1_TMS" in admin.stdout
+
+            lines = admin.stdout.splitlines()
+            def one(**parts):
+                matches = [line for line in lines
+                           if all(part in line for part in parts.values())]
+                assert len(matches) == 1, (parts, matches, lines)
+                return matches[0]
+
+            assert one(prog="upper_one.py", queue="UPPERQ",
+                       secondary="#S.UPPERQ") == (
+                f"{'upper_one.py':<14} {'UPPERQ':<11} "
+                f"{'#S.UPPERQ':<14} {'GROUP1':<10} {20:>5} {0:>6} "
+                f"{0:>9} (  IDLE )")
+            assert one(prog="TMS_QM", queue="QGROUP1_TMS", id="30001") == (
+                f"{'TMS_QM':<14} {'QGROUP1_TMS':<11} {'':<14} "
+                f"{'QGROUP1':<10} {30001:>5} {0:>6} {0:>9} (  IDLE )")
+            assert one(service="TOUPPER      PY", prog="upper_one") == (
+                f"{'TOUPPER':<12} {'PY':<12} {'upper_one':<9}  "
+                f"{'GROUP1':<6} {20:>5}     {'SITE1':<7}      0 AVAIL")
+            assert one(service="QSPACE", prog="TMQUEUE", id=" 10 ") == (
+                f"{'QSPACE':<12} {'TMQUEUE':<12} {'TMQUEUE':<9}  "
+                f"{'QGROU+':<6} {10:>5}     {'SITE1':<7}      0 AVAIL")
+            assert one(service="TMS", prog="TMS_QM", id="30001", machine="SITE1") == (
+                f"{'TMS':<12} {'TMS':<12} {'TMS_QM':<9}  "
+                f"{'QGROU+':<6} {30001:>5}     {'SITE1':<7}      0 AVAIL")
+            assert one(prog="upper_one.py", queued="0.0") == (
+                f"{'upper_one.py':<14} {'UPPERQ':<11}{1:>8}{0:>10}"
+                f"{0:>10}{0.0:>10.1f}    {'SITE1':>7}")
+
+            import getpass
+            client = one(client="tmadmin")
+            elapsed = client.split()[3]
+            assert client == (
+                f"{'SITE1':<16}{getpass.getuser():<16}{'tmadmin':<17}"
+                f"{elapsed:<8}{'IDLE':<7} 0/0/0")
+            assert "Group Name: GROUP1" in admin.stdout
+            assert (
+                f"{'Group Name':>27}: GROUP1\n"
+                f"{'Group Number':>27}: 1\n"
+                f"{'Primary Machine':>27}: SITE1\n"
+                f"{'Current Machine':>27}: SITE1") in admin.stdout
 
             # Each configured Python service is advertised and callable.
             for service in ("TOUPPER", "TOUPPER_PY2", "TOUPPER_SECOND"):
@@ -226,8 +274,11 @@ def test_scripted_application():
                 pass
 
             ctl = t.TPQCTL()
-            t.tpenqueue("QSPACE", "QNAME", ctl, {"FIELD_FML32": nested})
-            ctl, queued = t.tpdequeue("QSPACE", "QNAME", ctl)
+            t.tpenqueue("QSPACE", "QNAME", ctl, {"FIELD_FML32": nested},
+                        t.TPNOTRAN)
+            ctl, queued = t.tpdequeue("QSPACE", "QNAME", ctl,
+                                      t.TPNOTRAN | t.TPNOBLOCK)
+            assert "FIELD_FML32" in queued, queued
             assert queued["FIELD_FML32"][0]["SECURED_STRING"] == ["checked"]
             t.tpterm()
         finally:

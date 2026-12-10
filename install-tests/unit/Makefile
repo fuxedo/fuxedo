@@ -7,7 +7,7 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	./test-client -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-hardening -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-flags -r console
-	FLDTBLDIR=../../tests FIELDTBLS=fields ./test-fml16 -r console
+	FLDTBLDIR=../../tests:$(TUXDIR)/udataobj FIELDTBLS=fields,Usysflds ./test-fml16 -r console
 	VIEWDIR=. VIEWFILES=view16test.V ./test-view16 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
 	./test-atmiheader -r console

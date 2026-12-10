@@ -245,6 +245,17 @@ size_t cursor(fml32buf &in) {
   }
 }
 
+bool state_matches(const std::string &filter, const std::string &state) {
+  if (filter.empty() || filter == state) {
+    return true;
+  }
+  if (filter == "ACT") return state == "ACTIVE";
+  if (filter == "INA") return state == "INACTIVE";
+  if (filter == "SUS") return state == "SUSPENDED";
+  if (filter == "DEA") return state == "DEAD";
+  return false;
+}
+
 void getnext(const fux::cfg::tables &t, const std::string &klass, fml32buf &in,
              fml32buf &out) {
   auto at = cursor(in);
@@ -256,6 +267,10 @@ void getnext(const fux::cfg::tables &t, const std::string &klass, fml32buf &in,
       return;
     }
   } else if (klass == "T_SERVER") {
+    while (at < server_instance_count(t) &&
+           !state_matches(in.get<std::string>(TA_STATE, 0, ""), "INACTIVE")) {
+      at++;
+    }
     if (at < server_instance_count(t)) {
       get_server_instance(t, at, 0, out);
       out.put(TA_CURSOR, 0, std::to_string(at + 1).c_str());
@@ -642,10 +657,13 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     out.put(TA_SRVGRP, oc, grpname);
     out.put(TA_SRVID, oc, (long)s.srvid);
     out.put(TA_SERVERNAME, oc, s.servername);
-    out.put(TA_STATE, oc,
-            s.state == state_t::ACTive     ? "ACTIVE"
-            : s.state == state_t::SUSpended ? "SUSPENDED"
-                                            : "INACTIVE");
+    std::string state = s.state == state_t::ACTive     ? "ACTIVE"
+                        : s.state == state_t::SUSpended ? "SUSPENDED"
+                                                        : "INACTIVE";
+    if (!state_matches(in.get<std::string>(TA_STATE, 0, ""), state)) {
+      continue;
+    }
+    out.put(TA_STATE, oc, state);
     out.put(TA_GENERATION, oc, (long)s.generation);
     out.put(TA_MAXGEN, oc, (long)s.maxgen);
     out.put(TA_RESTART, oc, s.restart ? "Y" : "N");
@@ -889,6 +907,12 @@ static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
     auto &s = m.servers().at(q.server_idx);
     out.put(TA_RQADDR, oc, q.rqaddr);
     out.put(TA_SERVERNAME, oc, s.servername);
+    auto grpidx = m.find_group(s.grpno);
+    out.put(TA_SRVGRP, oc,
+            s.srvid == 0 ? m.mach().lmid
+                         : grpidx == mib::badoff
+                               ? ""
+                               : m.groups().at(grpidx).srvgrp);
     out.put(TA_STATE, oc, "ACTIVE");
     out.put(TA_GRACE, oc, s.grace);
     out.put(TA_MAXGEN, oc, s.maxgen);
@@ -1312,8 +1336,11 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             return 0;
           } else if (klass == "T_SERVER") {
             FLDOCC32 oc = 0;
+            auto state = in.get<std::string>(TA_STATE, 0, "");
             for (size_t at = 0; at < server_instance_count(tables); at++) {
-              get_server_instance(tables, at, oc++, out);
+              if (state_matches(state, "INACTIVE")) {
+                get_server_instance(tables, at, oc++, out);
+              }
             }
             out.put(TA_OCCURS, 0, (long)oc);
             out.put(TA_ERROR, 0, TAOK);

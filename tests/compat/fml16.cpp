@@ -522,7 +522,8 @@ TEST_CASE("Fstrerror uses the catalog strings", "[fml16]") {
 
 TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
   const char *old = getenv("TUXDIR");
-  setenv("TUXDIR", ".", 1);
+  const char *srcdir = getenv("FUXEDO_SRCDIR");
+  setenv("TUXDIR", srcdir != nullptr ? srcdir : old != nullptr ? old : ".", 1);
   CHECK(Fldid(const_cast<char *>("INITMSK")) == 40961);
   CHECK(Fldid(const_cast<char *>("CURSID")) == 8194);
   CHECK(Fldid(const_cast<char *>("SRVCNM")) == 40968);
@@ -534,4 +535,89 @@ TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
   } else {
     setenv("TUXDIR", old, 1);
   }
+}
+
+TEST_CASE("Fextread builds all base field types", "[fml16]") {
+  FILE *f = tmpfile();
+  REQUIRE(f != nullptr);
+  fprintf(f,
+          "fld_short\t-7\n"
+          "fld_long\t123456\n"
+          "fld_char\tx\n"
+          "fld_float\t1.5\n"
+          "fld_double\t-2.25\n"
+          "fld_string\thello\n"
+          "fld_carray\t\\01\\02\n"
+          "\n");
+  rewind(f);
+  auto *fb = Falloc(16, 2048);
+  REQUIRE(Fextread(fb, f) == 1);
+  fclose(f);
+
+  short sv = 0;
+  FLDLEN len = sizeof(sv);
+  REQUIRE(Fget(fb, mk(FLD_SHORT, 100), 0, reinterpret_cast<char *>(&sv), &len) == 1);
+  REQUIRE(sv == -7);
+  long lv = 0;
+  len = sizeof(lv);
+  REQUIRE(Fget(fb, mk(FLD_LONG, 101), 0, reinterpret_cast<char *>(&lv), &len) == 1);
+  REQUIRE(lv == 123456);
+  char cv = 0;
+  len = 1;
+  REQUIRE(Fget(fb, mk(FLD_CHAR, 102), 0, &cv, &len) == 1);
+  REQUIRE(cv == 'x');
+  float fv = 0;
+  len = sizeof(fv);
+  REQUIRE(Fget(fb, mk(FLD_FLOAT, 104), 0, reinterpret_cast<char *>(&fv), &len) == 1);
+  REQUIRE(fv == 1.5f);
+  double dv = 0;
+  len = sizeof(dv);
+  REQUIRE(Fget(fb, mk(FLD_DOUBLE, 103), 0, reinterpret_cast<char *>(&dv), &len) == 1);
+  REQUIRE(dv == -2.25);
+  char str[16] = {};
+  len = sizeof(str);
+  REQUIRE(Fget(fb, mk(FLD_STRING, 105), 0, str, &len) == 1);
+  REQUIRE(std::string(str) == "hello");
+  char bytes[2] = {};
+  len = sizeof(bytes);
+  REQUIRE(Fget(fb, mk(FLD_CARRAY, 106), 0, bytes, &len) == 1);
+  REQUIRE(bytes[0] == 1);
+  REQUIRE(bytes[1] == 2);
+  Ffree(fb);
+}
+
+TEST_CASE("Fextread rejects unknown fields and unterminated input", "[fml16]") {
+  auto *fb = Falloc(16, 1024);
+  FILE *f = tmpfile();
+  fprintf(f, "NO_SUCH_FIELD_XYZ\tvalue\n\n");
+  rewind(f);
+  REQUIRE(Fextread(fb, f) == -1);
+  REQUIRE(Ferror == FBADNAME);
+  fclose(f);
+
+  f = tmpfile();
+  fprintf(f, "fld_short\t2\n");
+  rewind(f);
+  REQUIRE(Fextread(fb, f) == -1);
+  REQUIRE(Ferror == FSYNTAX);
+  fclose(f);
+  Ffree(fb);
+}
+
+TEST_CASE("Fextread accepts an empty buffer and rejects nested FML32", "[fml16]") {
+  auto *fb = Falloc(16, 1024);
+  FILE *f = tmpfile();
+  fprintf(f, "\n");
+  rewind(f);
+  REQUIRE(Fextread(fb, f) == 1);
+  REQUIRE(Foccur(fb, mk(FLD_SHORT, 1)) == 0);
+  fclose(f);
+
+  f = tmpfile();
+  fprintf(f, "FFML32\t\n\tfld_short\t2\n\n\n");
+  rewind(f);
+  REQUIRE(Fextread(fb, f) == -1);
+  REQUIRE(Ferror == FBADNAME);
+  fclose(f);
+  Ffree(fb);
 }

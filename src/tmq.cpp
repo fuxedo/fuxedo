@@ -222,7 +222,8 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
     TPERROR(TPEINVAL, "qspace, qname and ctl are required");
     return -1;
   }
-  if ((flags & ~TPNOTIME) != 0) {
+  constexpr long valid_flags = TPNOTIME | TPNOTRAN | TPNOBLOCK;
+  if ((flags & ~valid_flags) != 0) {
     TPERROR(TPEINVAL, "invalid flags %ld", flags);
     return -1;
   }
@@ -256,6 +257,7 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
     // their destructors call tpfree(), whose exception boundary resets
     // tperrno.
     long fail_diag = 0;
+    int call_error = 0;
     {
       fux::fml32buf rq, rs;
       rq.put(fux::tmq::f_op(), 0, (long)fux::tmq::enqueue);
@@ -268,8 +270,9 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
       if (::tpcall(const_cast<char *>(svc.c_str()),
                    reinterpret_cast<char *>(*rq.ptrptr()), 0,
                    reinterpret_cast<char **>(rs.ptrptr()), &olen,
-                   TPNOTIME) == -1) {
+                   (flags & TPNOTRAN) | TPNOTIME) == -1) {
         fail_diag = tpurcode;
+        call_error = tperrno;
       } else {
         std::string outctl = rs.getbytes(fux::tmq::f_ctl(), 0);
         std::copy_n(outctl.data(), std::min(outctl.size(), sizeof(*ctl)),
@@ -278,6 +281,10 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
     }
     if (fail_diag != 0) {
       return remote_fail(ctl, "tpenqueue", fail_diag);
+    }
+    if (call_error != 0) {
+      tperrno = call_error;
+      return -1;
     }
     fux::atmi::reset_tperrno();
     return 0;
@@ -292,7 +299,7 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
 // dequeue once a second until the deadline. Keeps TMQUEUE single-threaded
 // and responsive, the way the platform runs its queue servers.
 // TPQWAIT and TPQTIME_* live in ctl->flags (they describe deq_time); the
-// flags argument carries only TPNOTIME. Returns milliseconds until the
+// API flags are independent. Returns milliseconds until the
 // deadline, 0 for a single non-blocking attempt, or a negative sentinel
 // when TPNOTIME lifts the limit entirely.
 // TMQUEUE -t lands in the queue space meta; it replaces the 30s
@@ -337,10 +344,7 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
 
 int tpdequeue(char *qspace, char *qname, TPQCTL *ctl, char **data, long *len,
               long flags) {
-  // pinned on Oracle 22.1: the flags argument accepts only TPNOTIME;
-  // the TPQ* selectors (GETBY/WAIT/TIME/PEEK) live in TPQCTL.flags and
-  // are rejected here client-side with TPEINVAL
-  constexpr long valid_flags = TPNOTIME;
+  constexpr long valid_flags = TPNOTIME | TPNOTRAN | TPNOBLOCK;
   if (qspace == nullptr || qname == nullptr || ctl == nullptr ||
       data == nullptr) {
     TPERROR(TPEINVAL, "qspace, qname, ctl and data are required");
@@ -418,6 +422,7 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
   if (via_server) {
     // See the enqueue path: locals die before the error is reported.
     long fail_diag = 0;
+    int call_error = 0;
     std::string payload;
     {
       fux::fml32buf rq, rs;
@@ -432,8 +437,9 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
       if (::tpcall(const_cast<char *>(svc.c_str()),
                    reinterpret_cast<char *>(*rq.ptrptr()), 0,
                    reinterpret_cast<char **>(rs.ptrptr()), &olen,
-                   TPNOTIME) == -1) {
+                   (flags & TPNOTRAN) | TPNOTIME) == -1) {
         fail_diag = tpurcode;
+        call_error = tperrno;
       } else {
         std::string outctl = rs.getbytes(fux::tmq::f_ctl(), 0);
         std::copy_n(outctl.data(), std::min(outctl.size(), sizeof(*ctl)),
@@ -445,6 +451,10 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
     }
     if (fail_diag != 0) {
       return remote_fail(ctl, "tpdequeue", fail_diag);
+    }
+    if (call_error != 0) {
+      tperrno = call_error;
+      return -1;
     }
     if (!payload.empty()) {
       if (tpimport(&payload[0], payload.size(), data, 0, 0) == -1) {
