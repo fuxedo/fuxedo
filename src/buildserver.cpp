@@ -127,13 +127,11 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
   std::string noop_envlabel;
 
   std::vector<std::string> services;
-  std::vector<std::string> inputfiles;
   std::vector<std::string> firstfiles;
   std::vector<std::string> lastfiles;
 
   auto parser =
       clara::Help(show_help) |
-      clara::Arg(inputfiles, "input files")("source and object files") |
       clara::Opt(verbose)["-v"]("write compilation command to stdout") |
       clara::Opt(keep)["-k"]("keep generated C code") |
       clara::Opt(threads)["-t"]("build multi-threaded server") |
@@ -197,7 +195,6 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
     cmd.push_back(cflags);
   }
   cmd.push_back(filename);
-  cmd.insert(cmd.end(), inputfiles.begin(), inputfiles.end());
   cmd.push_back(std::string("-I") + tuxdir + "/include");
   cmd.insert(cmd.end(), firstfiles.begin(), firstfiles.end());
   // user -l libraries resolve against the Fuxedo libraries, so they

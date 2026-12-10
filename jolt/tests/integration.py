@@ -124,7 +124,7 @@ access=inout
         run(["tmipcrm", "-y"], work, env, check=False)
         run(["buildserver", "-o", "example_server",
              "-s", "TOUPPER,INQUIRY,TXCHECK,FAIL",
-             ROOT / "tests/example_server.c"], work, env)
+             "-f", ROOT / "tests/example_server.c"], work, env)
 
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
