@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.20] - 2026-12-10
 
 ### Added
 - check-clean snapshots the sources into fresh out-of-tree build and install
