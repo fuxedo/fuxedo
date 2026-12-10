@@ -21,7 +21,6 @@ All notable changes to Fuxedo are documented here. The format follows
 - WSL forwards failed service replies with their payload, application code,
   and error detail, and no longer requires a client certificate that its
   client verification callback would accept unconditionally.
-- buildclient and buildserver accept positional source and object files.
 - T_SERVER GET and GETNEXT honor TA_STATE for live and offline reads;
   ACT on a stopped application returns zero rows, matching the platform.
 - tpenqueue and tpdequeue accept and forward TPNOTRAN, and accept

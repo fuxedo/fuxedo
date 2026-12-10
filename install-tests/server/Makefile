@@ -6,6 +6,8 @@ check: server mtserver failserver client defserver defmtserver growsrv tuxconfig
 	!(tmshutdown -zinvalid_option)
 	!(tmipcrm -zinvalid_option)
 	!(tmloadcf -zinvalid_option)
+	!(buildclient -o invalid-client client.c)
+	!(buildserver -o invalid-server -s SERVICE defserver.c)
 	!(tmunloadcf -zinvalid_option)
 	-tmloadcf -h
 	-tmunloadcf -h
@@ -56,7 +58,7 @@ server: server.c
 	buildserver -o $@ -f $< -s SERVICE -v -f "-Wl,--no-as-needed"
 
 defserver: defserver.c
-	buildserver -o $@ -s DEFSERVICE -v $< -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s DEFSERVICE -v -f "-Wl,--no-as-needed"
 
 growsrv: growsrv.c
 	buildserver -o $@ -f $< -s GROWSERVICE -v -f "-Wl,--no-as-needed"
@@ -71,7 +73,7 @@ defmtserver: defmtserver.c
 	buildserver -t -o $@ -f $< -s DEFMTSERVICE -v -f "-Wl,--no-as-needed"
 
 client: client.c
-	buildclient -o $@ $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
 tpforward_client: tpforward_client.c
 	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
 tpreturn_client: tpreturn_client.c
