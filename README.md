@@ -19,7 +19,7 @@ Fuxedo is an open source implementation of X/Open XATMI specification and some O
 
 There is no fixed definition of what "core functionality" is; the
 starting point is the functionality used on a daily basis. Areas like
-TSAM, Jolt, SALT, and adapters are not a priority at the moment and
+TSAM, SALT, and adapters are not a priority at the moment and
 can move up on request.
 
 Currently C++17 is used as implementation language mostly to learn what the new standard offers. This choice makes some of XATMI C-style interfaces weird to implement but life is too short to write everything in C.
@@ -50,6 +50,10 @@ Currently implemented:
 - Domains and workstations: dmloadcf/dmunloadcf, GWTDOMAIN gateways with
   encrypted links, dmadmin, the WSL listener, and libwsc-style WSNADDR
   clients, including transactions over the workstation link.
+- Java clients: the core bea.jolt API, JSL over TLS, a text service
+  repository, typed and nested FML32 fields, application failures, and
+  transactions. The optional jolt.jar is enabled with --enable-jolt-java;
+  see the [Jolt guide](https://fuxedo.io/jolt/).
 - Administration: tpadmcall against the configuration and the bulletin
   board, tmadmin with the runtime service controls, per-command audit
   lines, and offline utilities.
@@ -64,7 +68,7 @@ Currently implemented:
   - qmadmin, crdl, crlog
   - dmloadcf/dmunloadcf, dmadmin
   - buildserver, buildclient, buildtms
-  - BBL, TMS, TMQUEUE, TMQFORWARD, TMUSREVT, TMSYSEVT, WSL, GWTDOMAIN
+  - BBL, TMS, TMQUEUE, TMQFORWARD, TMUSREVT, TMSYSEVT, WSL, JSL, GWTDOMAIN
 - ...more to come
 
 ## Supported API function list
@@ -141,12 +145,15 @@ Currently implemented:
 - `pytests/` - Python-driven CLI compatibility tests via tuxedo-python,
   including the book's `tpadmcall` flow, online updates, domains,
   workstation clients, and crash recovery.
+- `jolt/` - Java API unit tests and live TOUPPER, nested FML32, failure,
+  whitelist, and transaction examples against JSL.
 
 `make check-clean` snapshots the current sources into a fresh out-of-tree
 build and install, then runs all three suites. It does not reuse an existing
 build, installation, Python extension, or loader path. Use
 `tests/clean-build.sh --unit`, `--install-tests`, or `--python` for one suite,
-and `--keep` to retain the isolated directories for diagnosis.
+`--jolt-java` for the optional Java client, and `--keep` to retain the
+isolated directories for diagnosis.
 
 ## Compatibility with Oracle Tuxedo
 

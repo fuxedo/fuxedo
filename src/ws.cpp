@@ -223,6 +223,7 @@ int wsconn::login(const char *cltname, const char *usrname, const char *grpname,
       continue;
     }
     if (connect(fd_, ai->ai_addr, ai->ai_addrlen) == 0) {
+      fux::link::set_socket_options(fd_);
       break;
     }
     close(fd_);

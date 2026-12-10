@@ -6,6 +6,9 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [1.0.20] - 2026-12-10
 
 ### Added
+- Domain, workstation, and Jolt connections enable TCP_NODELAY and
+  SO_KEEPALIVE, with TCP_KEEPIDLE and TCP_KEEPINTVL set to 60 seconds on
+  native endpoints and the Java client.
 - The optional core Java API (--enable-jolt-java) installs as
   udataobj/jolt/jolt.jar. JSL provides its name-based TLS bridge with
   bulk-file service definitions, typed and nested FML32 occurrences, failed

@@ -2406,7 +2406,7 @@ is a recompile away.</p>
 
 def write_sitemap():
     static = ["", "what-is-tuxedo/", "quickstart/", "migration/",
-              "training/", "status/", "faq/", "api/"]
+              "training/", "status/", "faq/", "jolt/", "api/"]
     urls = [f"https://fuxedo.io/{p}" for p in static]
     urls += [f"https://fuxedo.io/api/{n}/"
              for names in [g[1] for g in GROUPS] for n in names]

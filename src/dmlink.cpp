@@ -30,6 +30,15 @@
 
 namespace fux::link {
 
+void set_socket_options(int fd) {
+  int one = 1;
+  int sixty = 60;
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+  setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &sixty, sizeof(sixty));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &sixty, sizeof(sixty));
+}
+
 namespace {
 constexpr unsigned kWordBits = 64;
 std::vector<char> encode(const frame &f) {
@@ -46,9 +55,7 @@ void set_nonblock(int fd) {
   fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 void tune(int fd) {
-  int one = 1;
-  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-  setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+  set_socket_options(fd);
   set_nonblock(fd);
 }
 int dial(const std::string &host, uint16_t port, bool &inprogress) {

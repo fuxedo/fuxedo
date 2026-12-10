@@ -5,6 +5,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -73,6 +74,30 @@ final class WslTransport implements Transport {
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
+    private static void configureSocket(SSLSocket socket) throws IOException {
+        try {
+            socket.setTcpNoDelay(true);
+            socket.setKeepAlive(true);
+            Class<?> socketOption = Class.forName("java.net.SocketOption");
+            Class<?> extended = Class.forName("jdk.net.ExtendedSocketOptions");
+            java.lang.reflect.Method setter = Socket.class.getMethod("setOption", socketOption, Object.class);
+            java.lang.reflect.Method getter = Socket.class.getMethod("getOption", socketOption);
+            for (String name : new String[] {"TCP_KEEPIDLE", "TCP_KEEPINTERVAL"}) {
+                Object option = extended.getField(name).get(null);
+                setter.invoke(socket, option, Integer.valueOf(60));
+                Object actual = getter.invoke(socket, option);
+                if (!Integer.valueOf(60).equals(actual)) {
+                    throw new IOException("Cannot verify " + name);
+                }
+            }
+            if (!socket.getTcpNoDelay() || !socket.getKeepAlive()) {
+                throw new IOException("Cannot verify TCP socket settings");
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            throw new IOException("This Java runtime cannot set TCP keepalive idle/interval", error);
+        }
+    }
+
     private static String[] address(String value) throws SessionException {
         if (value == null) {
             throw new SessionException(JoltException.TPEINVAL, null, "APPADDRESS is required");
@@ -108,7 +133,10 @@ final class WslTransport implements Transport {
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(null, new TrustManager[] {new TofuTrustManager(host, port)}, null);
             socket = (SSLSocket) context.getSocketFactory().createSocket();
+            socket.setTcpNoDelay(true);
+            socket.setKeepAlive(true);
             socket.connect(new InetSocketAddress(host, port), sendTimeout);
+            configureSocket(socket);
             socket.setSoTimeout(receiveTimeout);
             socket.startHandshake();
             in = new DataInputStream(socket.getInputStream());
