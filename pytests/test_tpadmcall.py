@@ -138,6 +138,25 @@ def test_offline_states_and_no_synthesized_servers():
         assert set(out["TA_SRVID"]) == {1, 2}
         assert set(out["TA_STATE"]) == {"INACTIVE"}
 
+        for operation in ("GET", "GETNEXT"):
+            active = t.tpadmcall({
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": operation,
+                "TA_STATE": "ACT"}).data
+            assert active["TA_OCCURS"] == [0], active
+            assert "TA_SRVID" not in active, active
+            inactive = t.tpadmcall({
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": operation,
+                "TA_STATE": "INA"}).data
+            if operation == "GETNEXT":
+                assert inactive["TA_SRVID"] == [1], inactive
+                inactive = t.tpadmcall({
+                    "TA_CLASS": "T_SERVER", "TA_OPERATION": operation,
+                    "TA_STATE": "INA",
+                    "TA_CURSOR": inactive["TA_CURSOR"][0]}).data
+                assert inactive["TA_SRVID"] == [2], inactive
+            else:
+                assert set(inactive["TA_SRVID"]) == {1, 2}, inactive
+
 
 def test_filter_and_expanded_instances():
     with scratch("tpadmcall-filter") as dir:

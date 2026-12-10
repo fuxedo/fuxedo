@@ -21,16 +21,30 @@ def qmadmin(dir, script):
                env={"QMCONFIG": dir / "qdevice"})
 
 
+def output_lines(proc):
+    lines = [line[2:] if line.startswith("> ") else line
+             for line in proc.stdout.splitlines()]
+    return [line for line in lines
+            if line and line != "qmadmin - fuxedo queue administration"]
+
+
 def test_create_open_close_delete():
     with scratch("qmadmin-space") as dir:
         proc = qmadmin(dir, "\n".join([
             "qspacecreate QS1 42000 5000 30 20 30 20000 ERRORQ y 16",
+            "qspacelist QS1",
+            "ipcs QS1",
             "qopen QS1",
             "qclose",
             "qspacedelete -y QS1",
             "q",
         ]) + "\n")
         assert "Queue space QS1 created" in proc.stdout
+        lines = output_lines(proc)
+        assert "IPC key: 42000" in lines
+        assert "Extent 0: 5000 blocks" in lines
+        assert f"{'    Maximum messages:':<36}{20000:>6}{20000 * 208:>14} bytes" in lines
+        assert "semaphore id: 0 (emulated)" in lines
         assert "Copyright" not in proc.stdout
         assert "Queue space QS1 deleted" in proc.stdout
         assert not (dir / "qdevice" / "QS1").exists()
@@ -41,11 +55,16 @@ def test_queue_lifecycle():
         qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\nqopen QS1\nqcreate Q1 priority top,msgid 1 30 100m 50m\nq\n")
         assert (dir / "qdevice" / "QS1" / "Q1" / ".meta").exists()
         proc = qmadmin(dir, "qopen QS1\nqset Q1\nqinfo\nqlist\nq\n")
-        assert "Queue Q1: 0 messages" in proc.stdout
-        assert "Q1 (0 messages)" in proc.stdout
-        proc = qmadmin(dir, "qopen QS1\nqdelete -y Q1\nqlist\nq\n")
+        assert output_lines(proc) == [
+            "Queue set to Q1",
+            "Queue Q1: 0 Persistent Messages using 0 pages.",
+            "                      0 Nonpersistent Messages using 0 bytes.",
+            "                      0 Messages in total using 0 bytes.",
+            "Messages on queue Q1:",
+        ], output_lines(proc)
+        proc = qmadmin(dir, "qopen QS1\nqdelete -y Q1\nqset Q1\nqinfo\nq\n")
         assert "Queue Q1 deleted" in proc.stdout
-        assert "Q1 (0 messages)" not in proc.stdout
+        assert "QMEBADQUEUE" in proc.stdout
 
 
 def test_emulated_device_commands():
@@ -54,6 +73,18 @@ def test_emulated_device_commands():
         assert "Created device /dev/rawfs, offset 0, size 80000" in proc.stdout
         assert "device 1:" in proc.stdout
         assert "No transactions found" in proc.stdout
+
+
+def test_device_list_persists_across_sessions():
+    with scratch("qmadmin-device-persist") as dir:
+        qmadmin(dir, f"crdl {dir / 'qdevice'} 0 2000\nq\n")
+        proc = qmadmin(dir, "lidl\nq\n")
+        assert output_lines(proc) == [
+            "device 0:",
+            f"        name: {dir / 'qdevice'}",
+            "        start: 0",
+            "        size: 2000",
+        ]
 
 
 def test_message_written_by_python_is_visible():
@@ -69,14 +100,16 @@ def test_message_written_by_python_is_visible():
         messages = [f for f in queue.iterdir() if not f.name.startswith(".")]
         assert len(messages) == 1
 
-        proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nqprint {id}\nqdeletemsg -y {id}\nqscan\nq\n".format(id=messages[0].name))
-        assert "prio=50" in proc.stdout
+        proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nqlist\nqprint {id}\nqdeletemsg -y {id}\nqscan\nqlist\nq\n".format(id=messages[0].name))
+        msglen = len(t.tpexport({"TA_OPERATION": ["from-python"]}))
+        assert f"Msgid {messages[0].name}, priority 50, retrycnt 0, msglen {msglen}" in output_lines(proc)
+        assert "  Delivery qos: persistent,      Reply qos: default" in output_lines(proc)
         assert "Message id: " + messages[0].name in proc.stdout
         assert "payload: " in proc.stdout
         assert "Message " + messages[0].name + " deleted" in proc.stdout
 
-        proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nq\n")
-        assert "prio=50" not in proc.stdout
+        proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nqlist\nq\n")
+        assert "priority 50" not in proc.stdout
 
         # and the python module can read messages written by qmadmin users:
         # enqueue a plain-text message file the way the C++ tests do
@@ -87,6 +120,22 @@ def test_message_written_by_python_is_visible():
             header.encode() + exported)
         ctl, data = t.tpdequeue("QS1", "Q1", t.TPQCTL())
         assert data == {"TA_OPERATION": ["from-qmadmin"]}
+
+
+def test_scan_filters_message_listing():
+    with scratch("qmadmin-scan") as dir:
+        qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ\nqopen QS1\nqcreate Q1\nq\n")
+        os.environ["QMCONFIG"] = str(dir / "qdevice")
+        t.tpenqueue("QS1", "Q1", t.TPQCTL(), "selected")
+        msgid = next(f.name for f in (dir / "qdevice" / "QS1" / "Q1").iterdir()
+                     if not f.name.startswith("."))
+
+        selected = qmadmin(dir, f"qopen QS1\nqset Q1\nqscan -m {msgid}\nqlist\nq\n")
+        assert msgid in selected.stdout
+        missing = qmadmin(dir, f"qopen QS1\nqset Q1\nqscan -m absent\nqlist\nq\n")
+        assert msgid not in missing.stdout
+        reset = qmadmin(dir, "qopen QS1\nqset Q1\nqscan none\nqlist\nq\n")
+        assert msgid in reset.stdout
 
 
 def test_dot_prefixed_names_rejected():

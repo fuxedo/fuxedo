@@ -27,6 +27,7 @@
 #include <map>
 
 #include "fbfr16.h"
+#include "extreader.h"
 #include "fieldtbl32.h"
 
 #include "errors.h"
@@ -617,6 +618,43 @@ int Fread(FBFR *fb, FILE *iop) {
   return 1;
 }
 
+int Fextread(FBFR *fbfr, FILE *iop) {
+  if (fbfr == nullptr || iop == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  try {
+    extreader reader(iop);
+    try {
+      if (!reader.parse()) {
+        F16ERROR(FEUNIX, "end of input");
+        return -1;
+      }
+    } catch (const extreader::unknown_field &) {
+      F16ERROR(FBADNAME, "unknown field name");
+      return -1;
+    } catch (const basic_parser_error &) {
+      F16ERROR(FSYNTAX, "invalid input");
+      return -1;
+    }
+    FLDID32 id = BADFLDID;
+    FLDOCC32 occ = 0;
+    while (Fnext32(reader.get(), &id, &occ, nullptr, nullptr) == 1) {
+      if (Fldtype32(id) > FLD_CARRAY) {
+        F16ERROR(FBADNAME, "field type is not available in FML16");
+        return -1;
+      }
+    }
+    if (Finit(fbfr, Fsizeof(fbfr)) == -1) {
+      return -1;
+    }
+    return F32to16(fbfr, reader.get());
+  } catch (const std::exception &e) {
+    F16ERROR(FSYNTAX, e.what());
+    return -1;
+  }
+}
+
 static void print_bytes16(FILE *iop, const char *v, long len) {
   for (long i = 0; i < len; i++, v++) {
     if (isprint(static_cast<unsigned char>(*v))) {
@@ -741,6 +779,10 @@ int F32to16(FBFR *out, FBFR32 *fb32) {
   while (Fnext32(fb32, &id, &occ, nullptr, nullptr) == 1) {
     FLDLEN32 len = 0;
     auto *v = Ffind32(fb32, id, occ, &len);
+    if (Fldtype32(id) >= FLD_PTR) {
+      F16ERROR(FBADFLD, "embedded field types are not supported by F32to16");
+      return -1;
+    }
     if (v == nullptr ||
         Fadd(out, Fmkfldid(Fldtype32(id), Fldno32(id)),
              const_cast<char *>(v), static_cast<FLDLEN>(len)) == -1) {

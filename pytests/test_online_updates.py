@@ -139,6 +139,12 @@ def test_online_updates():
     with scratch("online") as dir:
         env = boot(dir)
         try:
+            live = t.tpcall(".TMIB", {
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": "GET",
+                "TA_STATE": "ACT"}).data
+            assert live["TA_LMID"] == ["tuxapp", "tuxapp"], live
+            assert set(live["TA_STATE"]) == {"ACTIVE"}, live
+
             # --- unadv/adv visibility ---
             assert call("ECHO") == "hi"
             assert call("PING") == "PONG"

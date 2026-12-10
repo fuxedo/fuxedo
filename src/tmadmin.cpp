@@ -251,28 +251,35 @@ static std::string clip(const std::string &s, size_t width, bool mark = true) {
   return s.substr(0, width - 1) + "+";
 }
 
+static std::string display_queue(std::string rqaddr,
+                                 const std::string &grp = "") {
+  if (rqaddr.size() >= 3 &&
+      rqaddr.compare(rqaddr.size() - 3, 3, ".TM") == 0) {
+    rqaddr = grp + "_TMS";
+  }
+  return rqaddr;
+}
+
 static void do_printserver() {
   auto &m = getmib();
   auto lock = m.data_lock();
   auto servers = m.servers();
 
-  std::cout << "Prog Name      Queue Name  2ndQueue Name  Grp Name     ID   "
-               "RqDone Load Done Current Service State"
+  std::cout << "Prog Name      Queue Name  2ndQueue Name  Grp Name      ID "
+               "RqDone Load Done Current Service"
             << std::endl;
-  std::cout << "---------      ----------  -------------- --------     --   "
-               "------ --------- --------------- -----"
+  std::cout << "---------      ----------  ----------     --------      -- "
+               "------ --------- ---------------"
             << std::endl;
   for (size_t i = 0; i < servers->len; i++) {
     auto &srv = servers[i];
     if (srv.state == state_t::INValid) {
       continue;
     }
-    if (srv.srvid >= 30000) {
-      continue;  // RM (TMS) servers are internal, the platform lists none
-    }
     auto grpidx = m.find_group(srv.grpno);
-    const char *grp =
-        grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
+    const char *grp = srv.srvid == 0 ? m.mach().lmid
+                      : grpidx == mib::badoff ? ""
+                                              : m.groups().at(grpidx).srvgrp;
     const char *current =
         srv.currservice[0] != '\0' ? srv.currservice : "(  IDLE )";
     std::string secondary;
@@ -281,17 +288,13 @@ static void do_printserver() {
     }
     std::cout << std::left << std::setw(14) << clip(srv.servername, 14, false)
               << " " << std::left << std::setw(11)
-              << clip(m.queues().at(srv.rqaddr).rqaddr, 11) << " "
+              << clip(display_queue(m.queues().at(srv.rqaddr).rqaddr, grp), 11) << " "
               << std::left << std::setw(14) << clip(secondary, 14, false)
-              << " " << std::left << std::setw(12) << clip(grp, 12) << " "
-              << std::right << std::setw(4) << (long)srv.srvid << " "
+              << " " << std::left << std::setw(10) << clip(grp, 10) << " "
+              << std::right << std::setw(5) << (long)srv.srvid << " "
               << std::right << std::setw(6) << srv.numreq << " "
-              << std::right << std::setw(9) << srv.numload << " " << std::left
-              << std::setw(15) << clip(current, 15) << " "
-              << (srv.state == state_t::ACTive
-                      ? (alive(srv.pid) ? "ACTIVE" : "DEAD")
-                      : to_string(srv.state))
-              << std::endl;
+              << std::right << std::setw(9) << srv.numload << " "
+              << clip(current, 15) << std::endl;
   }
 }
 
@@ -461,12 +464,19 @@ static void do_printservice(const std::string &args) {
       continue;
     }
     auto &service = services.at(ad.service);
-    // the platform keeps its internal .TM* services (.TMIB, .TM,
-    // .TMEVT) out of psc
-    if (strncmp(service.servicename, ".TM", 3) == 0) {
+    if (strncmp(service.servicename, ".TM", 3) == 0 &&
+        strcmp(service.servicename, ".TM") != 0) {
       continue;
     }
-    if (!want.empty() && want != service.servicename) {
+    std::string svcname = service.servicename;
+    std::string routine = ad.routine;
+    if (svcname == ".TM") {
+      svcname = routine = "TMS";
+    } else if (auto colon = svcname.find(':'); colon != std::string::npos) {
+      routine = svcname.substr(colon + 1);
+      svcname.resize(colon);
+    }
+    if (!want.empty() && want != svcname) {
       continue;
     }
     auto &srv = servers.at(ad.server);
@@ -478,13 +488,13 @@ static void do_printservice(const std::string &args) {
     const char *status =
         (ad.state == state_t::ACTive && !ad.suspended) ? "AVAIL" : "SUS";
     std::cout << std::left << std::setw(12)
-              << clip(service.servicename, 12) << " " << std::left
-              << std::setw(12) << clip(ad.routine, 12) << "  "
+              << clip(svcname, 12) << " " << std::left
+              << std::setw(12) << clip(routine, 12) << " "
               << std::left << std::setw(9) << clip(srv.servername, 9, false)
-              << "  " << std::left << std::setw(8) << clip(grp, 8) << "  "
-              << std::right << std::setw(2) << (long)srv.srvid << "    "
-              << std::left << std::setw(7) << clip(m.mach().lmid, 7) << "  "
-              << std::right << std::setw(6) << ad.numreq << " " << status
+              << "  " << std::left << std::setw(6) << clip(grp, 6) << " "
+              << std::right << std::setw(5) << (long)srv.srvid << "     "
+              << std::left << std::setw(7) << clip(m.mach().lmid, 7) << "      "
+              << ad.numreq << " " << status
               << std::endl;
   }
 }
@@ -912,11 +922,8 @@ static void do_printqueue() {
             << std::endl;
 
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
-    auto rqaddr = out.get<std::string>(TA_RQADDR, oc);
-    if (rqaddr.size() >= 3 &&
-        rqaddr.compare(rqaddr.size() - 3, 3, ".TM") == 0) {
-      continue;  // RM (TMS) queues are internal, the platform lists none
-    }
+    auto rqaddr = display_queue(out.get<std::string>(TA_RQADDR, oc),
+                                out.get<std::string>(TA_SRVGRP, oc));
     std::cout << std::left << std::setw(14)
               << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
               << " " << std::left << std::setw(11)

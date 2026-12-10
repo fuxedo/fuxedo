@@ -3,11 +3,13 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -28,8 +30,25 @@ struct device {
 };
 std::vector<device> devices;
 
+void save_device_list() {
+  auto config = fux::qm::qmconfig();
+  if (devices.empty()) {
+    fux::qm::fs::remove(config / ".device");
+    return;
+  }
+  if (devices[0].name != config.string()) {
+    return;
+  }
+  fux::qm::fs::create_directories(config);
+  fux::qm::write_meta(config / ".device",
+                      {{"offset", std::to_string(devices[0].offset)},
+                       {"size", std::to_string(devices[0].size)}});
+}
+
 std::string current_qspace;
 std::string current_queue;  // set by qset
+std::string scan_msgid;
+std::string scan_corrid;
 bool echo_mode = false;
 bool verbose_mode = false;
 
@@ -130,9 +149,9 @@ void cmd_help(const std::vector<std::string> &) {
   std::cout
       << "General: echo help verbose quit\n"
       << "Devices (emulated): crdl dsdl lidl livtoc llt ls\n"
-      << "Queue spaces: qspacecreate qspacechange qspacedelete qopen qclose\n"
-      << "Queues: qcreate qchange qdelete qinfo qlist\n"
-      << "Messages: qscan qprint qdeletemsg qchangeprio qchangequeue\n"
+      << "Queue spaces: qspacecreate qspacechange qspacedelete qspacelist qopen qclose\n"
+      << "Queues: qcreate qchange qdelete qinfo\n"
+      << "Messages: qlist qscan qprint qdeletemsg qchangeprio qchangequeue\n"
       << "          qchangetime qchangeexptime\n"
       << "Transactions (emulated): qcommittrans qaborttrans qprinttrans\n"
       << "Selection: qset qscan" << std::endl;
@@ -159,6 +178,7 @@ void cmd_crdl(const std::vector<std::string> &args) {
     return;
   }
   devices.push_back({args[0], to_long(args[1]), to_long(args[2])});
+  save_device_list();
   std::cout << "Created device " << args[0] << ", offset " << args[1]
             << ", size " << args[2] << std::endl;
 }
@@ -174,6 +194,7 @@ void cmd_dsdl(const std::vector<std::string> &args) {
     return;
   }
   devices.erase(devices.begin() + idx);
+  save_device_list();
   std::cout << "Destroyed device list entry " << args[0] << std::endl;
 }
 
@@ -231,17 +252,92 @@ void cmd_qspacecreate(const std::vector<std::string> &args) {
                                   {"procs", procs},
                                   {"messages", messages},
                                   {"errorq", errorq},
+                                  {"inityn", inityn},
                                   {"blocking", blocking}});
     if (inityn == "y" || inityn == "Y") {
       std::cout << "...................." << std::endl;
     }
     std::cout << "Queue space " << name << " created" << std::endl;
-    // the platform leaves a freshly created space open, so a qcreate
-    // right after qspacecreate works without an explicit qopen
+    // Scripted create flows select the new space for the next command.
     current_qspace = name;
     current_queue.clear();
   } catch (const std::exception &e) {
     std::cout << "QMEOS: " << e.what() << std::endl;
+  }
+}
+
+void usage_row(const std::string &label, long count, long bytes) {
+  std::cout << std::left << std::setw(36) << label << std::right
+            << std::setw(6) << count << std::setw(14) << bytes << " bytes\n";
+}
+
+void cmd_qspacelist(const std::vector<std::string> &args) {
+  std::string name = args.empty() ? current_qspace : args[0];
+  if (name.empty()) {
+    std::cout << "Queue space name must be given or opened" << std::endl;
+    return;
+  }
+  try {
+    auto meta = fux::qm::read_meta(fux::qm::qspace_dir(name) /
+                                   fux::qm::META_FILE);
+    long messages = to_long(meta["messages"]);
+    long processes = to_long(meta["procs"]);
+    long queues = to_long(meta["queues"]);
+    long transactions = to_long(meta["trans"]);
+    size_t usage = messages * 208 + processes * 96 + queues * 3232 +
+                   transactions * 208 + 326197;
+    std::cout << "IPC key: " << meta["ipckey"] << "\n"
+              << "Error queue: " << meta["errorq"] << "\n"
+              << "Initialization: " << meta["inityn"] << "\n"
+              << "Blocking factor: " << meta["blocking"] << "\n"
+              << "Extents: 1\n"
+              << "Extent 0: " << meta["pages"] << " blocks\n"
+              << "Shared memory usage:\n";
+    usage_row("    Additional actions:", 0, 0);
+    usage_row("    Additional owners:", 0, 0);
+    usage_row("    Maximum cursors:", 0, 0);
+    usage_row("    Maximum handles:", 0, 0);
+    usage_row("    Maximum messages:", messages, messages * 208);
+    usage_row("    Maximum processes:", processes, processes * 96);
+    usage_row("    Maximum queues:", queues, queues * 3232);
+    usage_row("    Maximum temporary queues:", 0, 0);
+    usage_row("    Maximum transactions:", transactions, transactions * 208);
+    for (const char *label : {"    Filter memory:",
+                              "    Non-persistent message memory:",
+                              "    Overflow memory:",
+                              "    System reserved memory:"}) {
+      std::cout << std::left << std::setw(50) << label << std::right
+                << std::setw(6)
+                << (std::string(label).find("System") != std::string::npos
+                        ? 326197
+                        : 0)
+                << " bytes\n";
+    }
+    std::cout << std::left << std::setw(50) << "Total shared memory usage:"
+              << usage << " bytes" << std::endl;
+  } catch (const std::exception &e) {
+    std::cout << "QMEBADQUEUE: " << e.what() << std::endl;
+  }
+}
+
+void cmd_ipcs(const std::vector<std::string> &args) {
+  std::string name = args.empty() ? current_qspace : args[0];
+  if (name.empty()) {
+    std::cout << "Queue space name must be given or opened" << std::endl;
+    return;
+  }
+  try {
+    auto meta = fux::qm::read_meta(fux::qm::qspace_dir(name) /
+                                   fux::qm::META_FILE);
+    std::cout << "semaphore key: " << meta["ipckey"] << "\n"
+              << "semaphore id: 0 (emulated)\n"
+              << "semaphore values: 1\n"
+              << "shared memory id: 0 (emulated)\n"
+              << "shared memory key: " << meta["ipckey"] << "\n"
+              << "attached processes: 0\n"
+              << "segment size: 0" << std::endl;
+  } catch (const std::exception &e) {
+    std::cout << "QMEBADQUEUE: " << e.what() << std::endl;
   }
 }
 
@@ -323,6 +419,8 @@ void cmd_qopen(const std::vector<std::string> &args) {
 void cmd_qclose(const std::vector<std::string> &) {
   current_qspace.clear();
   current_queue.clear();
+  scan_msgid.clear();
+  scan_corrid.clear();
 }
 
 fux::qm::kv queue_defaults() {
@@ -411,22 +509,40 @@ void cmd_qdelete(const std::vector<std::string> &args) {
   }
 }
 
+std::vector<fux::qm::msg> selected_msgs(bool with_payload) {
+  std::vector<fux::qm::msg> selected;
+  for (auto &m : fux::qm::list_msgs(current_qspace, current_queue,
+                                    with_payload)) {
+    if (!scan_msgid.empty() && m.id != scan_msgid) {
+      continue;
+    }
+    if (!scan_corrid.empty() && m.corrid != scan_corrid) {
+      continue;
+    }
+    selected.push_back(std::move(m));
+  }
+  return selected;
+}
+
 void cmd_qinfo(const std::vector<std::string> &args) {
   try {
     require_qspace();
-    std::string name = args.empty() ? current_qspace : args[0];
-    auto meta = fux::qm::read_meta(fux::qm::qspace_dir(name) / fux::qm::META_FILE);
-    std::cout << "Queue space: " << name << std::endl;
-    for (const auto &[k, v] : meta) {
-      std::cout << "  " << k << ": " << v << std::endl;
+    std::string name = args.empty() ? current_queue : args[0];
+    if (name.empty()) {
+      std::cout << "Queue name must be set (qset)" << std::endl;
+      return;
     }
-    for (const auto &q : fux::qm::list_queues(name)) {
-      auto msgs = fux::qm::list_msgs(name, q, false);
-      auto qmeta = fux::qm::read_meta(fux::qm::queue_dir(name, q) /
-                                      fux::qm::META_FILE);
-      std::cout << "Queue " << q << ": " << msgs.size() << " messages, order "
-                << qmeta["order"] << std::endl;
+    auto msgs = fux::qm::list_msgs(current_qspace, name, true);
+    size_t bytes = 0;
+    for (const auto &m : msgs) {
+      bytes += std::max<size_t>(1024, m.payload.size());
     }
+    size_t pages = (bytes + 511) / 512;
+    std::cout << "Queue " << name << ": " << msgs.size()
+              << " Persistent Messages using " << pages << " pages.\n"
+              << "                      0 Nonpersistent Messages using 0 bytes.\n"
+              << "                      " << msgs.size() << " Messages in total using " << bytes
+              << " bytes." << std::endl;
   } catch (const std::runtime_error &) {
   } catch (const std::exception &e) {
     std::cout << "QMEBADQUEUE: " << e.what() << std::endl;
@@ -436,9 +552,16 @@ void cmd_qinfo(const std::vector<std::string> &args) {
 void cmd_qlist(const std::vector<std::string> &) {
   try {
     require_qspace();
-    for (const auto &q : fux::qm::list_queues(current_qspace)) {
-      auto msgs = fux::qm::list_msgs(current_qspace, q, false);
-      std::cout << q << " (" << msgs.size() << " messages)" << std::endl;
+    if (current_queue.empty()) {
+      std::cout << "Queue name must be set (qset)" << std::endl;
+      return;
+    }
+    std::cout << "Messages on queue " << current_queue << ":" << std::endl;
+    for (const auto &m : selected_msgs(true)) {
+      std::cout << "Msgid " << m.id << ", priority " << m.priority
+                << ", retrycnt 0, msglen " << m.payload.size() << "\n"
+                << "  Delivery qos: persistent,      Reply qos: default"
+                << std::endl;
     }
   } catch (const std::runtime_error &) {
   } catch (const std::exception &e) {
@@ -465,37 +588,37 @@ void cmd_qset(const std::vector<std::string> &args) {
               << std::endl;
     return;
   }
+  if (!fux::qm::fs::exists(fux::qm::queue_dir(current_qspace, args[0]) /
+                           fux::qm::META_FILE)) {
+    current_queue.clear();
+    std::cout << "QMEBADQUEUE: queue " << args[0] << " does not exist"
+              << std::endl;
+    return;
+  }
   current_queue = args[0];
+  std::cout << "Queue set to " << current_queue << std::endl;
+  scan_msgid.clear();
+  scan_corrid.clear();
 }
 
 void cmd_qscan(const std::vector<std::string> &args) {
   try {
     require_qspace();
-    std::string queue = current_queue;
-    std::string msgid, corrid;
-    for (size_t i = 0; i < args.size(); i++) {
-      if (args[i] == "-q" && i + 1 < args.size()) {
-        queue = args[++i];
-      } else if (args[i] == "-m" && i + 1 < args.size()) {
-        msgid = args[++i];
-      } else if (args[i] == "-i" && i + 1 < args.size()) {
-        corrid = args[++i];
-      }
-    }
-    if (queue.empty()) {
-      std::cout << "Queue name must be set (qset or qscan -q)" << std::endl;
+    if (current_queue.empty()) {
+      std::cout << "Queue name must be set (qset)" << std::endl;
       return;
     }
-    auto msgs = fux::qm::list_msgs(current_qspace, queue, false);
-    for (const auto &m : msgs) {
-      if (!msgid.empty() && m.id != msgid) continue;
-      if (!corrid.empty() && m.corrid != corrid) continue;
-      std::cout << m.id << " prio=" << m.priority
-                << " corrid=" << (m.corrid.empty() ? "-" : hexify(m.corrid))
-                << " enq=" << fmt_time(m.enqtime);
-      if (m.deqtime != 0) std::cout << " deq=" << fmt_time(m.deqtime);
-      if (m.exptime != 0) std::cout << " exp=" << fmt_time(m.exptime);
-      std::cout << std::endl;
+    scan_msgid.clear();
+    scan_corrid.clear();
+    for (size_t i = 0; i < args.size(); i++) {
+      if (args[i] == "-m" && i + 1 < args.size()) {
+        scan_msgid = args[++i];
+      } else if (args[i] == "-i" && i + 1 < args.size()) {
+        scan_corrid = args[++i];
+      }
+    }
+    if (args.empty()) {
+      std::cout << "No scan criteria" << std::endl;
     }
   } catch (const std::runtime_error &) {
   } catch (const std::exception &e) {
@@ -712,12 +835,19 @@ const std::map<std::string, cmd_fn> commands = {
     {"qspacechange", cmd_qspacechange},
     {"qspch", cmd_qspacechange},
     {"qspacedelete", cmd_qspacedelete},
+    {"qspacedestroy", cmd_qspacedelete},
+    {"qspds", cmd_qspacedelete},
+    {"qspacelist", cmd_qspacelist},
+    {"qspl", cmd_qspacelist},
+    {"ipcs", cmd_ipcs},
     {"qopen", cmd_qopen},
     {"qclose", cmd_qclose},
     {"qcreate", cmd_qcreate},
     {"qc", cmd_qcreate},
     {"qchange", cmd_qchange},
     {"qdelete", cmd_qdelete},
+    {"qdestroy", cmd_qdelete},
+    {"qds", cmd_qdelete},
     {"qinfo", cmd_qinfo},
     {"qi", cmd_qinfo},
     {"qlist", cmd_qlist},
@@ -731,6 +861,8 @@ const std::map<std::string, cmd_fn> commands = {
     {"qchangequeue", cmd_qchangequeue},
     {"qchangetime", cmd_qchangetime},
     {"qchangeexptime", cmd_qchangeexptime},
+    {"qchangeexp", cmd_qchangeexptime},
+    {"qce", cmd_qchangeexptime},
     {"qcommittrans",
      [](const auto &a) { cmd_qtrans("qcommittrans", a); }},
     {"qaborttrans", [](const auto &a) { cmd_qtrans("qaborttrans", a); }},
@@ -745,7 +877,13 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
     setenv("QMCONFIG", argv[1], 1);
   }
   try {
-    fux::qm::qmconfig();
+    auto config = fux::qm::qmconfig();
+    auto device_meta = config / ".device";
+    if (fux::qm::fs::exists(device_meta)) {
+      auto meta = fux::qm::read_meta(device_meta);
+      devices.push_back({config.string(), to_long(meta["offset"]),
+                         to_long(meta["size"])});
+    }
   } catch (const std::exception &e) {
     std::cerr << "qmadmin: " << e.what() << std::endl;
     return -1;
@@ -753,12 +891,9 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
 
   std::cout << "qmadmin - fuxedo queue administration" << std::endl;
 
-  bool tty = isatty(fileno(stdin));
   std::string line;
   for (;;) {
-    if (tty) {
-      std::cout << "> " << std::flush;
-    }
+    std::cout << "> " << std::flush;
     if (!std::getline(std::cin, line)) {
       break;
     }
@@ -782,6 +917,7 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
     }
     try {
       it->second(args);
+      std::cout << std::endl;
     } catch (const std::exception &e) {
       std::cout << "QMEOS: " << e.what() << std::endl;
     }

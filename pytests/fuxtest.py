@@ -35,7 +35,7 @@ def is_fuxedo(tuxdir=None):
 
 
 class scratch:
-    """Per-test scratch directory, removed on exit."""
+    """Per-test scratch directory, with domain cleanup before removal."""
 
     def __init__(self, name):
         self.dir = SCRATCH_ROOT / f"{name}-{os.getpid()}"
@@ -46,6 +46,23 @@ class scratch:
         return self.dir
 
     def __exit__(self, *exc):
+        tuxdir = pathlib.Path(os.environ.get("TUXDIR", ""))
+        for config in self.dir.rglob("tuxconfig"):
+            env = dict(os.environ, TUXCONFIG=str(config))
+            try:
+                subprocess.run([str(tuxdir / "bin" / "tmshutdown"),
+                                "-y", "-w", "5"], cwd=config.parent, env=env,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=60)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            try:
+                subprocess.run([str(tuxdir / "bin" / "tmipcrm"), "-y"],
+                               cwd=config.parent, env=env,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         shutil.rmtree(self.dir, ignore_errors=True)
         return False
 

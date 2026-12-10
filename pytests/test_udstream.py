@@ -11,22 +11,19 @@ import socket
 
 from fuxtest import is_fuxedo, main, run, scratch
 
-SERVER = """#!/usr/bin/env python3
-import sys
+SERVER = """#include <atmi.h>
 
-import tuxedo as t
+void ECHO(TPSVCINFO *svcinfo) {
+  tpreturn(TPSUCCESS, 0, svcinfo->data, svcinfo->len, 0);
+}
 
+int tpsvrinit(int argc, char **argv) {
+  (void)argc;
+  (void)argv;
+  return tpadvertise("ECHO", ECHO);
+}
 
-class Server:
-    def tpsvrinit(self, args):
-        t.tpadvertise("ECHO")
-        return 0
-
-    def ECHO(self, args):
-        return t.tpreturn(t.TPSUCCESS, 0, args)
-
-
-t.run(Server(), sys.argv)
+void tpsvrdone(void) {}
 """
 
 FLDS = """*base 7900
@@ -47,7 +44,7 @@ IPCKEY {ipckey}
 G1 LMID=tuxapp GRPNO=1
 
 *SERVERS
-"echosvr.py" SRVGRP=G1 SRVID=1 MIN=1 MAX=1
+echosvr SRVGRP=G1 SRVID=1 MIN=1 MAX=1
 """
 
 
@@ -57,8 +54,9 @@ def boot(dir):
                      tuxdir=os.environ["TUXDIR"])
     (dir / "ud.flds").write_text(FLDS)
     (dir / "ubbconfig").write_text(ubb)
-    (dir / "echosvr.py").write_text(SERVER)
-    os.chmod(dir / "echosvr.py", 0o755)
+    (dir / "echosvr.c").write_text(SERVER)
+    run(["buildserver", "-o", dir / "echosvr", "-f", dir / "echosvr.c",
+         "-s", "ECHO"])
 
     pre = {"TUXCONFIG": dir / "tuxconfig"}
     run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
@@ -148,6 +146,54 @@ def test_ud32_blank_resends_same_buffer():
         t = boot(dir)
         # every blank line sends again: sent + reply, three times
         proc = run(["ud32"],
+                   input="n\nSRVCNM\tECHO\nTAG\tone\n\n\n\n")
+        assert proc.stdout.count("TAG\tone") == 6, proc.stdout
+
+        t.tpterm()
+        run(["tmshutdown", "-y"],
+            env={"TUXCONFIG": dir / "tuxconfig"}, cwd=dir)
+
+
+def test_ud16_gendata_style():
+    if not is_fuxedo():
+        print("skipping ud16 stream test on non-fuxedo install")
+        return
+    with scratch("udstream") as dir:
+        t = boot(dir)
+        proc = run(["ud"],
+                   input="n\nSRVCNM\tECHO\nTAG\tone\n\n"
+                         "n\nSRVCNM\tECHO\nTAG\ttwo\n\n")
+        assert proc.stdout.count("TAG\tone") == 2, proc.stdout
+        assert proc.stdout.count("TAG\ttwo") == 2, proc.stdout
+
+        t.tpterm()
+        run(["tmshutdown", "-y"],
+            env={"TUXCONFIG": dir / "tuxconfig"}, cwd=dir)
+
+
+def test_ud16_accumulates_without_n():
+    if not is_fuxedo():
+        print("skipping ud16 stream test on non-fuxedo install")
+        return
+    with scratch("udstream") as dir:
+        t = boot(dir)
+        proc = run(["ud"],
+                   input="SRVCNM\tECHO\nTAG\tone\n\nTAG\ttwo\n\n")
+        assert proc.stdout.count("TAG\tone") == 4, proc.stdout
+        assert proc.stdout.count("TAG\ttwo") == 2, proc.stdout
+
+        t.tpterm()
+        run(["tmshutdown", "-y"],
+            env={"TUXCONFIG": dir / "tuxconfig"}, cwd=dir)
+
+
+def test_ud16_blank_resends_same_buffer():
+    if not is_fuxedo():
+        print("skipping ud16 stream test on non-fuxedo install")
+        return
+    with scratch("udstream") as dir:
+        t = boot(dir)
+        proc = run(["ud"],
                    input="n\nSRVCNM\tECHO\nTAG\tone\n\n\n\n")
         assert proc.stdout.count("TAG\tone") == 6, proc.stdout
 

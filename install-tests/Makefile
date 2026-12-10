@@ -72,6 +72,7 @@ check-compat-221:
 	done
 
 clean:
+	mkdir -p tmp
 	make -C unit clean
 	make -C view clean
 	make -C build clean

@@ -10,10 +10,17 @@
 #include <tpadm.h>
 
 #include "../../src/fux.h"
+#include "../../src/misc.h"
 #include "../../src/mib.h"
 #include "../../src/mib.h"
 #include "../../src/ubb.h"
 #include "../../src/ubbreader.h"
+
+TEST_CASE("alive rejects invalid process ids", "[mib]") {
+  REQUIRE_FALSE(alive(0));
+  REQUIRE_FALSE(alive(-1));
+  REQUIRE(alive(getpid()));
+}
 
 TEST_CASE("ubb2mib propagates restart parameters", "[mib]") {
   setenv("TUXCONFIG", "/app/tuxconfig", 1);

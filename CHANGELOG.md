@@ -5,7 +5,34 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- check-clean snapshots the sources into fresh out-of-tree build and install
+  directories, with compiler and loader paths scrubbed. Python bindings are
+  rebuilt locally and their loaded libraries and tool paths are verified
+  against the selected TUXDIR.
+- Fextread reads the external FML16 representation through the same field
+  parser as ud, with conversion support for every FML16 base type.
+
 ### Fixed
+- T_SERVER GET and GETNEXT honor TA_STATE for live and offline reads;
+  ACT on a stopped application returns zero rows, matching the platform.
+- tpenqueue and tpdequeue accept and forward TPNOTRAN, and accept
+  TPNOBLOCK, including calls routed through TMQUEUE.
+- tmadmin lists resource-manager servers and queues, displays their public
+  service and queue names, and omits the extra printserver State column.
+  Queue-server advertisements show the queue space and routine separately.
+- qmadmin qscan now sets message-selection filters, qlist lists the selected
+  messages, and qinfo defaults to the queue selected by qset. qspacelist
+  and ipcs report queue-space metadata, with file-layout emulations marked.
+- Process liveness treats zero and negative PIDs as dead, fixing a race
+  where the BBL clears a stopped PID and forced shutdown checks the caller's
+  entire process group instead.
+- tmshutdown reports reply failures, waits briefly for the target's final
+  state, and does not remove the bulletin board after a failed shutdown.
+- Python scratch cleanup shuts down any remaining domains before deleting
+  their directories, including assertion-failure paths.
+- ud uses the ud32 stream parser and replaces its accumulation buffer with
+  each reply, so blank-line sends, new buffers, and EOF handling match.
 - FML16 system fields resolve through udataobj/Usysflds instead of a
   hard-coded table, matching the field file shipped by the platform.
 - Bundled executables locate libfuxedo through ORIGIN/../lib instead of a

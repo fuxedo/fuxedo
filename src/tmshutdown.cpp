@@ -308,11 +308,19 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         // unbounded - tmshutdown sits in the reply wait until the
         // server finishes tpsvrdone and exits, however long that
         // takes (a 120s freeze kept it waiting the full 2m03s)
-        if (tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
-                      TPNOTIME) == -1) {
+        int reply_rc = tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
+                                 TPNOTIME);
+        for (int i = 0; i < 50 && !server.is_inactive() && alive(server.pid);
+             i++) {
+          struct timespec req = {0, 100000000};
+          nanosleep(&req, nullptr);
         }
 
-        if (server.is_inactive()) {
+        if (reply_rc == -1) {
+          report << ":  reply failed (" << tpstrerror(tperrno) << ")"
+                 << std::endl;
+          any_failed = true;
+        } else if (server.is_inactive() || !alive(server.pid)) {
           report << ":  shutdown succeeded" << std::endl;
         } else {
           report << ":  shutdown failed (?)" << std::endl;
@@ -326,8 +334,8 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     }
 
     tpterm();
-    if (!no && srvid == -1 && grpname.empty() && tmsgrpname.empty() &&
-        srvname.empty()) {
+    if (!no && !any_failed && srvid == -1 && grpname.empty() &&
+        tmsgrpname.empty() && srvname.empty()) {
       m.remove();
     }
     return any_failed ? 1 : 0;

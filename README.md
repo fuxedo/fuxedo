@@ -142,6 +142,12 @@ Currently implemented:
   including the book's `tpadmcall` flow, online updates, domains,
   workstation clients, and crash recovery.
 
+`make check-clean` snapshots the current sources into a fresh out-of-tree
+build and install, then runs all three suites. It does not reuse an existing
+build, installation, Python extension, or loader path. Use
+`tests/clean-build.sh --unit`, `--install-tests`, or `--python` for one suite,
+and `--keep` to retain the isolated directories for diagnosis.
+
 ## Compatibility with Oracle Tuxedo
 
 Fuxedo tries to be compatible with Oracle Tuxedo for all functionality implemented so far. That is ensured by executing the same tests cases against both Fuxedo and Oracle Tuxedo:

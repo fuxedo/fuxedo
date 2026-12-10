@@ -319,10 +319,11 @@ CLEANFILES = fux.env src/version.h
 TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/view16 tests/impl/endian
 check_PROGRAMS = $(TESTS)
 
-AM_TESTS_ENVIRONMENT = FLDTBLDIR32=.:src:tests FIELDTBLS32=dummy,fields \
-                       FLDTBLDIR=.:src:tests FIELDTBLS=dummy,fields \
-                       VIEWDIR32=tests/compat VIEWFILES32=view32test.V \
-                       VIEWDIR=tests/compat VIEWFILES=view16test.V
+AM_TESTS_ENVIRONMENT = FUXEDO_SRCDIR=$(abs_top_srcdir) \
+                       FLDTBLDIR32=$(abs_top_srcdir)/src:$(abs_top_srcdir)/tests FIELDTBLS32=dummy,fields \
+                       FLDTBLDIR=$(abs_top_srcdir)/src:$(abs_top_srcdir)/tests FIELDTBLS=dummy,fields \
+                       VIEWDIR32=$(abs_top_builddir)/tests/compat VIEWFILES32=view32test.V \
+                       VIEWDIR=$(abs_top_builddir)/tests/compat VIEWFILES=view16test.V
 
 BUILT_SOURCES = tests/compat/view32test.h tests/compat/view32test.V src/version.h \
                 tests/compat/view16test.h tests/compat/view16test.V
@@ -433,7 +434,10 @@ clang-format:
                             $(top_srcdir)/install-tests/*/*.c
 
 installcheck-local:
-	TUXDIR=$(prefix) CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS) $(AM_CXXFLAGS) $(AM_LDFLAGS)" make -C install-tests
+	TUXDIR=$(prefix) CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS) $(AM_CXXFLAGS) $(AM_LDFLAGS)" $(MAKE) -C $(srcdir)/install-tests
+
+check-clean:
+	$(srcdir)/tests/clean-build.sh
 
 # Build and run the API reference examples, then regenerate the pages.
 # Needs an install first: make install DESTDIR=$$PWD/tmp/dest
@@ -441,7 +445,8 @@ check-api:
 	$(MAKE) -C docs/api/examples check TUXDIR=$(or $(FUXEDO_TUXDIR),$(CURDIR)/tmp/dest/usr/local)
 	python3 $(srcdir)/docs/api/gen.py
 
-EXTRA_DIST = src/fuxedo.map src/toolwrapper.c docs/api/gen.py docs/api/api.css docs/api/index.html \
+EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check_runtime.py \
+	docs/api/gen.py docs/api/api.css docs/api/index.html \
 	docs/api/examples/Makefile docs/api/examples/run.sh \
 	docs/api/examples/ubbconfig.in docs/api/examples/apisvr.c \
 	docs/api/examples/advsvr.c docs/api/examples/tpcall.c \
@@ -472,7 +477,7 @@ bundle: all
 clean-local:
 	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
 
-.PHONY: bundle
+.PHONY: bundle check-clean
 
 install-exec-hook:
 	(cd $(DESTDIR)${libdir}; $(LN_S) -f libfuxedo.so libtmib.so)
