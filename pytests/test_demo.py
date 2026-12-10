@@ -16,6 +16,7 @@ import os
 import shutil
 import time
 import socket
+import sys
 import urllib.request
 
 import tuxedo as t
@@ -52,8 +53,9 @@ def prepare(dir):
     # the demo ubb names ENVFILE=<dir>/envfile; generate one pointing at
     # this TUXDIR instead of copying the demo clone's machine-specific file
     (dir / "envfile").write_text(
-        "PATH={0}/bin:/usr/bin:/bin\n"
-        "LD_LIBRARY_PATH={0}/lib\n".format(os.environ["TUXDIR"]))
+        "PATH={0}/bin:{1}:/usr/bin:/bin\n"
+        "LD_LIBRARY_PATH={0}/lib\n".format(
+            os.environ["TUXDIR"], os.path.dirname(sys.executable)))
     return tuxconfig, port
 
 
@@ -92,6 +94,12 @@ def test_demo_end_to_end():
                     break
                 except urllib.error.URLError:
                     if time.time() > deadline:
+                        for name in ("stdout", "stderr"):
+                            path = dir / name
+                            if path.exists():
+                                print(f"{name}:\n{path.read_text()}")
+                        for path in dir.glob("ULOG.*"):
+                            print(f"{path.name}:\n{path.read_text()}")
                         raise
                     time.sleep(0.5)
 
