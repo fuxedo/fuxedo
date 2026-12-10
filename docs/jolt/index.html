@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuxedo Jolt Java clients: JSL, jolt.jar, FML32 and transactions</title>
+<meta name="description" content="Build Java clients for Fuxedo with the core bea.jolt API, JSL over TLS, a small service repository, synchronous calls, nested FML32 fields, application failures, and transactions.">
+<meta name="keywords" content="Oracle Jolt alternative, Jolt Java API, bea.jolt, JoltSession, JoltRemoteService, JSL, Tuxedo Java client, FML32 Java, Tuxedo transactions Java">
+<link rel="canonical" href="https://fuxedo.io/jolt/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://fuxedo.io/jolt/">
+<meta property="og:title" content="Fuxedo Jolt Java clients: JSL, jolt.jar, FML32 and transactions">
+<meta property="og:description" content="Use the core bea.jolt Java API with Fuxedo JSL over TLS. Includes the service repository, nested FML32, application failures, and transactions.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Fuxedo Jolt Java clients with JSL">
+<meta name="twitter:description" content="Core bea.jolt Java API, name-based fields, nested FML32, and transactions over Fuxedo JSL/TLS.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+  table.features { border-collapse: collapse; width: 100%; margin: 0.8em 0 1.4em; }
+  table.features td, table.features th { border: 1px solid #c8c4b8; padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+  table.features th { background: #f0ede4; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">Java clients through JSL, without a JSH tier</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>What is included</h2>
+
+<p>Fuxedo includes a clean implementation of the core <code>bea.jolt</code>
+Java API and a JSL server. Java code works with service names, field names,
+and typed Java values. It does not need field IDs, a repository server, or
+native libraries on the client.</p>
+
+<p>JSL accepts JSL-style options and handles client connections itself. There
+is no JSH process model. The link uses TLS with the same trust-on-first-use
+certificate pins as Fuxedo workstation clients.</p>
+
+<p>The Java jar is <strong>not built by default</strong>, so building Fuxedo does
+not require a JDK. The JSL server is always built. The jar and its sources are
+under <code>jolt/</code>.</p>
+
+<h2>Build the Java client library</h2>
+
+<p>Configure with <code>--enable-jolt-java</code> to build and install the
+optional jar. Java, <code>javac</code>, and <code>jar</code> must be available:</p>
+
+<pre><code>./autogen.sh
+./configure --prefix="$HOME/fux" --enable-jolt-java
+make -j"$(nproc)"
+make install
+export CLASSPATH="$HOME/fux/udataobj/jolt/jolt.jar${CLASSPATH:+:$CLASSPATH}"</code></pre>
+
+<p>Without that option, no JDK checks are performed and no jar is installed.</p>
+
+<p>On Linux, JSL connections enable <code>TCP_NODELAY</code> and
+<code>SO_KEEPALIVE</code>, with keepalive idle and interval set to 60 seconds.
+The Java client uses the JDK extended socket options for the two keepalive
+values and verifies them during login. The runtime must support those options,
+as JDK 9 and later do on Linux. An unsupported runtime fails the connection
+clearly instead of silently using the system defaults.</p>
+
+<h2>Describe the callable services</h2>
+
+<p>JSL reads a text service repository at startup. The format follows the Jolt
+bulk-loader shape. Only services marked <code>export=Y</code> are callable.
+This is the whitelist.</p>
+
+<p>Save this as <code>services.jolt</code>:</p>
+
+<pre><code>service=TOUPPER
+export=Y
+inbuf=STRING
+outbuf=STRING
+param=STRING
+type=string
+access=inout
+
+service=INQUIRY
+export=Y
+inbuf=FML32
+outbuf=FML32
+param=ACCOUNT_ID
+type=integer
+access=inout
+param=SBALANCE
+type=string
+access=out
+count=2
+param=AUDIT
+type=fml32
+access=inout</code></pre>
+
+<p>Each parameter has a name, Java-facing type, and direction. Direction is
+<code>in</code>, <code>out</code>, <code>inout</code>, or
+<code>noaccess</code>. Supported scalar types are <code>byte</code>,
+<code>short</code>, <code>integer</code>, <code>long</code>,
+<code>float</code>, <code>double</code>, <code>boolean</code>,
+<code>string</code>, and <code>carray</code>. The <code>fml32</code> type
+introduces a nested FML32 value. FML32 field names resolve through the normal
+field-table environment used by the application.</p>
+
+<p>STRING, CARRAY, X_OCTET, and XML services have one value, conventionally
+named after the buffer type. FML32 services carry named occurrences, including
+nested FML32 buffers.</p>
+
+<h2>Configure JSL</h2>
+
+<p>Add JSL to the application group in UBBCONFIG. This example advertises the
+internal Jolt handler and listens on port 9000:</p>
+
+<pre><code>JSL SRVGRP=APP SRVID=20 \
+    CLOPT="-A -- -n //127.0.0.1:9000 -r /path/to/services.jolt"</code></pre>
+
+<p>The <code>-A</code> before <code>--</code> advertises the internal handler.
+JSL-specific options follow <code>--</code>. Use <code>-n</code> for the network
+address, or <code>-s 9000</code> to select a TLS port. <code>-r</code> names the
+repository; <code>JOLTREPO</code> is the environment alternative.</p>
+
+<p>Options for handler counts and multiplexing, including <code>-m</code>,
+<code>-M</code>, <code>-w</code>, and <code>-x</code>, are accepted without
+starting JSH processes. Boot and shutdown use the usual <code>tmboot</code> and
+<code>tmshutdown</code> commands.</p>
+
+<p>For transactional calls, run JSL and the target services in TMS-enabled
+groups. JSL then uses the same domain transaction coordinator as other remote
+Fuxedo clients.</p>
+
+<h2>A TOUPPER Java client</h2>
+
+<p>The core API is intentionally familiar to Jolt users:</p>
+
+<pre><code>import bea.jolt.*;
+
+JoltSessionAttributes attr = new JoltSessionAttributes();
+attr.setString(JoltSessionAttributes.APPADDRESS, "//127.0.0.1:9000");
+attr.setInt(JoltSessionAttributes.RECVTIMEOUT, 30);
+
+JoltSession session = new JoltSession(attr, null, null, null, null);
+try {
+    JoltRemoteService service = new JoltRemoteService("TOUPPER", session);
+    service.setString("STRING", "hello world");
+    service.call(null);
+    System.out.println(service.getStringDef("STRING", null));
+} finally {
+    session.endSession();
+}</code></pre>
+
+<p>The constructor resolves the service through the repository. An unknown or
+non-exported service raises <code>ServiceException</code>. The call is
+synchronous, and <code>RECVTIMEOUT</code> bounds the reply wait.</p>
+
+<h2>Occurrences and nested FML32</h2>
+
+<p>Use <code>addString</code> and the other <code>add*</code> methods to append
+occurrences. <code>set*</code> replaces the first occurrence,
+<code>set*Item</code> addresses a particular occurrence, and
+<code>get*ItemDef</code> reads one with a default.</p>
+
+<pre><code>String first = service.getStringItemDef("SBALANCE", 0, null);
+String second = service.getStringItemDef("SBALANCE", 1, null);
+int count = service.getOccurrenceCount("SBALANCE");</code></pre>
+
+<p>Nested buffers use <code>JoltMessage</code> values through the input and
+output messages:</p>
+
+<pre><code>JoltMessage nested = new JoltMessage();
+nested.setString("MESSAGE", "inside");
+service.getInputs().addMessage("AUDIT", nested);
+service.call(null);
+
+JoltMessage reply = service.getOutputs().getMessageDef("AUDIT", null);
+String value = reply.getStringDef("MESSAGE", null);</code></pre>
+
+<h2>Transactions and application failures</h2>
+
+<p>Create <code>JoltTransaction</code> with a timeout and session, pass it to
+each <code>call</code>, then commit or roll back:</p>
+
+<pre><code>JoltTransaction tx = new JoltTransaction(30, session);
+service.call(tx);
+tx.commit();                 // or tx.rollback();</code></pre>
+
+<p>One transaction is active per session. Calls using it stay on the same JSL
+connection. A disconnect rolls back an unfinished transaction.</p>
+
+<p>A service returning <code>TPFAIL</code> produces
+<code>ApplicationException</code>. Its output fields remain available, and the
+application return code corresponds to <code>tpurcode</code>:</p>
+
+<pre><code>try {
+    service.call(null);
+} catch (ApplicationException error) {
+    JoltRemoteService failed = (JoltRemoteService) error.getObject();
+    System.err.println(error.getApplicationCode());
+    System.err.println(failed.getStringDef("RESP_MSG", null));
+}</code></pre>
+
+<h2>Compatibility boundary</h2>
+
+<p>The goal is compatibility with the core Java programming interface. The
+transport is Fuxedo's own name-based protocol over JSL, not Oracle's Jolt wire
+protocol. Oracle's original client jar therefore does not become a Fuxedo
+client by changing the address.</p>
+
+<table class="features">
+<tr><th>Included</th><th>Not yet included</th></tr>
+<tr><td>Core session and synchronous service API</td><td>Session pools</td></tr>
+<tr><td>Typed fields and repeated occurrences</td><td>Event subscriptions and callbacks</td></tr>
+<tr><td>FML32, including nested FML32</td><td>Nested VIEW32 and MBSTRING</td></tr>
+<tr><td>STRING, CARRAY/X_OCTET, and XML</td><td>JoltBeans and applet-era GUI classes</td></tr>
+<tr><td>Transactions and failed application replies</td><td>Jolt Relay and Oracle wire compatibility</td></tr>
+</table>
+
+<h2>Run the Java tests</h2>
+
+<p>The fake-transport unit suite needs only the JDK. The integration suite
+boots a domain with a C example server, JSL, and a small repository, then runs
+TOUPPER, nested FML32, failure, whitelist, and transaction examples twice:</p>
+
+<pre><code>make -C jolt test
+TUXDIR=/path/to/fuxedo make -C jolt integration</code></pre>
+
+<p>The clean-build harness also covers the optional JDK path:</p>
+
+<pre><code>tests/clean-build.sh --unit --jolt-java</code></pre>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle. Questions:
+<a href="mailto:hello@fuxedo.io">hello@fuxedo.io</a>.
+</footer>
+
+</div>
+</body>
+</html>

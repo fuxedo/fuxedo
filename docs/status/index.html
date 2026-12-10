@@ -37,6 +37,7 @@
 <a href="/migration/">Migration</a>
 <a href="/training/">Training</a>
 <a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
 <a href="/status/">Status</a>
 <a href="/faq/">FAQ</a>
 <a href="https://github.com/fuxedo/fuxedo">GitHub</a>
@@ -128,6 +129,11 @@ with TPQCTL, TMQUEUE, TMQFORWARD, future-dated messages, qmadmin.</td></tr>
 default with trust-on-first-use pins (the no-configuration replacement
 for the platform's LLE link-level encryption and certificate SSL),
 workstation clients via WSL and WSNADDR over the same TLS.</td></tr>
+<tr><td>Java and Jolt</td>
+<td>Core bea.jolt sessions and synchronous calls over JSL/TLS, a whitelisting
+service repository, typed and nested FML32 fields, application failure replies,
+and transactions. The optional jolt.jar is enabled with --enable-jolt-java.
+See the <a href="/jolt/">Jolt guide</a>.</td></tr>
 <tr><td>Observability</td>
 <td>ULOG, changetrace, printtrans, USDT probes (provider "fuxedo") at
 the ATMI, transaction, XA, /Q, and domain-wire boundaries, plus
@@ -168,11 +174,10 @@ was needed.</p>
 <p>Nothing on this list is refused work; it is work ordered by demand.
 Fuxedo develops in the open, and the defaults below reflect what
 migrating estates ask for first. Anything here can move up on request,
-and larger items can be commissioned as consultancy. Two examples of
-the difference: Java access defaults to a library over fuxedo's
-encrypted workstation protocol; a wire-compatible JOLT listener with
-repository servers is buildable, just not the default path. The same
-applies to multi-machine MP clustering and COBOL support.</p>
+and larger items can be commissioned as consultancy. Java access uses the
+included core bea.jolt library and JSL over TLS, with no JSH tier. Its next
+increments are session pools and event delivery. Multi-machine MP clustering
+and COBOL support remain demand-led.</p>
 
 <table class="status">
 <tr><th>Item</th><th>State</th></tr>
@@ -187,11 +192,10 @@ dump-style shared memory inspection, extended statistics) is thin.</td></tr>
 
 <h2>Roadmap</h2>
 
-<p>In rough order: the Java client library over the workstation
-protocol, the remaining tmadmin surface, WSH-style multiprocess
-serving, then depth (more Oracle versions in the CI matrix, more
-probes). The gap list and the API coverage matrix live in the
-repository, updated as items land.</p>
+<p>In rough order: Java session pools and event delivery, the remaining
+tmadmin surface, WSH-style multiprocess serving, then depth (more Oracle
+versions in the CI matrix, more probes). The gap list and the API coverage
+matrix live in the repository, updated as items land.</p>
 
 <h2>Follow the project</h2>
 

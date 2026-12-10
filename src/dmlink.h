@@ -23,6 +23,8 @@ typedef struct ssl_st SSL;
 
 namespace fux::link {
 
+void set_socket_options(int fd);
+
 // Link identity and trust store. A persisted EC P-256 identity key and
 // self-signed certificate live in `dir` (created on first use, mode
 // 0600); `dir`/pins holds the trust-on-first-use fingerprint cache,

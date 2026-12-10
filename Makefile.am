@@ -513,7 +513,7 @@ check-api:
 	python3 $(srcdir)/docs/api/gen.py
 
 EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check_runtime.py \
-	docs/api/gen.py docs/api/api.css docs/api/index.html \
+	docs/api/gen.py docs/api/api.css docs/api/index.html docs/jolt/index.html \
 	docs/api/examples/Makefile docs/api/examples/run.sh \
 	docs/api/examples/ubbconfig.in docs/api/examples/apisvr.c \
 	docs/api/examples/advsvr.c docs/api/examples/tpcall.c \

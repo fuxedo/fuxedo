@@ -4,12 +4,30 @@
 #include <catch.hpp>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <thread>
 
 #include "../../src/dmlink.h"
+
+static void check_socket_options(int fd) {
+  const struct {
+    int level;
+    int option;
+    int expected;
+  } checks[] = {{IPPROTO_TCP, TCP_NODELAY, 1},
+                {SOL_SOCKET, SO_KEEPALIVE, 1},
+                {IPPROTO_TCP, TCP_KEEPIDLE, 60},
+                {IPPROTO_TCP, TCP_KEEPINTVL, 60}};
+  for (auto &check : checks) {
+    int value = 0;
+    socklen_t size = sizeof(value);
+    REQUIRE(getsockopt(fd, check.level, check.option, &value, &size) == 0);
+    REQUIRE(value == check.expected);
+  }
+}
 
 TEST_CASE("link engine echoes frames over loopback", "[dmlink]") {
   fux::link::engine server;
@@ -45,6 +63,8 @@ TEST_CASE("link engine echoes frames over loopback", "[dmlink]") {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   REQUIRE(accepted != -1);
+  check_socket_options(c);
+  check_socket_options(accepted);
   client.queue(c, {fux::link::request, {'p', 'i', 'n', 'g'}});
   for (int i = 0; i < 200 && !got; i++) {
     server.poll(&slice);
