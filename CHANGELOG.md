@@ -29,6 +29,8 @@ All notable changes to Fuxedo are documented here. The format follows
   entire process group instead.
 - tmshutdown reports reply failures, waits briefly for the target's final
   state, and does not remove the bulletin board after a failed shutdown.
+- The Python demo test preserves the active interpreter in server PATH and
+  prints listener and ULOG diagnostics if the HTTP endpoint never opens.
 - Python scratch cleanup shuts down any remaining domains before deleting
   their directories, including assertion-failure paths.
 - ud uses the ud32 stream parser and replaces its accumulation buffer with
