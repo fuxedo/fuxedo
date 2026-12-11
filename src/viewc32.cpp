@@ -61,25 +61,6 @@ static std::string quoted(const std::vector<char> &v) {
   return out;
 }
 
-static std::string c_type(const fux::view::member &m) {
-  switch (m.type) {
-    case FLD_SHORT:
-      return "short";
-    case FLD_LONG:
-      return "long";
-    case FLD_CHAR:
-    case FLD_STRING:
-    case FLD_CARRAY:
-      return "char";
-    case FLD_FLOAT:
-      return "float";
-    case FLD_DOUBLE:
-      return "double";
-    default:
-      return "long";
-  }
-}
-
 static std::string null_comment(const fux::view::member &m) {
   char buf[64];
   if (m.null_none) {
@@ -149,7 +130,7 @@ static void write_header(std::ostream &out, const fux::view::viewdef &v) {
       out << "\tint\tC_" << m.cname << ";\t/* count of " << m.cname << " */"
           << std::endl;
     }
-    out << "\t" << c_type(m) << "\t" << m.cname;
+    out << "\t" << fux::view::type_name(m.type, true) << "\t" << m.cname;
     if (m.count > 1) {
       out << "[" << m.count << "]";
     }

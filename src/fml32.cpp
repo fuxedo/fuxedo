@@ -96,10 +96,10 @@ char *Fstrerror32(int err) { return const_cast<char *>(Fstrerror32_(err)); }
 
 FLDID32 Fmkfldid32(int type, FLDID32 num) {
   // pinned on 12.2.2: unlike most FML calls this one leaves a prior
-  // Ferror32 alone on success, and a negative or zero number answers
-  // BADFLDID + FBADFLD (num is unsigned at the ABI, so test the signed
-  // view)
-  if (static_cast<int32_t>(num) < 1) {
+  // Ferror32 alone on success; numbers outside the 25-bit field-number
+  // space answer BADFLDID + FBADFLD. Test the signed view too because num
+  // is unsigned at the ABI.
+  if (static_cast<int32_t>(num) < 1 || num > 0x1ffffff) {
     Ferror32 = FBADFLD;
     return BADFLDID;
   }

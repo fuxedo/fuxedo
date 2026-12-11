@@ -896,6 +896,11 @@ TEST_CASE("Fmkfldid32 validation", "[fml32]") {
   REQUIRE(Ferror32 == FBADFLD);
   REQUIRE(Fmkfldid32(FLD_STRING, -5L) == BADFLDID);
   REQUIRE(Ferror32 == FBADFLD);
+  auto max = Fmkfldid32(FLD_STRING, 0x1ffffff);
+  REQUIRE(max != BADFLDID);
+  REQUIRE(Fldno32(max) == 0x1ffffff);
+  REQUIRE(Fmkfldid32(FLD_STRING, 0x2000000) == BADFLDID);
+  REQUIRE(Ferror32 == FBADFLD);
   Ferror32 = 42;
   REQUIRE(Fmkfldid32(FLD_STRING, 100) != BADFLDID);
   REQUIRE(Ferror32 == 42);

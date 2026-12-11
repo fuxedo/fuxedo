@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <xa.h>
 #include "servermain.h"
+#include "qm.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -26,5 +27,8 @@ extern "C" int _TMS_main(int argc, char **argv) {
 }
 
 extern "C" int _TMS_QM_main(int argc, char **argv) {
-  return _TMS_main(argc, argv);
+  static struct tmsvrargs_t args =
+      fuxedo_server_args(&tuxq_switch, _tmdsptchtbl, true);
+  _tmbuilt_with_thread_option = 0;
+  return _tmstartserver(argc, argv, &args);
 }

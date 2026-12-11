@@ -60,7 +60,11 @@ if [[ -n $(git ls-files --others --exclude-standard) ]]; then
   echo "untracked files outside source directories are excluded from the snapshot"
 fi
 {
-  git ls-files -z
+  while IFS= read -r -d '' file; do
+    if [[ -f $file ]]; then
+      printf '%s\0' "$file"
+    fi
+  done < <(git ls-files -z)
   git ls-files --others --exclude-standard -z -- \
     src include tests pytests install-tests docs m4 samples jolt \
     configure.ac Makefile.am autogen.sh

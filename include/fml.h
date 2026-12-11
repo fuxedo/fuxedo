@@ -132,17 +132,19 @@ extern int F32to16(FBFR *dest, FBFR32 *src);
 #define FMALLOC 9
 #endif
 #define FALIGNMENT 10
-#define FOPEN 14
 #ifndef FSYNTAX
-#define FSYNTAX 15
+#define FSYNTAX 10
 #endif
-#define FTOPEN 16
-#define FSTAT 17
-#define FEINVALIDOPCODE 20
-#define FEEBADACC 21
 #ifndef FEINVAL
-#define FEINVAL 22
+#define FEINVAL 13
 #endif
+#define FBADTBL 14
+#define FBADVIEW 15
+#define FVFSYNTAX 16
+#define FVFOPEN 17
+#define FBADACM 18
+#define FNOCNAME 19
+#define FEBADOP 20
 
 #ifdef __cplusplus
 }

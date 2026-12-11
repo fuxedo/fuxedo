@@ -94,8 +94,8 @@ TEST_CASE("messages dequeue in priority order", "[qm]") {
   enqueue_msg("PRIO", "high", TPQPRIORITY, 10);
 
   REQUIRE(dequeue_msg("PRIO") == "top");
-  REQUIRE(dequeue_msg("PRIO") == "high");
   REQUIRE(dequeue_msg("PRIO") == "normal");
+  REQUIRE(dequeue_msg("PRIO") == "high");
 }
 
 TEST_CASE("messages can be selected by corrid", "[qm]") {
@@ -125,7 +125,8 @@ TEST_CASE("dot-prefixed queue names are rejected", "[qm]") {
   strcpy(data, "x");
   REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>(".hidden"),
                     &ctl, data, 0, TPNOFLAGS) == -1);
-  REQUIRE(tperrno == TPEINVAL);
+  REQUIRE(tperrno == TPEDIAGNOSTIC);
+  REQUIRE(ctl.diagnostic == QMEINVAL);
   tpfree(data);
 }
 

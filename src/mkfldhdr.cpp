@@ -13,7 +13,7 @@
 #include <fml.h>
 
 static void process_file(const std::string &file,
-                         const std::string &output_directory) {
+                         const std::string &output_directory, bool flavor16) {
   std::ifstream fin;
   fin.exceptions(std::ifstream::failbit | std::ifstream::badbit);
   fin.open(file);
@@ -42,16 +42,20 @@ static void process_file(const std::string &file,
     } else if (i.r) {
       fout << *(i.r) << std::endl;
     } else if (i.f) {
-      auto id16 = Fmkfldid(Fldtype32(i.f->fieldid), Fldno32(i.f->fieldid));
-      fout << "#define " << i.f->name << "\t((FLDID)" << id16
-           << ")\t\t// " << i.f->name << "\t" << Fldno32(i.f->fieldid) << "\t"
+      if (flavor16) {
+        auto id16 = Fmkfldid(Fldtype32(i.f->fieldid), Fldno32(i.f->fieldid));
+        fout << "#define " << i.f->name << "\t((FLDID)" << id16 << ")";
+      } else {
+        fout << "#define " << i.f->name << "\t((FLDID32)" << i.f->fieldid << ")";
+      }
+      fout << "\t\t// " << i.f->name << "\t" << Fldno32(i.f->fieldid) << "\t"
            << field_type_names[Fldtype32(i.f->fieldid)] << "\t" << i.f->comment
            << std::endl;
     }
   }
 }
 
-extern "C" int _mkfldhdr_main(int argc, char *argv[]) {
+static int mkfldhdr(int argc, char *argv[], bool flavor16) {
   bool show_help = false;
 
   std::string output_directory = ".";
@@ -78,7 +82,7 @@ extern "C" int _mkfldhdr_main(int argc, char *argv[]) {
 
   try {
     for (auto &file : files) {
-      process_file(file, output_directory);
+      process_file(file, output_directory, flavor16);
     }
   } catch (const std::system_error &e) {
     std::cerr << e.code().message() << std::endl;
@@ -89,4 +93,12 @@ extern "C" int _mkfldhdr_main(int argc, char *argv[]) {
   }
 
   return 0;
+}
+
+extern "C" int _mkfldhdr_main(int argc, char *argv[]) {
+  return mkfldhdr(argc, argv, true);
+}
+
+extern "C" int _mkfldhdr32_main(int argc, char *argv[]) {
+  return mkfldhdr(argc, argv, false);
 }
