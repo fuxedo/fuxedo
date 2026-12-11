@@ -96,6 +96,11 @@ servers, the bulletin board lives in shared memory, and locks are
 semaphores. The mechanics you have tuned kernels and runbooks around are
 the mechanics you get.</p>
 
+<p>The same levels work in both directions. One codebase, one UBBCONFIG,
+and one operational toolset compile and run against Oracle Tuxedo and
+Fuxedo, so deployments can mix the two, or move back and forth, without
+code changes.</p>
+
 <p><strong>No surprises, one improvement.</strong> Where a behavior is
 observable, it matches; where internals can differ without being seen,
 they may (queue storage is folders and files, wire bytes inside the IPC
