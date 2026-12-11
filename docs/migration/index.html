@@ -94,6 +94,14 @@ application against it, boot the domain from the same UBBCONFIG, run
 the test suite, cut over. SQL resources and Oracle XA stay on Oracle;
 the middleware does not have to.</p>
 
+<p>Because the match is at all three levels, the split can be per
+deployment rather than per rewrite: Oracle Tuxedo where a license
+already exists, Fuxedo where it does not need one. The same codebase,
+configuration format, and operational toolset run against both. A
+product shipped to on-prem customers can support Oracle Tuxedo and
+Fuxedo deployments from one source tree, and an in-house team can move
+a domain, or move it back, without code changes.</p>
+
 <h2>The brownfield exit ramp</h2>
 
 <p>There are two honest ways to leave licensed middleware. One is a
