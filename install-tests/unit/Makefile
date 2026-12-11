@@ -14,8 +14,8 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 
 CFLAGS=-I../../third_party/catch/ -I../../tests -I$(TUXDIR)/include
 
-fml32.o: ../../tests/compat/fml32.cpp
-	$(CXX) -c -o $@ $< $(CFLAGS)
+fml32.o: ../../tests/compat/fml32.cpp view32test.h
+	$(CXX) -c -o $@ $< $(CFLAGS) -I.
 expr.o: ../../tests/compat/expr.cpp
 	$(CXX) -c -o $@ $< $(CFLAGS)
 view32.o: ../../tests/compat/view32.cpp view32test.h
