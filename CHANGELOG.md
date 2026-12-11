@@ -5,6 +5,13 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- mkfldhdr and mkfldhdr32 honor field-table environment defaults and search
+  paths, including no-argument fld.tbl generation.
+- FML16 and FML32 provide common append, comparison, last-occurrence, checksum,
+  and conversion/allocation APIs. FML16 CF calls now perform real type
+  conversion through the same engine as FML32.
+
 ### Fixed
 - MIB GET and GETNEXT support the documented filter keys for server, client,
   queue, service, service-group, message, and group records. Offline .TMIB

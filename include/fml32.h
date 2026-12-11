@@ -119,6 +119,12 @@ int Ffprint32(FBFR32 *fbfr, FILE *iop);
 int Fdel32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 int Fdelall32(FBFR32 *fbfr, FLDID32 fieldid);
 int Fadd32(FBFR32 *fbfr, FLDID32 fieldid, char *value, FLDLEN32 len);
+int Fappend32(FBFR32 *fbfr, FLDID32 fieldid, char *value, FLDLEN32 len);
+int Fcmp32(FBFR32 *fbfr1, FBFR32 *fbfr2);
+char *Fvals32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
+long Fvall32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
+int Fgetlast32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 *oc, char *loc,
+               FLDLEN32 *maxlen);
 int Fnext32(FBFR32 *fbfr, FLDID32 *fieldid, FLDOCC32 *oc, char *value,
             FLDLEN32 *len);
 int Fcpy32(FBFR32 *dest, FBFR32 *src);
@@ -165,6 +171,8 @@ FLDOCC32
 CFfindocc32(FBFR32 *fbfr, FLDID32 fieldid, char *value, FLDLEN32 len, int type);
 int CFget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf,
             FLDLEN32 *len, int type);
+char *CFgetalloc32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, int type,
+                   FLDLEN32 *extralen);
 
 char *Ffinds32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc);
 int Fadds32(FBFR32 *fbfr, FLDID32 fieldid, char *value);

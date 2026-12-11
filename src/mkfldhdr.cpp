@@ -11,12 +11,32 @@
 
 #include "fieldtbl32.h"
 #include <fml.h>
+#include "misc.h"
+
+static std::string resolve_table(const std::string &file, bool flavor16) {
+  if (!file.empty() && file[0] == '/') {
+    return file;
+  }
+  auto dirs = fux::split(
+      fux::util::getenv(flavor16 ? "FLDTBLDIR" : "FLDTBLDIR32", ""), ":");
+  for (const auto &dir : dirs) {
+    if (dir.empty()) {
+      continue;
+    }
+    auto candidate = dir + "/" + file;
+    std::ifstream in(candidate);
+    if (in) {
+      return candidate;
+    }
+  }
+  return file;
+}
 
 static void process_file(const std::string &file,
                          const std::string &output_directory, bool flavor16) {
   std::ifstream fin;
   fin.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-  fin.open(file);
+  fin.open(resolve_table(file, flavor16));
 
   field_table_parser p(fin);
   p.parse();
@@ -28,10 +48,7 @@ static void process_file(const std::string &file,
 
   std::ofstream fout;
   auto slash = file.find_last_of('/');
-  if (slash == std::string::npos) {
-    slash = 0;
-  }
-  std::string base = file.substr(slash);
+  std::string base = slash == std::string::npos ? file : file.substr(slash + 1);
   // the platform appends .h to the input name as given (t1.flds ->
   // t1.flds.h); stripping the extension breaks cross-tool builds
   fout.exceptions(std::ifstream::failbit | std::ifstream::badbit);
@@ -68,7 +85,7 @@ static int mkfldhdr(int argc, char *argv[], bool flavor16) {
                  "output_directory")["-d"]("output directory") |
       clara::Opt(noop_envlabel, "envlabel")["-E"](
           "environment label (accepted for compatibility; ignored)") |
-      clara::Arg(files, "field_table")("field tables to process").required();
+      clara::Arg(files, "field_table")("field tables to process");
 
   auto result = parser.parse(clara::Args(argc, argv));
   if (show_help) {
@@ -78,6 +95,12 @@ static int mkfldhdr(int argc, char *argv[], bool flavor16) {
   if (!result || result.value().type() != clara::ParseResultType::Matched) {
     std::cerr << parser;
     return -1;
+  }
+
+  if (files.empty()) {
+    auto tables = fux::util::getenv(flavor16 ? "FIELDTBLS" : "FIELDTBLS32", "");
+    files = tables.empty() ? std::vector<std::string>{"fld.tbl"}
+                           : fux::split(tables, ",");
   }
 
   try {

@@ -43,9 +43,35 @@ def test_mkfldhdr32_duplicate_field_ids_ok():
         table = dir / "dup"
         table.write_text("*base 10000\nAAA 1 string\nBBB 1 long\n")
         run(["mkfldhdr32", "-d", dir, table])
-        header = (dir / "dup.h").read_text()
+        header = " ".join((dir / "dup.h").read_text().split("\t"))
         assert "#define AAA" in header
         assert "#define BBB" in header
+
+
+def test_mkfldhdr_environment_search_and_default():
+    with scratch("mkfldhdr-env") as dir:
+        tables = dir / "tables"
+        out16 = dir / "out16"
+        out32 = dir / "out32"
+        for path in (tables, out16, out32):
+            path.mkdir()
+        (tables / "first").write_text("*base 100\nFIRST 1 string\n")
+        (tables / "second").write_text("*base 200\nSECOND 1 long\n")
+        env16 = {"FLDTBLDIR": tables, "FIELDTBLS": "first,second"}
+        env32 = {"FLDTBLDIR32": tables, "FIELDTBLS32": "first,second"}
+        run(["mkfldhdr", "-d", out16], env=env16, cwd=dir)
+        run(["mkfldhdr32", "-d", out32], env=env32, cwd=dir)
+        for output in (out16, out32):
+            assert "FIRST" in (output / "first.h").read_text()
+            assert "SECOND" in (output / "second.h").read_text()
+
+        (dir / "fld.tbl").write_text("*base 300\nDEFAULTED 1 string\n")
+        run(["env", "-u", "FLDTBLDIR", "-u", "FIELDTBLS",
+             "mkfldhdr", "-d", out16], cwd=dir)
+        run(["env", "-u", "FLDTBLDIR32", "-u", "FIELDTBLS32",
+             "mkfldhdr32", "-d", out32], cwd=dir)
+        assert "DEFAULTED" in (out16 / "fld.tbl.h").read_text()
+        assert "DEFAULTED" in (out32 / "fld.tbl.h").read_text()
 
 
 def test_ud32_help():
