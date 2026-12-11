@@ -23,6 +23,7 @@
 #endif
 
 #include "misc.h"
+#include "view32test.h"
 
 static void fldid32_check(int type) {
   long num = 13;
@@ -2778,4 +2779,94 @@ TEST_CASE("common append compare last and conversion allocation APIs",
   Ffree32(inner_a);
   Ffree32(b);
   Ffree32(a);
+}
+
+
+TEST_CASE_METHOD(FieldFixture, "embedded VIEW32 storage and retrieval",
+                 "[fml32]") {
+  auto *outer = Falloc32(8, 4096);
+  auto *copy = Falloc32(8, 4096);
+  REQUIRE(outer != nullptr);
+  REQUIRE(copy != nullptr);
+  auto id = Fmkfldid32(FLD_VIEW32, 123);
+  struct v_all input;
+  memset(&input, 0, sizeof(input));
+  input.vs = 42;
+  input.vl = 123;
+  FVIEWFLD view;
+  memset(&view, 0, sizeof(view));
+  strcpy(view.vname, "v_all");
+  view.data = reinterpret_cast<char *>(&input);
+  REQUIRE(Fadd32(outer, id, reinterpret_cast<char *>(&view), 0) == 1);
+
+  auto *stored = reinterpret_cast<FVIEWFLD *>(Ffind32(outer, id, 0, nullptr));
+  REQUIRE(stored != nullptr);
+  REQUIRE(std::string(stored->vname) == "v_all");
+  REQUIRE(reinterpret_cast<struct v_all *>(stored->data)->vs == 42);
+  REQUIRE(reinterpret_cast<struct v_all *>(stored->data)->vl == 123);
+  REQUIRE(Flen32(outer, id, 0) == sizeof(input));
+
+  struct v_all output;
+  memset(&output, 0, sizeof(output));
+  FVIEWFLD fetched;
+  memset(&fetched, 0, sizeof(fetched));
+  fetched.data = reinterpret_cast<char *>(&output);
+  FLDLEN32 len = sizeof(fetched) + sizeof(output);
+  REQUIRE(Fget32(outer, id, 0, reinterpret_cast<char *>(&fetched), &len) == 1);
+  REQUIRE(len == sizeof(output));
+  REQUIRE(output.vs == 42);
+  REQUIRE(output.vl == 123);
+
+  FLDID32 nextid = FIRSTFLDID;
+  FLDOCC32 occurrence = 0;
+  struct v_all nextoutput;
+  memset(&nextoutput, 0, sizeof(nextoutput));
+  FVIEWFLD next;
+  memset(&next, 0, sizeof(next));
+  next.data = reinterpret_cast<char *>(&nextoutput);
+  len = sizeof(next) + sizeof(nextoutput);
+  REQUIRE(Fnext32(outer, &nextid, &occurrence,
+                  reinterpret_cast<char *>(&next), &len) == 1);
+  REQUIRE(nextid == id);
+  REQUIRE(occurrence == 0);
+  REQUIRE(nextoutput.vs == 42);
+
+  FILE *printed = tmpfile();
+  REQUIRE(printed != nullptr);
+  REQUIRE(Ffprint32(outer, printed) == 1);
+  rewind(printed);
+  char text[4096] = {};
+  auto size = fread(text, 1, sizeof(text) - 1, printed);
+  fclose(printed);
+  REQUIRE(size > 0);
+  REQUIRE(std::string(text).find("v_all\n") != std::string::npos);
+  REQUIRE(std::string(text).find("\tvs\t42\n") != std::string::npos);
+  REQUIRE(std::string(text).find("\tvl\t123\n") != std::string::npos);
+  REQUIRE(std::string(text).find("\tvf\t0.000000\n") != std::string::npos);
+
+  FLDLEN32 extra = 0;
+  auto *allocated = reinterpret_cast<FVIEWFLD *>(
+      Fgetalloc32(outer, id, 0, &extra));
+  REQUIRE(allocated != nullptr);
+  REQUIRE(extra == sizeof(input));
+  REQUIRE(allocated->data == reinterpret_cast<char *>(allocated) +
+                               sizeof(FVIEWFLD));
+  REQUIRE(reinterpret_cast<struct v_all *>(allocated->data)->vs == 42);
+  free(allocated);
+
+  REQUIRE(Fcpy32(copy, outer) == 1);
+  REQUIRE(Fcmp32(copy, outer) == 0);
+  auto *modified = Falloc32(8, 4096);
+  REQUIRE(modified != nullptr);
+  input.vs = 43;
+  REQUIRE(Fadd32(modified, id, reinterpret_cast<char *>(&view), 0) == 1);
+  REQUIRE(Fcmp32(modified, outer) == 1);
+  Ffree32(modified);
+  REQUIRE(Fupdate32(copy, outer) == 1);
+  REQUIRE(Fcmp32(copy, outer) == 0);
+  REQUIRE(Fdel32(copy, id, 0) == 1);
+  REQUIRE(Foccur32(copy, id) == 0);
+
+  Ffree32(copy);
+  Ffree32(outer);
 }

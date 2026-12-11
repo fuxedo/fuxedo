@@ -18,6 +18,7 @@
 #include <fml32.h>
 #include <regex.h>
 #include "extreader.h"
+#include "view32.h"
 
 // FLDID32 bit layout: type in the high bits, 25-bit field number
 inline constexpr FLDID32 fux_fmkfldid32(int type, long num) {
@@ -180,6 +181,7 @@ struct Fbfr32 {
   // fuxedo buffer is left for the usual validation to reject.
   void to_host() {
     if (magic_ == MAGIC) {
+      relink_views();
       return;
     }
     if (magic_ != swap32(MAGIC)) {
@@ -233,6 +235,7 @@ struct Fbfr32 {
         p = f->data + fieldn::size(flen);
       }
     }
+    relink_views();
   }
 
   int cpy(FBFR32 *src) {
@@ -242,6 +245,7 @@ struct Fbfr32 {
     }
     len_ = src->len_;
     memcpy(data_, src->data_, len_ - min_size());
+    relink_views();
     return 1;
   }
 
@@ -270,6 +274,7 @@ struct Fbfr32 {
       FERROR(FEUNIX, "");
       return -1;
     }
+    relink_views();
     return 1;
   }
 
@@ -354,11 +359,22 @@ struct Fbfr32 {
     } else if (klass == FIELDN) {
       auto f = reinterpret_cast<fieldn *>(field);
       f->flen = flen;
-      memcpy(f->data, value, flen);
+      if (type != FLD_VIEW32) {
+        memcpy(f->data, value, flen);
+      }
       if (type == FLD_FML32) {
         // an embedded buffer stored flat claims no spare room
         auto fbfr = reinterpret_cast<FBFR32 *>(f->data);
         fbfr->buflen_ = fbfr->len_;
+      } else if (type == FLD_VIEW32) {
+        auto source = reinterpret_cast<FVIEWFLD *>(value);
+        auto dest = reinterpret_cast<FVIEWFLD *>(f->data);
+        dest->vflags = source->vflags;
+        memcpy(dest->vname, source->vname, sizeof(dest->vname));
+        dest->data = f->data + sizeof(FVIEWFLD);
+        if (flen > sizeof(FVIEWFLD)) {
+          memcpy(dest->data, source->data, flen - sizeof(FVIEWFLD));
+        }
       }
     } else {
       __builtin_unreachable();  // LCOV_EXCL_LINE
@@ -520,13 +536,22 @@ struct Fbfr32 {
 
       if (len != nullptr) {
         auto flen = flength(it);
-
-        if (*len < flen) {
+        auto type = Fldtype32(it->fieldid);
+        auto required = flen + (type == FLD_VIEW32 ? sizeof(FVIEWFLD) : 0);
+        if (*len < required) {
           *len = flen;
           FERROR(FNOSPACE, "");
           return -1;
         } else if (value != nullptr) {
-          std::copy_n(fvalue(it), flen, value);
+          if (type == FLD_VIEW32) {
+            auto source = reinterpret_cast<FVIEWFLD *>(fvalue(it));
+            auto dest = reinterpret_cast<FVIEWFLD *>(value);
+            dest->vflags = source->vflags;
+            memcpy(dest->vname, source->vname, sizeof(dest->vname));
+            if (flen > 0) memcpy(dest->data, source->data, flen);
+          } else {
+            std::copy_n(fvalue(it), flen, value);
+          }
         }
         *len = flen;
       }
@@ -582,6 +607,57 @@ struct Fbfr32 {
         auto fbfr = reinterpret_cast<FBFR32 *>(field->data);
         fputc('\n', iop);
         fbfr->fprint(iop, indent + 1);
+      } else if (type == FLD_VIEW32) {
+        auto field = reinterpret_cast<fieldn *>(it);
+        auto embedded = reinterpret_cast<FVIEWFLD *>(field->data);
+        auto view = fux::view::get(embedded->vname);
+        fprintf(iop, "%s", embedded->vname);
+        fputc('\n', iop);
+        if (view != nullptr) {
+          for (auto &m : view->members) {
+            for (int32_t i = 0; i < m.count; i++) {
+              for (int j = 0; j < indent + 1; j++) fputc('\t', iop);
+              fprintf(iop, "%s\t", m.cname.c_str());
+              auto el = embedded->data + m.off + i * m.elsize;
+              switch (m.type) {
+                case FLD_SHORT: {
+                  short v;
+                  memcpy(&v, el, sizeof(v));
+                  fprintf(iop, "%d", v);
+                  break;
+                }
+                case FLD_LONG: {
+                  long v;
+                  memcpy(&v, el, sizeof(v));
+                  fprintf(iop, "%ld", v);
+                  break;
+                }
+                case FLD_CHAR:
+                  print_bytes(iop, el, 1);
+                  break;
+                case FLD_FLOAT: {
+                  float v;
+                  memcpy(&v, el, sizeof(v));
+                  fprintf(iop, "%f", v);
+                  break;
+                }
+                case FLD_DOUBLE: {
+                  double v;
+                  memcpy(&v, el, sizeof(v));
+                  fprintf(iop, "%f", v);
+                  break;
+                }
+                case FLD_STRING:
+                  print_bytes(iop, el, strnlen(el, m.elsize));
+                  break;
+                case FLD_CARRAY:
+                  print_bytes(iop, el, m.elsize);
+                  break;
+              }
+              fputc('\n', iop);
+            }
+          }
+        }
       }
 
       fputc('\n', iop);
@@ -632,17 +708,25 @@ struct Fbfr32 {
     }
 
     auto len = flength(field);
+    auto type = Fldtype32(fieldid);
+    auto required = len + (type == FLD_VIEW32 ? sizeof(FVIEWFLD) : 0);
     if (maxlen != nullptr) {
       // a zero *maxlen means "no limit"; on FNOSPACE the platform
       // leaves *maxlen untouched (pinned on 12.2.2)
-      if (*maxlen != 0 && *maxlen < len) {
+      if (*maxlen != 0 && *maxlen < required) {
         FERROR(FNOSPACE, "");
         return -1;
       }
       *maxlen = len;
     }
     if (loc != nullptr) {
-      if (Fldtype32(fieldid) != FLD_FML32) {
+      if (type == FLD_VIEW32) {
+        auto source = reinterpret_cast<FVIEWFLD *>(fvalue(field));
+        auto dest = reinterpret_cast<FVIEWFLD *>(loc);
+        dest->vflags = source->vflags;
+        memcpy(dest->vname, source->vname, sizeof(dest->vname));
+        if (len > 0) memcpy(dest->data, source->data, len);
+      } else if (type != FLD_FML32) {
         memcpy(loc, fvalue(field), len);
       } else {
         // an embedded buffer keeps the destination's magic and buflen,
@@ -789,17 +873,37 @@ struct Fbfr32 {
     }
 
     auto len = flength(field);
-    auto size = len;
+    auto type = Fldtype32(fieldid);
+    auto size = len + (type == FLD_VIEW32 ? sizeof(FVIEWFLD) : 0);
     if (extralen != nullptr) {
       size += *extralen;
       *extralen = len;
     }
     char *loc = (char *)malloc(size);
-    memcpy(loc, fvalue(field), len);
+    if (type == FLD_VIEW32) {
+      auto source = reinterpret_cast<FVIEWFLD *>(fvalue(field));
+      auto dest = reinterpret_cast<FVIEWFLD *>(loc);
+      dest->vflags = source->vflags;
+      memcpy(dest->vname, source->vname, sizeof(dest->vname));
+      dest->data = loc + sizeof(FVIEWFLD);
+      if (len > 0) memcpy(dest->data, source->data, len);
+    } else {
+      memcpy(loc, fvalue(field), len);
+    }
     return loc;
   }
 
  private:
+  void relink_views() {
+    for (auto it = begin_(); it != nullptr; it = next_(it)) {
+      if (fux_fldtype32(it->fieldid) == FLD_VIEW32) {
+        auto field = reinterpret_cast<fieldn *>(it);
+        auto view = reinterpret_cast<FVIEWFLD *>(field->data);
+        view->data = field->data + sizeof(FVIEWFLD);
+      }
+    }
+  }
+
   void print_bytes(FILE *iop, const char *s, int len) {
     for (int i = 0; i < len; i++, s++) {
       if (isprint(*s)) {
@@ -849,6 +953,17 @@ struct Fbfr32 {
         return flen;
       case FLD_FML32:
         return Fused32(reinterpret_cast<FBFR32 *>(data));
+      case FLD_VIEW32: {
+        auto view = reinterpret_cast<FVIEWFLD *>(data);
+        if (view->data == nullptr || view->vname[0] == '\0') {
+          return sizeof(FVIEWFLD);
+        }
+        auto def = fux::view::get(view->vname);
+        if (def == nullptr) {
+          throw std::runtime_error("embedded view not found");
+        }
+        return sizeof(FVIEWFLD) + def->vsize;
+      }
       default:
         throw std::runtime_error("unsupported field type");
     }
@@ -891,6 +1006,10 @@ struct Fbfr32 {
       case FLD_CARRAY:
       case FLD_FML32:
         return reinterpret_cast<fieldn *>(field)->flen;
+      case FLD_VIEW32: {
+        auto len = reinterpret_cast<fieldn *>(field)->flen;
+        return len > sizeof(FVIEWFLD) ? len - sizeof(FVIEWFLD) : 0;
+      }
       default:
         throw std::runtime_error("unsupported field type");
     }
@@ -951,6 +1070,7 @@ struct Fbfr32 {
       case FLD_STRING:
       case FLD_CARRAY:
       case FLD_FML32:
+      case FLD_VIEW32:
         return FIELDN;
       default:                    // LCOV_EXCL_LINE
         __builtin_unreachable();  // LCOV_EXCL_LINE

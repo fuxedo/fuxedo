@@ -363,6 +363,16 @@ int compare_values32(FLDID32 fieldid, const char *av, const char *bv,
     case FLD_FML32:
       return Fcmp32(reinterpret_cast<FBFR32 *>(const_cast<char *>(av)),
                     reinterpret_cast<FBFR32 *>(const_cast<char *>(bv)));
+    case FLD_VIEW32: {
+      auto a = reinterpret_cast<const FVIEWFLD *>(av);
+      auto b = reinterpret_cast<const FVIEWFLD *>(bv);
+      auto names = strcmp(a->vname, b->vname);
+      if (names != 0) return names;
+      auto common = std::min(alen, blen);
+      auto cmp = memcmp(a->data, b->data, common);
+      if (cmp != 0) return cmp;
+      return alen < blen ? -1 : alen > blen ? 1 : 0;
+    }
     default:
       FERROR(FEBADOP, "unsupported field type for comparison");
       return -2;
