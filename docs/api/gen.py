@@ -2191,7 +2191,8 @@ with the API hardening suite.</p>
 <p>Part of the <a href="/api/">Fuxedo API reference</a>.
 <a href="https://github.com/fuxedo/fuxedo">Fuxedo</a> is the open source
 alternative to Oracle Tuxedo: same API, same commands, same System V IPC
-mechanics.</p>
+mechanics. For the full manual text see the official {oracle_ref};
+these pages keep the verified quirks and complete examples.</p>
 </footer>
 </div>
 </body>
@@ -2282,6 +2283,14 @@ def render(name, entry):
     example_note = ("the lines documenting %s() are highlighted" % name
                     if ex_region else
                     "the whole program demonstrates %s()" % name)
+    if name == "fml32" or name.startswith("F"):
+        oracle_ref = ('<a href="https://docs.oracle.com/cd/E72452_01/'
+                      'tuxedo/docs1222/rf3fml/rf3fml.html">Oracle Tuxedo '
+                      'ATMI FML Function Reference</a>')
+    else:
+        oracle_ref = ('<a href="https://docs.oracle.com/cd/E72452_01/'
+                      'tuxedo/docs1222/rf3c/rf3c.html">Oracle Tuxedo ATMI '
+                      'C Function Reference</a>')
     return TEMPLATE.format(
         name=name, title=entry["title"], meta=meta_for(name, entry),
         kw_extra="," + ",".join(entry["see_also"]),
@@ -2293,7 +2302,7 @@ def render(name, entry):
         versions_section=versions_section,
         example_file=ex_file, example_note=example_note,
         example_code=load_example(ex_file, ex_region),
-        see_also=see, nav=nav_html(name))
+        see_also=see, nav=nav_html(name), oracle_ref=oracle_ref)
 
 
 def write_index():
@@ -2395,7 +2404,11 @@ spells out what differs. fuxedo defaults to the 12.x behavior.</p>
 <footer>
 <p><a href="/">Fuxedo</a> is the open source alternative to Oracle
 Tuxedo: same API, same commands, same System V IPC mechanics. Migration
-is a recompile away.</p>
+is a recompile away. For the full manual text see the official
+<a href="https://docs.oracle.com/cd/E72452_01/tuxedo/docs1222/rf3c/rf3c.html">Oracle Tuxedo ATMI C Function Reference</a>
+and
+<a href="https://docs.oracle.com/cd/E72452_01/tuxedo/docs1222/rf3fml/rf3fml.html">ATMI FML Function Reference</a>;
+these pages keep the verified quirks and complete examples.</p>
 </footer>
 </div>
 </body>
