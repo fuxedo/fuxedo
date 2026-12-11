@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuxedo - Open Source Oracle Tuxedo Alternative (XATMI, FML32, /Q)</title>
 <meta name="description" content="Fuxedo is an open source alternative to Oracle Tuxedo: API-level, command-level, and System V IPC-level compatibility. X/Open XATMI, FML32 typed buffers, tmloadcf, tmboot, MSSQ, and /Q queues. Script clients and servers in Python with the tuxedo-python bindings. Migration is a recompile away.">
-<meta name="keywords" content="Oracle Tuxedo alternative, open source Tuxedo, Tuxedo replacement, XATMI, ATMI, FML32, FML, tmboot, tmloadcf, tmadmin, qmadmin, MSSQ, message queue, transaction processing middleware, distributed transactions, XA transactions, WSL, Jolt, JSL, application server C C++, Tuxedo Python bindings, tuxedo-python, tpcall python, tpacall python, FML32 python, Oracle Tuxedo training, Tuxedo course, Tuxedo monitoring, eBPF Tuxedo">
+<meta name="keywords" content="Oracle Tuxedo alternative, open source Tuxedo, Tuxedo replacement, XATMI, ATMI, FML32, FML, tmboot, tmloadcf, tmadmin, qmadmin, MSSQ, message queue, transaction processing middleware, distributed transactions, XA transactions, WSL, Jolt, JSL, application server C C++, Tuxedo Python bindings, tuxedo-python, Tuxedo Go bindings, tuxedo-go, tpcall python, tpacall python, FML32 python, Oracle Tuxedo training, Tuxedo course, Tuxedo monitoring, eBPF Tuxedo">
 <link rel="canonical" href="https://fuxedo.io/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fuxedo.io/">
@@ -24,7 +24,7 @@
   "url": "https://fuxedo.io/",
   "codeRepository": "https://github.com/fuxedo/fuxedo",
   "license": "https://opensource.org/licenses/MIT",
-  "programmingLanguage": ["C++", "C", "Python"],
+  "programmingLanguage": ["C++", "C", "Python", "Go"],
   "applicationCategory": "Transaction processing middleware",
   "operatingSystem": ["Linux", "IBM AIX", "Oracle Solaris"],
   "isBasedOn": "X/Open XATMI specification"
@@ -166,7 +166,8 @@ configuration.</p>
 <p><strong>Languages.</strong> Servers and clients are written in C or
 C++ against the same ATMI headers; <a
 href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> covers
-Python 3, and the <a href="/jolt/">Jolt API</a> with JSL covers Java.
+Python 3, <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a> covers
+Go, and the <a href="/jolt/">Jolt API</a> with JSL covers Java.
 COBOL remains demand-led.</p>
 
 <p><strong>Python bindings.</strong>

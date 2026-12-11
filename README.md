@@ -172,6 +172,7 @@ Check out some other projects:
 - https://github.com/fuxedo/tuxtrace - ULOG-based tracing of Tuxedo application
 - https://github.com/fuxedo/tuxmon - A top-like monitoring tool
 - https://github.com/aivarsk/tuxedo-python - Python3 bindings for Oracle Tuxedo
+- https://github.com/aivarsk/tuxedo-go - Go bindings for Oracle Tuxedo
 
 I'm interested to hear what features of Oracle Tuxedo your project is using and what should be implemented in Fuxedo. If you can share the code or let me take a look under NDA - even better.
 
