@@ -94,6 +94,7 @@ TEST_CASE("staged enqueue rolls back without trace") {
 TEST_CASE("staged dequeue commits the removal, rollback restores") {
   auto base = device("dequeue");
   setenv("QMCONFIG", base.c_str(), 1);
+  fux::qm::create_queue("QS", "Q1", {{"retries", "3"}});
   fux::qm::enqueue("QS", "Q1", nullptr, "msg-a");
   fux::qm::enqueue("QS", "Q1", nullptr, "msg-b");
 
@@ -201,4 +202,33 @@ TEST_CASE("crash after prepare is resolved from the tlog") {
   CHECK(surv.found);
   CHECK(surv.m.payload == "survivor");
   (void)device("recover-tlog");
+}
+
+
+TEST_CASE("prepared transaction without a commit decision rolls back on recovery") {
+  auto base = device("recover-abort");
+  setenv("QMCONFIG", base.c_str(), 1);
+  fux::qm::enqueue("QS", "Q1", nullptr, "seed");
+  open_rm(base, "QS");
+
+  auto xid = mkxid("tx-abort-recovery");
+  TPQCTL ctl = {};
+  fux::qm::stage_enqueue("QS", "Q1", &ctl, "aborted", fux::to_string(&xid));
+  REQUIRE(tuxq_switch.xa_prepare_entry(&xid, 1, TMNOFLAGS) == XA_OK);
+  auto tlogdir = base + "-tlog";
+  fux::tlog::log::create(tlogdir, 0, 10);
+
+  XID xids[4] = {};
+  REQUIRE(tuxq_switch.xa_recover_entry(xids, 4, 1, TMSTARTRSCAN) == 1);
+  auto log = fux::tlog::log::open(tlogdir);
+  REQUIRE(log.outcome(&xids[0]) != 1);
+  REQUIRE(tuxq_switch.xa_rollback_entry(&xids[0], 1, TMNOFLAGS) == XA_OK);
+
+  TPQCTL get = {};
+  auto first = fux::qm::dequeue("QS", "Q1", &get, false, 0);
+  REQUIRE(first.found);
+  REQUIRE(first.m.payload == "seed");
+  REQUIRE(!fux::qm::dequeue("QS", "Q1", &get, false, 0).found);
+  REQUIRE(!fs::is_directory(fux::qm::tx_dir("QS", fux::to_string(&xid))));
+  (void)device("recover-abort");
 }

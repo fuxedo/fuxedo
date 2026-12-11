@@ -36,6 +36,9 @@ QUEUES = (
     ("QEMPTY", "fifo"),
     ("QWAIT", "fifo"),
     ("QTX", "fifo"),
+    ("QRETRY", "fifo"),
+    ("QFULL", "fifo"),
+    ("ERRORQ", "fifo"),
 )
 
 _state = None
@@ -101,14 +104,15 @@ def domain():
                            stderr=subprocess.DEVNULL)
     script = [
         "crdl %s 0 5000" % (directory / "QUE"),
-        "qspacecreate QSPACE %d 500 30 20 20 1000 ERRORQ n 16" % qipckey,
+        "qspacecreate QSPACE %d 500 30 20 20 10 ERRORQ n 16" % qipckey,
         "qopen QSPACE",
     ]
     for name, order in QUEUES:
         outoforder = "top,msgid" if name == "QTOP" else "none"
-        retries = 3 if name == "QTX" else 0
-        script.append("qcreate %s %s %s %d 0 100%% 0%% none" %
-                      (name, order, outoforder, retries))
+        retries = {"QTX": 3, "QRETRY": 2}.get(name, 0)
+        delay = 1 if name == "QRETRY" else 0
+        script.append("qcreate %s %s %s %d %d 100%% 0%% none" %
+                      (name, order, outoforder, retries, delay))
     script.append("quit")
     queues = run(["qmadmin"], input="\n".join(script) + "\n",
                  env=env, cwd=directory)
@@ -297,6 +301,41 @@ def test_05_transactional_visibility_and_rollback():
     assert dequeue("QTX")[1] == "remove me"
     t.tpcommit()
     empty("QTX")
+
+
+def test_06_capacity_and_retry_exhaustion():
+    domain()
+    for index in range(10):
+        enqueue("QFULL", "full-%d" % index)
+    try:
+        enqueue("QFULL", "overflow")
+    except t.QmException as e:
+        assert e.code == t.QMENOSPACE, e.code
+    else:
+        raise AssertionError("queue space accepted a message above its limit")
+    try:
+        t.tpenqueue("QSPACE", "QFULL", t.TPQCTL(), "blocked", t.TPNOBLOCK)
+    except t.QmException as e:
+        assert e.code == t.QMENOSPACE, e.code
+    else:
+        raise AssertionError("a full nonblocking enqueue did not fail")
+    for _ in range(10):
+        dequeue("QFULL")
+
+    enqueue("QRETRY", "retry")
+    for _ in range(2):
+        t.tpbegin(10, 0)
+        assert dequeue("QRETRY")[1] == "retry"
+        t.tpabort()
+        time.sleep(1.2)
+        assert dequeue("QRETRY", flags=t.TPQPEEK)[1] == "retry"
+
+    t.tpbegin(10, 0)
+    assert dequeue("QRETRY")[1] == "retry"
+    t.tpabort()
+    time.sleep(1.2)
+    empty("QRETRY")
+    assert dequeue("ERRORQ")[1] == "retry"
 
 
 if __name__ == "__main__":

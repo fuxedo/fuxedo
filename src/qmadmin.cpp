@@ -559,7 +559,8 @@ void cmd_qlist(const std::vector<std::string> &) {
     std::cout << "Messages on queue " << current_queue << ":" << std::endl;
     for (const auto &m : selected_msgs(true)) {
       std::cout << "Msgid " << m.id << ", priority " << m.priority
-                << ", retrycnt 0, msglen " << m.payload.size() << "\n"
+                << ", retrycnt " << m.retrycnt << ", msglen " << m.payload.size()
+            << "\n"
                 << "  Delivery qos: persistent,      Reply qos: default"
                 << std::endl;
     }
