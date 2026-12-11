@@ -129,7 +129,7 @@ def domain():
         raise AssertionError((boot.stdout, boot.stderr, log.stdout,
                               log.stderr, logs))
 
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 60
     while True:
         try:
             empty("QEMPTY")

@@ -6,6 +6,8 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- tmadmin supports default settings, echo/verbose modes, TLOG device lifecycle
+  commands, and aborttrans/committrans with real transaction outcomes.
 - FML32 supports embedded VIEW32 fields with flat storage, conversion,
   iteration, comparison, copying, and member-level printing.
 - FML16 supports iteration, projection, joins, updates, indexing, string
