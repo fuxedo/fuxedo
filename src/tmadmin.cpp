@@ -45,6 +45,16 @@ static void do_help() {
   std::cout << "printservice (psc) [service]" << std::endl;
   std::cout << "chgserver -g grpname -i srvid MAXGEN=n GRACE=n RESTART=y|n"
             << std::endl;
+  std::cout << "default [options]" << std::endl;
+  std::cout << "echo [on|off]" << std::endl;
+  std::cout << "verbose [on|off]" << std::endl;
+  std::cout << "lidl" << std::endl;
+  std::cout << "dsdl -y" << std::endl;
+  std::cout << "indl -y" << std::endl;
+  std::cout << "dslog -y" << std::endl;
+  std::cout << "inlog -y" << std::endl;
+  std::cout << "committrans -y tranindex" << std::endl;
+  std::cout << "aborttrans -y tranindex" << std::endl;
   std::cout << "printtrans (pt)" << std::endl;
   std::cout << "printevents" << std::endl;
   std::cout << "printqueue (pq) [qaddress]" << std::endl;
@@ -75,6 +85,80 @@ static void do_help() {
   std::cout << "boot [tmboot options]" << std::endl;
   std::cout << "shutdown [tmshutdown options]" << std::endl;
   std::cout << "changepriority -g grpname -i srvid priority" << std::endl;
+}
+
+struct admin_defaults {
+  std::string grpname;
+  int srvid = -1;
+  std::string machine;
+  std::string usrname;
+  std::string cltname;
+  std::string qaddress;
+  std::string service;
+  uint64_t blocks = 100;
+  uint64_t offset = 0;
+  std::string device;
+};
+static admin_defaults g_defaults;
+static bool g_echo = false;
+static bool g_verbose = false;
+
+static void set_default(std::string &target, const std::string &value) {
+  target = value == "*" ? "" : value;
+}
+
+static void do_default(const std::string &args) {
+  std::istringstream in(args);
+  std::string word;
+  bool any = false;
+  while (in >> word) {
+    any = true;
+    auto value = std::string();
+    if (word == "-g") {
+      in >> value;
+      set_default(g_defaults.grpname, value);
+    } else if (word == "-i") {
+      in >> value;
+      g_defaults.srvid = value == "*" ? -1 : std::stoi(value);
+    } else if (word == "-m") {
+      in >> value;
+      set_default(g_defaults.machine, value);
+    } else if (word == "-u") {
+      in >> value;
+      set_default(g_defaults.usrname, value);
+    } else if (word == "-c") {
+      in >> value;
+      set_default(g_defaults.cltname, value);
+    } else if (word == "-q") {
+      in >> value;
+      set_default(g_defaults.qaddress, value);
+    } else if (word == "-s") {
+      in >> value;
+      set_default(g_defaults.service, value);
+    } else if (word == "-b") {
+      in >> g_defaults.blocks;
+    } else if (word == "-o") {
+      in >> g_defaults.offset;
+    } else if (word == "-z") {
+      in >> value;
+      set_default(g_defaults.device, value);
+    } else if (word == "-a" || word == "-I" || word == "-B" || word == "-r") {
+      in >> value;
+    } else {
+      std::cerr << "default: unknown option " << word << std::endl;
+    }
+  }
+  if (!any) {
+    std::cout << "Group: " << (g_defaults.grpname.empty() ? "*" : g_defaults.grpname)
+              << ", server id: " << g_defaults.srvid
+              << ", machine: " << (g_defaults.machine.empty() ? "*" : g_defaults.machine)
+              << ", queue: " << (g_defaults.qaddress.empty() ? "*" : g_defaults.qaddress)
+              << ", service: " << (g_defaults.service.empty() ? "*" : g_defaults.service)
+              << ", blocks: " << g_defaults.blocks
+              << ", offset: " << g_defaults.offset
+              << ", device: " << (g_defaults.device.empty() ? "*" : g_defaults.device)
+              << std::endl;
+  }
 }
 
 // Shared option parsing for the server-targeting commands.
@@ -280,6 +364,12 @@ static void do_printserver() {
     const char *grp = srv.srvid == 0 ? m.mach().lmid
                       : grpidx == mib::badoff ? ""
                                               : m.groups().at(grpidx).srvgrp;
+    if ((!g_defaults.grpname.empty() && g_defaults.grpname != grp) ||
+        (g_defaults.srvid != -1 && g_defaults.srvid != srv.srvid) ||
+        (!g_defaults.qaddress.empty() &&
+         g_defaults.qaddress != m.queues().at(srv.rqaddr).rqaddr)) {
+      continue;
+    }
     const char *current =
         srv.currservice[0] != '\0' ? srv.currservice : "(  IDLE )";
     std::string secondary;
@@ -378,6 +468,10 @@ static void do_printclient() {
     if (!acc.valid()) {
       continue;
     }
+    if ((!g_defaults.usrname.empty() && g_defaults.usrname != acc.usrname) ||
+        (!g_defaults.cltname.empty() && g_defaults.cltname != acc.cltname)) {
+      continue;
+    }
     // servers run on client slots internally, but the platform keeps
     // them out of pclt (pinned on 12.2.2)
     if (is_server_pid(acc.pid)) {
@@ -445,6 +539,7 @@ static void do_printservice(const std::string &args) {
   } else {
     want = opt;
   }
+  if (want.empty()) want = g_defaults.service;
 
   auto &m = getmib();
   auto lock = m.data_lock();
@@ -501,8 +596,8 @@ static void do_printservice(const std::string &args) {
 
 static void do_crdl(const std::string &args) {
   std::istringstream in(args);
-  std::string word, device;
-  uint64_t blocks = 100;
+  std::string word, device = g_defaults.device;
+  uint64_t blocks = g_defaults.blocks;
   while (in >> word) {
     if (word == "-b") {
       in >> blocks;
@@ -551,6 +646,80 @@ static void do_crlog(const std::string &args) {
 
 static bool g_readonly = false;
 static bool g_config = false;
+
+static std::string configured_tlog_device() {
+  if (!g_config) return getmib().mach().tlogdevice;
+  fux::cfg::tables tables;
+  getconfig(&tables);
+  return tables.mach.tlogdevice;
+}
+
+static void do_lidl() {
+  auto device = configured_tlog_device();
+  if (device.empty()) {
+    std::cout << "No transaction log device configured" << std::endl;
+    return;
+  }
+  std::error_code ec;
+  if (!fs::exists(fs::path(device) / ".tlog", ec)) {
+    std::cout << "No transaction log present on " << device << std::endl;
+    return;
+  }
+  auto log = fux::tlog::log::open(device);
+  std::cout << "device 0:\n"
+            << "        name: " << device << "\n"
+            << "        start: 0\n"
+            << "        size: " << log.size() << std::endl;
+}
+
+static void do_log_change(const std::string &args, bool destroy) {
+  std::istringstream in(args);
+  std::string word, device;
+  bool yes = false;
+  while (in >> word) {
+    if (word == "-y" || word == "-yes") {
+      yes = true;
+    } else if (word == "-z") {
+      in >> device;
+    } else if (word == "-b") {
+      in >> word;
+    } else if (word == "-o") {
+      in >> word;
+    }
+  }
+  if (device.empty()) device = configured_tlog_device();
+  if (!yes) {
+    std::cerr << "log change requires -y confirmation" << std::endl;
+    return;
+  }
+  if (!g_config) {
+    std::cerr << "log change requires offline configuration mode (-c)"
+              << std::endl;
+    return;
+  }
+  if (device.empty()) {
+    std::cerr << "log change: -z device is required" << std::endl;
+    return;
+  }
+  if (destroy) {
+    std::error_code ec;
+    fs::remove(fs::path(device) / ".tlog", ec);
+    if (ec) {
+      std::cerr << "log change: " << ec.message() << std::endl;
+      return;
+    }
+    std::cout << "Transaction log " << device << " removed" << std::endl;
+    return;
+  }
+  uint64_t blocks = 100;
+  std::error_code ec;
+  if (fs::exists(fs::path(device) / ".tlog", ec)) {
+    blocks = fux::tlog::log::open(device).size();
+  }
+  fux::tlog::log::create(device, 0, blocks);
+  std::cout << "Transaction log " << device << " initialized (" << blocks
+            << " pages)" << std::endl;
+}
 
 static bool refuse_readonly(const char *cmd) {
   if (g_readonly) {
@@ -857,6 +1026,61 @@ static void do_changepriority(const std::string &args) {
             << std::endl;
 }
 
+static void do_resolve_trans(const std::string &args, bool commit) {
+  std::istringstream in(args);
+  std::string word;
+  bool yes = false;
+  int index = -1;
+  while (in >> word) {
+    if (word == "-y" || word == "-yes") {
+      yes = true;
+    } else if (word == "-g" || word == "-R") {
+      in >> word;
+    } else if (word == "-x") {
+      in >> word;
+    } else {
+      index = std::stoi(word);
+    }
+  }
+  if (!yes) {
+    std::cerr << (commit ? "committrans" : "aborttrans")
+              << ": -y confirmation is required" << std::endl;
+    return;
+  }
+  if (index < 0) {
+    std::cerr << (commit ? "committrans" : "aborttrans")
+              << ": transaction index is required" << std::endl;
+    return;
+  }
+  auto &m = require_bb();
+  auto &table = m.transactions();
+  if (static_cast<size_t>(index) >= table.len ||
+      table[index].xid.formatID == -1) {
+    std::cerr << (commit ? "committrans" : "aborttrans")
+              << ": no transaction at index " << index << std::endl;
+    return;
+  }
+  auto xid = table[index].xid;
+  if (commit) {
+    if (!fux::tm::drive(&xid)) {
+      std::cerr << "committrans: transaction was rolled back" << std::endl;
+      return;
+    }
+    fux::tx::stat_tx(1);
+    std::cout << "Transaction " << index << " committed" << std::endl;
+    return;
+  }
+  auto rc = fux::tm::coordinate(&xid, fux::tm::rollback);
+  if (rc != XA_OK && rc != XA_RDONLY) {
+    std::cerr << "aborttrans: rollback failed with XA result " << rc
+              << std::endl;
+    return;
+  }
+  table.end(table.find(xid));
+  fux::tx::stat_tx(2);
+  std::cout << "Transaction " << index << " aborted" << std::endl;
+}
+
 static void do_printtrans() {
   mib &m = getmib();
   auto &tbl = m.transactions();
@@ -924,6 +1148,9 @@ static void do_printqueue() {
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
     auto rqaddr = display_queue(out.get<std::string>(TA_RQADDR, oc),
                                 out.get<std::string>(TA_SRVGRP, oc));
+    if (!g_defaults.qaddress.empty() && g_defaults.qaddress != rqaddr) {
+      continue;
+    }
     std::cout << std::left << std::setw(14)
               << clip(out.get<std::string>(TA_SERVERNAME, oc), 14, false)
               << " " << std::left << std::setw(11)
@@ -999,9 +1226,31 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       }
       // every command is audit-logged, like the platform's admin trail
       userlog("Command: %s", line.c_str());
+      if (g_echo) std::cout << line << std::endl;
       try {
         if (line == "help" || line == "h") {
           do_help();
+        } else if (line.rfind("default", 0) == 0) {
+          do_default(line.substr(strlen("default")));
+        } else if (line.rfind("echo", 0) == 0) {
+          auto args = line.substr(strlen("echo"));
+          if (args.empty()) {
+            g_echo = !g_echo;
+          } else {
+            g_echo = args.find("on") != std::string::npos ||
+                     args.find("y") != std::string::npos;
+          }
+          std::cout << "Echo mode is " << (g_echo ? "on" : "off") << std::endl;
+        } else if (line.rfind("verbose", 0) == 0) {
+          auto args = line.substr(strlen("verbose"));
+          if (args.empty()) {
+            g_verbose = !g_verbose;
+          } else {
+            g_verbose = args.find("on") != std::string::npos ||
+                        args.find("y") != std::string::npos;
+          }
+          std::cout << "Verbose mode is " << (g_verbose ? "on" : "off")
+                    << std::endl;
         } else if (line == "dumptlog") {
           do_dumptlog();
         } else if (line == "livtoc") {
@@ -1013,6 +1262,30 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
                       << log.offset() << " size " << log.size() << std::endl;
           } catch (const std::exception &e) {
             std::cerr << "livtoc: " << e.what() << std::endl;
+          }
+        } else if (line == "lidl") {
+          do_lidl();
+        } else if (line.rfind("dsdl", 0) == 0) {
+          if (!refuse_readonly("dsdl")) do_log_change(line.substr(4), true);
+        } else if (line.rfind("indl", 0) == 0) {
+          if (!refuse_readonly("indl")) do_log_change(line.substr(4), false);
+        } else if (line.rfind("dslog", 0) == 0) {
+          if (!refuse_readonly("dslog")) do_log_change(line.substr(5), true);
+        } else if (line.rfind("inlog", 0) == 0) {
+          if (!refuse_readonly("inlog")) do_log_change(line.substr(5), false);
+        } else if (line.rfind("committrans", 0) == 0 ||
+                   line.rfind("commit", 0) == 0) {
+          if (!refuse_readonly("committrans")) {
+            auto pos = line.find("committrans");
+            do_resolve_trans(pos == std::string::npos ? line.substr(6)
+                                                      : line.substr(11), true);
+          }
+        } else if (line.rfind("aborttrans", 0) == 0 ||
+                   line.rfind("abort", 0) == 0) {
+          if (!refuse_readonly("aborttrans")) {
+            auto pos = line.find("aborttrans");
+            do_resolve_trans(pos == std::string::npos ? line.substr(5)
+                                                      : line.substr(10), false);
           }
         } else if (line == "printtrans" || line == "pt") {
           do_printtrans();
