@@ -2,7 +2,6 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <signal.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <pthread.h>
@@ -100,7 +99,7 @@ struct server_main {
   std::mutex pending_mutex;
   std::deque<fux::ipc::msg> pending;
   int secondary_msqid = -1;
-  pid_t main_tid = 0;
+  pthread_t main_pthread = pthread_self();
   std::thread secondary_thread;
   std::atomic<bool> secondary_stop;
   // dispatch threads increment this right before blocking on the queue;
@@ -800,7 +799,7 @@ static void secondary_listen() {
       return;  // secondary queue removed at shutdown
     }
     main_ptr->enqueue_pending(req);
-    (void)syscall(SYS_tgkill, getpid(), main_ptr->main_tid, SIGALRM);
+    pthread_kill(main_ptr->main_pthread, SIGALRM);
   }
 }
 
@@ -901,7 +900,7 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
   auto thread_count = m.servers().at(main_ptr->mib_server).mindispatchthreads;
   main_ptr->request_queue = m.make_service_rqaddr(main_ptr->mib_server);
   // REPLYQ queues are created lazily on first use, like the platform
-  main_ptr->main_tid = (pid_t)syscall(SYS_gettid);
+  main_ptr->main_pthread = pthread_self();
   main_ptr->mib_queue = m.servers().at(main_ptr->mib_server).rqaddr;
   if (m.servers().at(main_ptr->mib_server).secondaryrq) {
     m.make_secondary_rqaddr(main_ptr->mib_server);

@@ -30,13 +30,30 @@
 
 namespace fux::link {
 
+// Solaris names no MSG_NOSIGNAL; SO_NOSIGPIPE is a BSD-only
+// alternative, so the flag degrades to 0 elsewhere
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 void set_socket_options(int fd) {
   int one = 1;
   int sixty = 60;
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
   setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+  // Linux and AIX name these TCP_KEEPIDLE/TCP_KEEPINTVL, Solaris only
+  // has TCP_KEEPALIVE_THRESHOLD in milliseconds
+#ifdef TCP_KEEPIDLE
   setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &sixty, sizeof(sixty));
+#endif
+#ifdef TCP_KEEPINTVL
   setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &sixty, sizeof(sixty));
+#endif
+#ifdef TCP_KEEPALIVE_THRESHOLD
+  int sixty_seconds = 60000;
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE_THRESHOLD, &sixty_seconds,
+             sizeof(sixty_seconds));
+#endif
 }
 
 namespace {
