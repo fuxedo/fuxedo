@@ -397,6 +397,11 @@ tests/compat/view32test.h tests/compat/view32test.V: $(top_srcdir)/tests/compat/
 tests/compat/view16test.h tests/compat/view16test.V: $(top_srcdir)/tests/compat/view16test.v $(top_builddir)/src/viewc$(EXEEXT)
 	cd tests/compat && FLDTBLDIR=$(abs_top_srcdir)/tests FIELDTBLS=fields16 $(abs_top_builddir)/src/viewc $(abs_top_srcdir)/tests/compat/view16test.v
 
+# BUILT_SOURCES ordering does not cover parallel object builds
+tests/compat/fml32-fml32.$(OBJEXT): tests/compat/view32test.h
+tests/compat/view32-view32.$(OBJEXT): tests/compat/view32test.h
+tests/compat/view16-view16.$(OBJEXT): tests/compat/view16test.h
+
 tests_impl_userlog_SOURCES = tests/impl/userlog.cpp tests/tests-main.cpp
 tests_impl_userlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_impl_userlog_DEPENDENCIES = src/libfuxedo_internal.la
@@ -418,6 +423,7 @@ tests_compat_xatmi_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_fml32_SOURCES = tests/compat/fml32.cpp tests/tests-main.cpp
 tests_compat_fml32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_compat_fml32_DEPENDENCIES = src/libfuxedo_internal.la
+tests_compat_fml32_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_compat_expr_SOURCES = tests/compat/expr.cpp tests/tests-main.cpp
 tests_compat_expr_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
