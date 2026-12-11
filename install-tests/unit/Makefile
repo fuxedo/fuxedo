@@ -1,7 +1,7 @@
 include ../mk/domain.mk
 
 check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 test-mt test-atmiheader tuxconfig
-	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-fml32 -r console
+	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-fml32 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-expr -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-view32 -r console
 	./test-client -r console

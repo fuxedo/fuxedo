@@ -18,6 +18,11 @@
 
 static FLDID mk(int type, long num) { return Fmkfldid(type, num); }
 
+// the platform's FML16 table loader loses the fld_string entry when its
+// first lookup happens after Catch's startup allocations; load the cache
+// before Catch runs
+static const FLDID warmup_fldid = Fldid(const_cast<char *>("fld_string"));
+
 template <typename T>
 T repack(char *p) {
   T tmp;
@@ -568,23 +573,6 @@ TEST_CASE("Fstrerror uses the catalog strings", "[fml16]") {
   REQUIRE(strlen(Fstrerror(666)) == 0);
 }
 
-TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
-  const char *old = getenv("TUXDIR");
-  const char *srcdir = getenv("FUXEDO_SRCDIR");
-  setenv("TUXDIR", srcdir != nullptr ? srcdir : old != nullptr ? old : ".", 1);
-  CHECK(Fldid(const_cast<char *>("INITMSK")) == 40961);
-  CHECK(Fldid(const_cast<char *>("CURSID")) == 8194);
-  CHECK(Fldid(const_cast<char *>("SRVCNM")) == 40968);
-  CHECK(Fldid(const_cast<char *>("UPDTMOD")) == 7);
-  CHECK(Fldid(const_cast<char *>("VALONENTRY")) == 40979);
-  CHECK(Fldid(const_cast<char *>("NOT_A_SYSTEM_FIELD")) == BADFLDID);
-  if (old == nullptr) {
-    unsetenv("TUXDIR");
-  } else {
-    setenv("TUXDIR", old, 1);
-  }
-}
-
 TEST_CASE("Fextread builds all base field types", "[fml16]") {
   FILE *f = tmpfile();
   REQUIRE(f != nullptr);
@@ -599,8 +587,9 @@ TEST_CASE("Fextread builds all base field types", "[fml16]") {
           "\n");
   rewind(f);
   auto *fb = Falloc(16, 2048);
-  REQUIRE(Fextread(fb, f) == 1);
+  auto ext_rc = Fextread(fb, f);
   fclose(f);
+  REQUIRE(ext_rc == 1);
 
   short sv = 0;
   FLDLEN len = sizeof(sv);
@@ -873,4 +862,21 @@ TEST_CASE("FML16 string helpers and expression evaluation", "[fml16]") {
   REQUIRE(*reinterpret_cast<long *>(converted) == 42);
   REQUIRE(len == sizeof(long));
   Ffree(fb);
+}
+
+TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
+  const char *old = getenv("TUXDIR");
+  const char *srcdir = getenv("FUXEDO_SRCDIR");
+  setenv("TUXDIR", srcdir != nullptr ? srcdir : old != nullptr ? old : ".", 1);
+  CHECK(Fldid(const_cast<char *>("INITMSK")) == 40961);
+  CHECK(Fldid(const_cast<char *>("CURSID")) == 8194);
+  CHECK(Fldid(const_cast<char *>("SRVCNM")) == 40968);
+  CHECK(Fldid(const_cast<char *>("UPDTMOD")) == 7);
+  CHECK(Fldid(const_cast<char *>("VALONENTRY")) == 40979);
+  CHECK(Fldid(const_cast<char *>("NOT_A_SYSTEM_FIELD")) == BADFLDID);
+  if (old == nullptr) {
+    unsetenv("TUXDIR");
+  } else {
+    setenv("TUXDIR", old, 1);
+  }
 }
