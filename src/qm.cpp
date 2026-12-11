@@ -877,7 +877,8 @@ static void rollback_dequeue(const fs::path &base, const fs::path &home,
   auto retries = atol(meta["retries"].c_str());
   auto delay = atol(meta["retrydelay"].c_str());
   m.retrycnt++;
-  if (m.retrycnt > retries) {
+  // retries 0 means unlimited, not "drop on the first abort"
+  if (retries > 0 && m.retrycnt > retries) {
     auto qspace = base.filename().string();
     auto qspace_meta = read_meta(base / META_FILE);
     auto destination = qspace_meta["errorq"];

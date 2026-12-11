@@ -132,6 +132,30 @@ TEST_CASE("staged dequeue commits the removal, rollback restores") {
   (void)device("dequeue");
 }
 
+TEST_CASE("rollback on a default-retries queue keeps the message in place") {
+  auto base = device("dequeue-zero");
+  setenv("QMCONFIG", base.c_str(), 1);
+  fux::qm::create_qspace("QS", {{"errorq", "ERRQ"}});
+  fux::qm::create_queue("QS", "Q1", {{"retries", "0"}});
+  fux::qm::enqueue("QS", "Q1", nullptr, "keep");
+
+  open_rm(base, "QS");
+  TPQCTL get = {};
+  auto first = fux::qm::dequeue("QS", "Q1", &get, true, 0);
+  REQUIRE(first.found);
+
+  auto xid = mkxid("tx-zero-retries");
+  fux::qm::stage_dequeue("QS", "Q1", first.m.id, fux::to_string(&xid));
+  REQUIRE(tuxq_switch.xa_prepare_entry(&xid, 1, TMNOFLAGS) == XA_OK);
+  REQUIRE(tuxq_switch.xa_rollback_entry(&xid, 1, TMNOFLAGS) == XA_OK);
+
+  auto restored = fux::qm::dequeue("QS", "Q1", &get, false, 0);
+  REQUIRE(restored.found);
+  CHECK(restored.m.payload == "keep");
+  CHECK(!fs::exists("QS/ERRQ"));
+  (void)device("dequeue-zero");
+}
+
 TEST_CASE("prepare reports XA_RDONLY for a no-op transaction") {
   auto base = device("rdonly");
   setenv("QMCONFIG", base.c_str(), 1);
