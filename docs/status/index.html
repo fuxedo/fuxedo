@@ -114,8 +114,9 @@ with SEQUENCE and DEPENDSON, parallel boot with tmboot -p, bounded
 shutdown with tmshutdown -w.</td></tr>
 <tr><td>Transactions</td>
 <td>Multi-group two-phase commit with per-group TMS servers, folder
-TLOG with heuristic records and crash recovery, transactions over
-workstation links, cross-domain 2PC through GWTDOMAIN with persistent
+TLOG with heuristic records and crash recovery, distributed
+transactions for remote clients over workstation links (WSL) and
+Jolt sessions (JSL), cross-domain 2PC through GWTDOMAIN with persistent
 remote branches, Oracle Database XA via buildtms, transactional /Q.</td></tr>
 <tr><td>Eventing</td>
 <td>tpsubscribe/tpunsubscribe with FML filters, tppost, tpnotify,
