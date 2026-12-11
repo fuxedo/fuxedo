@@ -6,6 +6,9 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- FML16 supports iteration, projection, joins, updates, indexing, string
+  helpers, and boolean expressions. VIEW16 adds structure conversion, NULL
+  handling, options, and expression support with 16-bit count/length layouts.
 - mkfldhdr and mkfldhdr32 honor field-table environment defaults and search
   paths, including no-argument fld.tbl generation.
 - FML16 and FML32 provide common append, comparison, last-occurrence, checksum,

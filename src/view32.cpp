@@ -93,7 +93,7 @@ bool viewfile_parser::parse_line(viewdef *&cur) {
           throw basic_parser_error("View name expected", row_,
                                    "VIEW\tVIEWNAME");
         }
-        views_.push_back(viewdef{vname, {}, {}, 0});
+        views_.push_back(viewdef{vname, false, {}, {}, 0});
         cur = &views_.back();
       } else if (first == "END") {
         if (cur == nullptr) {
@@ -447,15 +447,16 @@ void layout(viewdef &view) {
   int32_t off = 0;
   int32_t max_align = 1;
   for (auto &m : view.members) {
+    auto width = m.flavor16 ? 2 : 4;
     if (m.flags & F_LENGTH) {
-      m.alm_off = align_to(off, 4);
-      off = m.alm_off + 4 * m.count;
-      max_align = std::max<int32_t>(max_align, 4);
+      m.alm_off = align_to(off, width);
+      off = m.alm_off + width * m.count;
+      max_align = std::max<int32_t>(max_align, width);
     }
     if (m.flags & F_COUNT) {
-      m.acm_off = align_to(off, 4);
-      off = m.acm_off + 4;
-      max_align = std::max<int32_t>(max_align, 4);
+      m.acm_off = align_to(off, width);
+      off = m.acm_off + width;
+      max_align = std::max<int32_t>(max_align, width);
     }
     m.off = align_to(off, alignof_type(m.type));
     off = m.off + m.elsize * m.count;
@@ -527,7 +528,9 @@ std::vector<char> get_bytes(std::istream &in) {
 }  // namespace
 
 void write_file(std::ostream &out, const std::vector<viewdef> &views) {
-  const char magic[8] = {'F', 'U', 'X', 'V', '3', '2', '\0', '\1'};
+  const char magic[8] = {'F', 'U', 'X', 'V', '3', '2',
+                         static_cast<char>(!views.empty() && views[0].is16),
+                         '\1'};
   put(out, magic, sizeof(magic));
   put<uint32_t>(out, views.size());
   for (auto &v : views) {
@@ -568,6 +571,7 @@ std::vector<viewdef> read_file(std::istream &in) {
   views.reserve(nviews);
   for (uint32_t i = 0; i < nviews; i++) {
     viewdef v;
+    v.is16 = magic[6] != 0;
     v.name = get_string(in);
     v.vsize = get<int32_t>(in);
     auto ncode = get<uint32_t>(in);
@@ -578,6 +582,7 @@ std::vector<viewdef> read_file(std::istream &in) {
     v.members.reserve(nmembers);
     for (uint32_t j = 0; j < nmembers; j++) {
       member m;
+      m.flavor16 = v.is16;
       m.cname = get_string(in);
       m.fbname = get_string(in);
       m.fldid = get<uint32_t>(in);
@@ -757,7 +762,10 @@ long view32_used(const char *subtype, long fallback) {
   return v->vsize;
 }
 
-void refresh() { g_registry.refresh(); }
+void refresh() {
+  g_registry.refresh();
+  g_registry16.refresh();
+}
 
 const member *find_member(const viewdef &view, const std::string &cname) {
   for (auto &m : view.members) {
@@ -805,11 +813,38 @@ void sinit(char *cstruct, viewdef &view) {
   }
 }
 
+static int32_t get_count(char *cstruct, const member &m) {
+  return m.flavor16 ? *reinterpret_cast<int16_t *>(cstruct + m.acm_off)
+                    : *reinterpret_cast<int32_t *>(cstruct + m.acm_off);
+}
+
+static void set_count(char *cstruct, const member &m, int32_t value) {
+  if (m.flavor16) {
+    *reinterpret_cast<int16_t *>(cstruct + m.acm_off) = value;
+  } else {
+    *reinterpret_cast<int32_t *>(cstruct + m.acm_off) = value;
+  }
+}
+
+static uint32_t get_length(char *cstruct, const member &m, int32_t index) {
+  return m.flavor16
+             ? reinterpret_cast<uint16_t *>(cstruct + m.alm_off)[index]
+             : reinterpret_cast<uint32_t *>(cstruct + m.alm_off)[index];
+}
+
+static void set_length(char *cstruct, const member &m, int32_t index,
+                       uint32_t value) {
+  if (m.flavor16) {
+    reinterpret_cast<uint16_t *>(cstruct + m.alm_off)[index] = value;
+  } else {
+    reinterpret_cast<uint32_t *>(cstruct + m.alm_off)[index] = value;
+  }
+}
+
 // NULLs the array-length members, like a fresh sinit
 static void alm_null_fill(char *cstruct, const member &m) {
-  auto *alm = reinterpret_cast<uint32_t *>(cstruct + m.alm_off);
   for (int32_t i = 0; i < m.count; i++) {
-    alm[i] = null_len(m);
+    set_length(cstruct, m, i, null_len(m));
   }
 }
 
@@ -856,11 +891,9 @@ int to_struct(Fbfr32 *fbfr, char *cstruct, viewdef &view) {
       set_null_el(cstruct, m, i);
     }
     if (m.flags & F_COUNT) {
-      auto *acm = reinterpret_cast<int32_t *>(cstruct + m.acm_off);
-      *acm = n > m.count ? -(n - m.count) : take;
+      set_count(cstruct, m, n > m.count ? -(n - m.count) : take);
     }
     if (m.flags & F_LENGTH) {
-      auto *alm = reinterpret_cast<uint32_t *>(cstruct + m.alm_off);
       alm_null_fill(cstruct, m);
       for (int32_t i = 0; i < take; i++) {
         FLDLEN32 flen = 0;
@@ -868,7 +901,7 @@ int to_struct(Fbfr32 *fbfr, char *cstruct, viewdef &view) {
         if (val == nullptr) {
           continue;
         }
-        alm[i] = flen;
+        set_length(cstruct, m, i, flen);
       }
     }
   }
@@ -922,7 +955,7 @@ int from_struct(Fbfr32 *fbfr, char *cstruct, int mode, viewdef &view) {
     }
     int32_t n = m.count;
     if (m.flags & F_COUNT) {
-      auto acm = *reinterpret_cast<int32_t *>(cstruct + m.acm_off);
+      auto acm = get_count(cstruct, m);
       if (acm < 0) {
         FERROR(FBADACM, "member %s has a negative count", m.cname.c_str());
         rc = -1;
@@ -943,7 +976,7 @@ int from_struct(Fbfr32 *fbfr, char *cstruct, int mode, viewdef &view) {
         goto done;
       }
       if (m.type == FLD_CARRAY && (m.flags & F_LENGTH)) {
-        auto alm = reinterpret_cast<uint32_t *>(cstruct + m.alm_off)[i];
+        auto alm = get_length(cstruct, m, i);
         flen = std::min<uint32_t>(alm, m.elsize);
         fval = el;
       }
@@ -965,7 +998,7 @@ int from_struct(Fbfr32 *fbfr, char *cstruct, int mode, viewdef &view) {
       transferred++;
     }
     if (m.flags & F_COUNT) {
-      *reinterpret_cast<int32_t *>(cstruct + m.acm_off) = transferred;
+      set_count(cstruct, m, transferred);
     }
   }
 

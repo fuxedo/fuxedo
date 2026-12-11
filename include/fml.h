@@ -93,6 +93,55 @@ extern int Ffprint(FBFR *fb, FILE *iop);
 extern int Fwrite(FBFR *fb, FILE *iop);
 extern int Fread(FBFR *fb, FILE *iop);
 extern int Fextread(FBFR *fbfr, FILE *iop);
+extern long Fneeded(FLDOCC fields, FLDLEN size);
+extern long Funused(FBFR *fb);
+extern long Fidxused(FBFR *fb);
+extern int Frstrindex(FBFR *fb, FLDOCC numidx);
+extern FLDOCC Fnum(FBFR *fb);
+extern long Flen(FBFR *fb, FLDID fieldid, FLDOCC occ);
+extern char *Fname(FLDID fieldid);
+extern int Fnext(FBFR *fb, FLDID *fieldid, FLDOCC *occ, char *value,
+                 FLDLEN *len);
+extern int Fconcat(FBFR *dest, FBFR *src);
+extern int Fcpy(FBFR *dest, FBFR *src);
+extern int Fdelete(FBFR *fb, FLDID *fieldids);
+extern char *Ffindlast(FBFR *fb, FLDID fieldid, FLDOCC *occ, FLDLEN *len);
+extern int Fjoin(FBFR *dest, FBFR *src);
+extern int Fojoin(FBFR *dest, FBFR *src);
+extern int Fproj(FBFR *fb, FLDID *fieldids);
+extern int Fprojcpy(FBFR *dest, FBFR *src, FLDID *fieldids);
+extern int Fupdate(FBFR *dest, FBFR *src);
+extern int Fpres(FBFR *fb, FLDID fieldid, FLDOCC occ);
+extern FBFR *Frealloc(FBFR *fb, FLDOCC fields, FLDLEN size);
+extern int Fmove(char *dest, FBFR *src);
+extern char *Ftypcvt(FLDLEN *tolen, int totype, char *fromval, int fromtype,
+                     FLDLEN fromlen);
+extern int Fadds(FBFR *fb, FLDID fieldid, char *value);
+extern int Fchgs(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value);
+extern char *Ffinds(FBFR *fb, FLDID fieldid, FLDOCC occ);
+extern int Fgets(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value);
+extern char *Fgetsa(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *extralen);
+extern char *Fboolco(char *expression);
+extern void Fboolpr(char *tree, FILE *iop);
+extern int Fboolev(FBFR *fb, char *tree);
+extern double Ffloatev(FBFR *fb, char *tree);
+extern void F_error(char *msg);
+extern void Fidnm_unload(void);
+extern void Fnmid_unload(void);
+#define FMLread Fread
+#define FMLwrite Fwrite
+extern long Fvneeded(char *viewname);
+extern int Fvnull(char *cstruct, char *cname, FLDOCC occ, char *viewname);
+extern int Fvsinit(char *cstruct, char *viewname);
+extern int Fvselinit(char *cstruct, char *cname, char *viewname);
+extern int Fvopt(char *cname, int option, char *viewname);
+extern void Fvrefresh(void);
+extern int Fvftos(FBFR *fb, char *cstruct, char *viewname);
+extern int Fvstof(FBFR *fb, char *cstruct, int mode, char *viewname);
+extern char *Fvboolco(char *expression, char *viewname);
+extern int Fvboolev(char *cstruct, char *tree, char *viewname);
+extern double Fvfloatev(char *cstruct, char *tree, char *viewname);
+extern int Fvboolpr(char *tree, FILE *iop, char *viewname);
 
 /* counted-length variants convert through the same engine as FML32 */
 extern int CFadd(FBFR *fb, FLDID fieldid, char *value, FLDLEN len,
