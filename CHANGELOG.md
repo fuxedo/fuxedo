@@ -6,6 +6,8 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- FML32 supports embedded VIEW32 fields with flat storage, conversion,
+  iteration, comparison, copying, and member-level printing.
 - FML16 supports iteration, projection, joins, updates, indexing, string
   helpers, and boolean expressions. VIEW16 adds structure conversion, NULL
   handling, options, and expression support with 16-bit count/length layouts.

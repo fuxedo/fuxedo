@@ -7,6 +7,13 @@ typedef uint32_t FLDLEN32;
 typedef int32_t FLDOCC32;
 typedef struct Fbfr32 FBFR32;
 
+#define FVIEWNAMESIZE 33
+typedef struct {
+  uint32_t vflags;
+  char vname[FVIEWNAMESIZE + 1];
+  char *data;
+} FVIEWFLD;
+
 // Use the same numbers as Tuxedo for the same ordering of fields :-(
 #define FLD_SHORT 0
 #define FLD_LONG 1
@@ -241,7 +248,6 @@ int tpfml32toxml(FBFR32 *fml32buf, char *xmlbuf, char *xmlflds,
 #define FUPDATE 1
 #define FVIEWCACHESIZE 128
 #define FVIEWFLDOVHD FVIEWNAMESIZE
-#define FVIEWNAMESIZE 33
 #define F_BOTH (F_STOF | F_FTOS) /* S,F */
 #define F_COUNT 64 /* C */
 #define F_FTOS 8 /* S */
