@@ -12,7 +12,7 @@ check: server client tuxconfig
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y 2>/dev/null
 	mkdir -p QUE
-	printf 'qspacecreate QSPACE 47698 100 6 4 9 3 errque n 16\nqopen QSPACE\nqcreate DQ fifo none 2 30 80%% 0%% -\n' | qmadmin > /dev/null
+	printf 'qspacecreate QSPACE 47698 100 6 4 9 10 errque n 16\nqopen QSPACE\nqcreate DQ fifo none 2 30 80%% 0%% -\n' | qmadmin > /dev/null
 	tmboot -y
 	sleep 3
 	./client e
