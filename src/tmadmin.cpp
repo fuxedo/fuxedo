@@ -594,6 +594,14 @@ static void do_printservice(const std::string &args) {
   }
 }
 
+static std::string unquote(const std::string &s) {
+  if (s.size() >= 2 && (s.front() == '"' || s.front() == '\'') &&
+      s.back() == s.front()) {
+    return s.substr(1, s.size() - 2);
+  }
+  return s;
+}
+
 static void do_crdl(const std::string &args) {
   std::istringstream in(args);
   std::string word, device = g_defaults.device;
@@ -603,6 +611,7 @@ static void do_crdl(const std::string &args) {
       in >> blocks;
     } else if (word == "-z") {
       in >> device;
+      device = unquote(device);
     } else if (word == "-o") {
       uint64_t ignored;
       in >> ignored;  // offset is emulated, kept for CLI compatibility
@@ -623,6 +632,7 @@ static void do_crlog(const std::string &args) {
   while (in >> word) {
     if (word == "-m") {
       in >> lmid;
+      lmid = unquote(lmid);
     }
   }
   mib &m = getmib();
