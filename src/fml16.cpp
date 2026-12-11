@@ -23,6 +23,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <map>
 
@@ -246,10 +248,83 @@ int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen, bool add) {
   return 1;
 }
 
+template <typename T>
+int compare_scalar16(const char *a, const char *b) {
+  T av, bv;
+  memcpy(&av, a, sizeof(av));
+  memcpy(&bv, b, sizeof(bv));
+  return av < bv ? -1 : av > bv ? 1 : 0;
+}
+
+int compare_values16(FLDID id, const char *av, const char *bv, FLDLEN alen,
+                     FLDLEN blen) {
+  switch (Fldtype(id)) {
+    case FLD_SHORT:
+      return compare_scalar16<short>(av, bv);
+    case FLD_LONG:
+      return compare_scalar16<long>(av, bv);
+    case FLD_CHAR:
+      return compare_scalar16<unsigned char>(av, bv);
+    case FLD_FLOAT:
+      return compare_scalar16<float>(av, bv);
+    case FLD_DOUBLE:
+      return compare_scalar16<double>(av, bv);
+    case FLD_STRING:
+      return strcmp(av, bv);
+    case FLD_CARRAY: {
+      auto common = std::min(alen, blen);
+      auto cmp = memcmp(av, bv, common);
+      if (cmp != 0) return cmp;
+      return alen < blen ? -1 : alen > blen ? 1 : 0;
+    }
+    default:
+      return -2;
+  }
+}
+
 }  // namespace
 
 int Fadd(FBFR *fb, FLDID fieldid, char *value, FLDLEN len) {
   return put(fb, fieldid, 0, value, len, true);
+}
+
+int Fappend(FBFR *fb, FLDID fieldid, char *value, FLDLEN len) {
+  return Fadd(fb, fieldid, value, len);
+}
+
+int Fcmp(FBFR *fb1, FBFR *fb2) {
+  if (fb1 == nullptr || fb2 == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -2;
+  }
+  char *p1 = hdr(fb1)->records;
+  char *p2 = hdr(fb2)->records;
+  auto *end1 = endp(fb1);
+  auto *end2 = endp(fb2);
+  while (p1 < end1 && p2 < end2) {
+    auto id1 = rd16(p1);
+    auto id2 = rd16(p2);
+    if (id1 != id2) return id1 < id2 ? -1 : 1;
+    auto len1 = datalen(p1);
+    auto len2 = datalen(p2);
+    auto cmp = compare_values16(id1, recdata(p1), recdata(p2), len1, len2);
+    if (cmp != 0) return cmp < 0 ? -1 : 1;
+    p1 += recsize(p1);
+    p2 += recsize(p2);
+  }
+  return p1 == end1 && p2 == end2 ? 0 : p1 == end1 ? -1 : 1;
+}
+
+long Fchksum(FBFR *fb) {
+  if (fb == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  int32_t sum = 0;
+  for (char *p = hdr(fb)->records; p < endp(fb); p += 2) {
+    sum += static_cast<int16_t>(rd16(p));
+  }
+  return static_cast<int16_t>(sum & 0xffff);
 }
 
 int Fchg(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN len) {
@@ -332,6 +407,35 @@ int Fget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len) {
   memcpy(value, v, vlen);
   *len = vlen;
   return 1;
+}
+
+int Fgetlast(FBFR *fb, FLDID fieldid, FLDOCC *occ, char *value, FLDLEN *len) {
+  if (fb == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  auto count = Fcount(fb, fieldid);
+  if (count <= 0) {
+    F16ERROR(FNOTPRES, "field not present");
+    return -1;
+  }
+  if (occ != nullptr) *occ = count - 1;
+  return Fget(fb, fieldid, count - 1, value, len);
+}
+
+char *Fgetalloc(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *extralen) {
+  FLDLEN len = 0;
+  auto value = Ffind(fb, fieldid, occ, &len);
+  if (value == nullptr) return nullptr;
+  auto extra = extralen == nullptr ? 0 : *extralen;
+  auto out = static_cast<char *>(malloc(len + extra));
+  if (out == nullptr) {
+    F16ERROR(FMALLOC, "allocation failed");
+    return nullptr;
+  }
+  memcpy(out, value, len);
+  if (extralen != nullptr) *extralen = len;
+  return out;
 }
 
 char *Fvals(FBFR *fb, FLDID fieldid, FLDOCC occ) {
@@ -427,6 +531,22 @@ int Finit(FBFR *fb, FLDLEN buflen) {
   }
   h->len = static_cast<unsigned short>(sizeof(fbfr16));
   return 1;
+}
+
+int Findex(FBFR *fb, FLDOCC /*intvl*/) {
+  if (fb == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  return 1;
+}
+
+FLDOCC Funindex(FBFR *fb) {
+  if (fb == nullptr) {
+    F16ERROR(FEINVAL, "bad argument");
+    return -1;
+  }
+  return 0;
 }
 
 FBFR *Falloc(FLDOCC /*flds*/, FLDLEN len) {
@@ -803,27 +923,109 @@ int F32to16(FBFR *out, FBFR32 *fb32) {
   return 1;
 }
 
+static void cf_conversion_error() {
+  auto err = Ferror32;
+  F16ERROR(err == 0 ? FEINVAL : err, "type conversion failed");
+}
+
 int CFadd(FBFR *fb, FLDID fieldid, char *value, FLDLEN len, int usrdtyp) {
-  (void)usrdtyp;
-  return Fadd(fb, fieldid, value, len);
+  FLDLEN32 converted_len = 0;
+  auto converted = Ftypcvt32(&converted_len, Fldtype(fieldid), value, usrdtyp,
+                             len);
+  if (converted == nullptr) {
+    cf_conversion_error();
+    return -1;
+  }
+  return Fadd(fb, fieldid, converted, static_cast<FLDLEN>(converted_len));
 }
 
 int CFchg(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN len,
           int usrdtyp) {
-  (void)usrdtyp;
-  return Fchg(fb, fieldid, occ, value, len);
+  FLDLEN32 converted_len = 0;
+  auto converted = Ftypcvt32(&converted_len, Fldtype(fieldid), value, usrdtyp,
+                             len);
+  if (converted == nullptr) {
+    cf_conversion_error();
+    return -1;
+  }
+  return Fchg(fb, fieldid, occ, converted,
+              static_cast<FLDLEN>(converted_len));
 }
 
 char *CFfind(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *len,
              int usrdtyp) {
-  (void)usrdtyp;
-  return Ffind(fb, fieldid, occ, len);
+  FLDLEN native_len = 0;
+  auto value = Ffind(fb, fieldid, occ, &native_len);
+  if (value == nullptr) return nullptr;
+  FLDLEN32 converted_len = 0;
+  auto converted = Ftypcvt32(&converted_len, usrdtyp, value, Fldtype(fieldid),
+                             native_len);
+  if (converted == nullptr) {
+    cf_conversion_error();
+    return nullptr;
+  }
+  if (len != nullptr) *len = static_cast<FLDLEN>(converted_len);
+  return converted;
+}
+
+FLDOCC Ffindocc(FBFR *fb, FLDID fieldid, char *value, FLDLEN len) {
+  auto count = Fcount(fb, fieldid);
+  for (FLDOCC occ = 0; occ < count; occ++) {
+    FLDLEN native_len = 0;
+    auto native = Ffind(fb, fieldid, occ, &native_len);
+    if (compare_values16(fieldid, native, value, native_len, len) == 0) {
+      return occ;
+    }
+  }
+  F16ERROR(FNOTPRES, "field value not present");
+  return -1;
+}
+
+FLDOCC CFfindocc(FBFR *fb, FLDID fieldid, char *value, FLDLEN len,
+                 int usrdtyp) {
+  FLDLEN32 converted_len = 0;
+  auto converted = Ftypcvt32(&converted_len, Fldtype(fieldid), value, usrdtyp,
+                             len);
+  if (converted == nullptr) {
+    cf_conversion_error();
+    return -1;
+  }
+  return Ffindocc(fb, fieldid, converted,
+                  static_cast<FLDLEN>(converted_len));
 }
 
 int CFget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len,
           int usrdtyp) {
-  (void)usrdtyp;
-  return Fget(fb, fieldid, occ, value, len);
+  FLDLEN available = 0;
+  FLDLEN converted_len = 0;
+  auto converted = CFfind(fb, fieldid, occ, &converted_len, usrdtyp);
+  if (converted == nullptr) return -1;
+  if (len != nullptr) {
+    available = *len;
+    *len = converted_len;
+  }
+  if (len != nullptr && available != 0 && converted_len > available) {
+    F16ERROR(FNOSPACE, "destination is too small");
+    return -1;
+  }
+  memcpy(value, converted, converted_len);
+  return 1;
+}
+
+char *CFgetalloc(FBFR *fb, FLDID fieldid, FLDOCC occ, int usrdtyp,
+                 FLDLEN *extralen) {
+  FLDLEN len = 0;
+  auto value = CFfind(fb, fieldid, occ, &len, usrdtyp);
+  if (value == nullptr) return nullptr;
+  auto extra = extralen == nullptr ? 0 : *extralen;
+  auto out = static_cast<char *>(malloc(len + extra));
+  if (out == nullptr) {
+    F16ERROR(FMALLOC, "allocation failed");
+    return nullptr;
+  }
+  memcpy(out, value, len);
+  if (extralen != nullptr) *extralen = len + extra;
+  return out;
 }
 
 // see fml32narrow32 in fbfr32.h for the encoding contract; FML16 longs

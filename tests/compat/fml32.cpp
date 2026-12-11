@@ -2714,3 +2714,68 @@ TEST_CASE("field type boundary values", "[fml32]") {
 
   tpfree(reinterpret_cast<char *>(fbfr));
 }
+
+
+TEST_CASE("common append compare last and conversion allocation APIs",
+          "[fml32]") {
+  auto *a = Falloc32(8, 2048);
+  auto *b = Falloc32(8, 2048);
+  REQUIRE(a != nullptr);
+  REQUIRE(b != nullptr);
+  auto lid = Fmkfldid32(FLD_LONG, 1);
+  auto sid = Fmkfldid32(FLD_STRING, 2);
+  long one = 11, two = 22;
+  REQUIRE(Fappend32(a, lid, reinterpret_cast<char *>(&one), 0) == 1);
+  REQUIRE(Fappend32(a, sid, const_cast<char *>("123"), 0) == 1);
+  REQUIRE(Fappend32(a, lid, reinterpret_cast<char *>(&two), 0) == 1);
+  REQUIRE(Fappend32(a, sid, const_cast<char *>("456"), 0) == 1);
+  REQUIRE(Findex32(a, 0) == 1);
+  REQUIRE(Fvall32(a, lid, 1) == 22);
+  REQUIRE(std::string(Fvals32(a, sid, 1)) == "456");
+
+  REQUIRE(Fadd32(b, lid, reinterpret_cast<char *>(&one), 0) == 1);
+  REQUIRE(Fadd32(b, sid, const_cast<char *>("123"), 0) == 1);
+  REQUIRE(Fadd32(b, lid, reinterpret_cast<char *>(&two), 0) == 1);
+  REQUIRE(Fadd32(b, sid, const_cast<char *>("456"), 0) == 1);
+  REQUIRE(Fcmp32(a, b) == 0);
+  REQUIRE(Fdel32(b, sid, 1) == 1);
+  REQUIRE(Fcmp32(a, b) == 1);
+  REQUIRE(Fadd32(b, sid, const_cast<char *>("457"), 0) == 1);
+  REQUIRE(Fcmp32(a, b) == -1);
+
+  FLDOCC32 occ = 0;
+  char text[16] = {};
+  FLDLEN32 len = sizeof(text);
+  REQUIRE(Fgetlast32(a, sid, &occ, text, &len) == 1);
+  REQUIRE(occ == 1);
+  REQUIRE(len == 4);
+  REQUIRE(std::string(text) == "456");
+
+  FLDLEN32 extra = 25;
+  auto converted = CFgetalloc32(a, sid, 0, FLD_LONG, &extra);
+  REQUIRE(converted != nullptr);
+  REQUIRE(extra == 33);
+  REQUIRE(*reinterpret_cast<long *>(converted) == 123);
+  free(converted);
+
+  auto *inner_a = Falloc32(1, 128);
+  auto *inner_b = Falloc32(1, 128);
+  auto *outer_a = Falloc32(1, 512);
+  auto *outer_b = Falloc32(1, 512);
+  auto nested = Fmkfldid32(FLD_FML32, 3);
+  REQUIRE(Fadd32(inner_a, sid, const_cast<char *>("x"), 0) == 1);
+  REQUIRE(Fadd32(inner_b, sid, const_cast<char *>("x"), 0) == 1);
+  REQUIRE(Fadd32(outer_a, nested, reinterpret_cast<char *>(inner_a), 0) == 1);
+  REQUIRE(Fadd32(outer_b, nested, reinterpret_cast<char *>(inner_b), 0) == 1);
+  REQUIRE(Fcmp32(outer_a, outer_b) == 0);
+  REQUIRE(Fchg32(inner_b, sid, 0, const_cast<char *>("y"), 0) == 1);
+  REQUIRE(Fchg32(outer_b, nested, 0, reinterpret_cast<char *>(inner_b), 0) == 1);
+  REQUIRE(Fcmp32(outer_a, outer_b) == -1);
+
+  Ffree32(outer_b);
+  Ffree32(outer_a);
+  Ffree32(inner_b);
+  Ffree32(inner_a);
+  Ffree32(b);
+  Ffree32(a);
+}

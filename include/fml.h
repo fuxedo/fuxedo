@@ -61,6 +61,13 @@ extern int Ferror;
 
 /* operations used by the classic applications (bankapp et al) */
 extern int Fadd(FBFR *fb, FLDID fieldid, char *value, FLDLEN len);
+extern int Fappend(FBFR *fb, FLDID fieldid, char *value, FLDLEN len);
+extern int Fcmp(FBFR *fb1, FBFR *fb2);
+extern long Fchksum(FBFR *fb);
+extern int Fgetlast(FBFR *fb, FLDID fieldid, FLDOCC *occ, char *value,
+                    FLDLEN *len);
+extern char *Fgetalloc(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *extralen);
+extern FLDOCC Ffindocc(FBFR *fb, FLDID fieldid, char *value, FLDLEN len);
 extern int Fchg(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value,
                 FLDLEN len);
 extern int Fdel(FBFR *fb, FLDID fieldid, FLDOCC occ);
@@ -76,6 +83,8 @@ extern long Fused(FBFR *fb);
 extern FLDOCC Fcount(FBFR *fb, FLDID fieldid);
 extern FLDOCC Foccur(FBFR *fb, FLDID fieldid);
 extern int Finit(FBFR *fb, FLDLEN buflen);
+extern int Findex(FBFR *fb, FLDOCC intvl);
+extern FLDOCC Funindex(FBFR *fb);
 extern FBFR *Falloc(FLDOCC flds, FLDLEN len);
 extern void Ffree(FBFR *fb);
 extern const char *Fstrerror(int err);
@@ -85,8 +94,7 @@ extern int Fwrite(FBFR *fb, FILE *iop);
 extern int Fread(FBFR *fb, FILE *iop);
 extern int Fextread(FBFR *fbfr, FILE *iop);
 
-/* counted-length variants carry a user type for conversion checks; the
- * fuxedo records are already typed, so these mirror the plain calls */
+/* counted-length variants convert through the same engine as FML32 */
 extern int CFadd(FBFR *fb, FLDID fieldid, char *value, FLDLEN len,
                  int usrdtyp);
 extern int CFchg(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value,
@@ -95,6 +103,10 @@ extern char *CFfind(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *len,
                     int usrdtyp);
 extern int CFget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value,
                  FLDLEN *len, int usrdtyp);
+extern char *CFgetalloc(FBFR *fb, FLDID fieldid, FLDOCC occ, int usrdtyp,
+                        FLDLEN *extralen);
+extern FLDOCC CFfindocc(FBFR *fb, FLDID fieldid, char *value, FLDLEN len,
+                        int usrdtyp);
 
 /* name-based lookup shares the FML32 field tables */
 extern FLDID Fldid(char *name);

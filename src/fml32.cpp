@@ -325,6 +325,122 @@ int Fadd32(FBFR32 *fbfr, FLDID32 fieldid, char *value, FLDLEN32 len) {
       -1);
 }
 
+int Fappend32(FBFR32 *fbfr, FLDID32 fieldid, char *value, FLDLEN32 len) {
+  return Fadd32(fbfr, fieldid, value, len);
+}
+
+namespace {
+
+template <typename T>
+int compare_scalar(const char *a, const char *b) {
+  T av, bv;
+  memcpy(&av, a, sizeof(av));
+  memcpy(&bv, b, sizeof(bv));
+  return av < bv ? -1 : av > bv ? 1 : 0;
+}
+
+int compare_values32(FLDID32 fieldid, const char *av, const char *bv,
+                     FLDLEN32 alen, FLDLEN32 blen) {
+  switch (Fldtype32(fieldid)) {
+    case FLD_SHORT:
+      return compare_scalar<short>(av, bv);
+    case FLD_LONG:
+      return compare_scalar<long>(av, bv);
+    case FLD_CHAR:
+      return compare_scalar<unsigned char>(av, bv);
+    case FLD_FLOAT:
+      return compare_scalar<float>(av, bv);
+    case FLD_DOUBLE:
+      return compare_scalar<double>(av, bv);
+    case FLD_STRING:
+      return strcmp(av, bv);
+    case FLD_CARRAY: {
+      auto common = std::min(alen, blen);
+      auto cmp = memcmp(av, bv, common);
+      if (cmp != 0) return cmp;
+      return alen < blen ? -1 : alen > blen ? 1 : 0;
+    }
+    case FLD_FML32:
+      return Fcmp32(reinterpret_cast<FBFR32 *>(const_cast<char *>(av)),
+                    reinterpret_cast<FBFR32 *>(const_cast<char *>(bv)));
+    default:
+      FERROR(FEBADOP, "unsupported field type for comparison");
+      return -2;
+  }
+}
+
+}  // namespace
+
+int Fcmp32(FBFR32 *fbfr1, FBFR32 *fbfr2) {
+  FBFR32_CHECK(-2, fbfr1);
+  FBFR32_CHECK(-2, fbfr2);
+  return fux::fml32::exception_boundary(
+      [&] {
+        FLDID32 id1 = FIRSTFLDID, id2 = FIRSTFLDID;
+        FLDOCC32 oc1 = 0, oc2 = 0;
+        for (;;) {
+          auto r1 = Fnext32(fbfr1, &id1, &oc1, nullptr, nullptr);
+          auto r2 = Fnext32(fbfr2, &id2, &oc2, nullptr, nullptr);
+          if (r1 < 0 || r2 < 0) return -2;
+          if (r1 == 0 || r2 == 0) {
+            return r1 == r2 ? 0 : r1 == 0 ? -1 : 1;
+          }
+          if (id1 != id2) return id1 < id2 ? -1 : 1;
+          FLDLEN32 len1 = 0, len2 = 0;
+          auto v1 = Ffind32(fbfr1, id1, oc1, &len1);
+          auto v2 = Ffind32(fbfr2, id2, oc2, &len2);
+          if (v1 == nullptr || v2 == nullptr) return -2;
+          auto cmp = compare_values32(id1, v1, v2, len1, len2);
+          if (cmp != 0) return cmp < 0 ? -1 : 1;
+        }
+      },
+      -2);
+}
+
+char *Fvals32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc) {
+  return Ffind32(fbfr, fieldid, oc, nullptr);
+}
+
+long Fvall32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc) {
+  FBFR32_CHECK(-1, fbfr);
+  FLDID32_CHECK(-1, fieldid);
+  return fux::fml32::exception_boundary(
+      [&] {
+        auto v = fbfr->find(fieldid, oc, nullptr);
+        if (v == nullptr) return -1L;
+        switch (Fldtype32(fieldid)) {
+          case FLD_SHORT: {
+            short value;
+            memcpy(&value, v, sizeof(value));
+            return static_cast<long>(value);
+          }
+          case FLD_LONG: {
+            long value;
+            memcpy(&value, v, sizeof(value));
+            return value;
+          }
+          case FLD_CHAR:
+            return static_cast<long>(static_cast<unsigned char>(*v));
+          case FLD_FLOAT: {
+            float value;
+            memcpy(&value, v, sizeof(value));
+            return static_cast<long>(value);
+          }
+          case FLD_DOUBLE: {
+            double value;
+            memcpy(&value, v, sizeof(value));
+            return static_cast<long>(value);
+          }
+          case FLD_STRING:
+            return atol(v);
+          default:
+            FERROR(FTYPERR, "field cannot be converted to long");
+            return -1L;
+        }
+      },
+      -1L);
+}
+
 char *Ffind32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, FLDLEN32 *len) {
   FBFR32_CHECK(nullptr, fbfr);
   FLDID32_CHECK(nullptr, fieldid);
@@ -422,6 +538,21 @@ int Fget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *loc,
   FLDID32_CHECK(-1, fieldid);
   return fux::fml32::exception_boundary(
       [&] { return fbfr->get(fieldid, oc, loc, maxlen); }, -1);
+}
+
+int Fgetlast32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 *oc, char *loc,
+               FLDLEN32 *maxlen) {
+  FBFR32_CHECK(-1, fbfr);
+  FLDID32_CHECK(-1, fieldid);
+  return fux::fml32::exception_boundary(
+      [&] {
+        FLDOCC32 last = 0;
+        FLDLEN32 len = 0;
+        if (fbfr->findlast(fieldid, &last, &len) == nullptr) return -1;
+        if (oc != nullptr) *oc = last;
+        return fbfr->get(fieldid, last, loc, maxlen);
+      },
+      -1);
 }
 
 int Fnext32(FBFR32 *fbfr, FLDID32 *fieldid, FLDOCC32 *oc, char *value,
@@ -763,6 +894,28 @@ int CFget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf,
   }
   std::copy_n(res, *len, buf);
   return 1;
+}
+
+char *CFgetalloc32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, int type,
+                   FLDLEN32 *extralen) {
+  FBFR32_CHECK(nullptr, fbfr);
+  FLDID32_CHECK(nullptr, fieldid);
+  return fux::fml32::exception_boundary(
+      [&]() -> char * {
+        FLDLEN32 len = 0;
+        auto value = CFfind32(fbfr, fieldid, oc, &len, type);
+        if (value == nullptr) return nullptr;
+        auto extra = extralen == nullptr ? 0 : *extralen;
+        auto out = static_cast<char *>(malloc(len + extra));
+        if (out == nullptr) {
+          FERROR(FMALLOC, "allocation failed");
+          return nullptr;
+        }
+        memcpy(out, value, len);
+        if (extralen != nullptr) *extralen = len + extra;
+        return out;
+      },
+      nullptr);
 }
 
 int Fextread32(FBFR32 *fbfr, FILE *iop) {

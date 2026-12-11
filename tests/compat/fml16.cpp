@@ -669,3 +669,76 @@ TEST_CASE("Fextread accepts an empty buffer and rejects nested FML32", "[fml16]"
   fclose(f);
   Ffree(fb);
 }
+
+
+TEST_CASE("common FML16 comparison retrieval and CF conversion APIs",
+          "[fml16]") {
+  auto *a = Falloc(8, 2048);
+  auto *b = Falloc(8, 2048);
+  REQUIRE(a != nullptr);
+  REQUIRE(b != nullptr);
+  auto lid = Fmkfldid(FLD_LONG, 1);
+  auto sid = Fmkfldid(FLD_STRING, 2);
+  long one = 11, two = 22;
+  REQUIRE(Fappend(a, lid, reinterpret_cast<char *>(&one), 0) == 1);
+  REQUIRE(Fappend(a, sid, const_cast<char *>("123"), 0) == 1);
+  REQUIRE(Fappend(a, lid, reinterpret_cast<char *>(&two), 0) == 1);
+  REQUIRE(Fappend(a, sid, const_cast<char *>("456"), 0) == 1);
+  REQUIRE(Findex(a, 0) == 1);
+  REQUIRE(Fadd(b, lid, reinterpret_cast<char *>(&one), 0) == 1);
+  REQUIRE(Fadd(b, sid, const_cast<char *>("123"), 0) == 1);
+  REQUIRE(Fadd(b, lid, reinterpret_cast<char *>(&two), 0) == 1);
+  REQUIRE(Fadd(b, sid, const_cast<char *>("456"), 0) == 1);
+  REQUIRE(Fcmp(a, b) == 0);
+  REQUIRE(Fdel(b, sid, 1) == 1);
+  REQUIRE(Fcmp(a, b) == 1);
+  REQUIRE(Fadd(b, sid, const_cast<char *>("457"), 0) == 1);
+  REQUIRE(Fcmp(a, b) == -1);
+
+  FLDOCC occ = 0;
+  char text[16] = {};
+  FLDLEN len = sizeof(text);
+  REQUIRE(Fgetlast(a, sid, &occ, text, &len) == 1);
+  REQUIRE(occ == 1);
+  REQUIRE(len == 4);
+  REQUIRE(std::string(text) == "456");
+
+  len = 25;
+  auto raw = Fgetalloc(a, sid, 0, &len);
+  REQUIRE(raw != nullptr);
+  REQUIRE(len == 4);
+  REQUIRE(std::string(raw) == "123");
+  free(raw);
+  len = 25;
+  auto converted = CFgetalloc(a, sid, 0, FLD_LONG, &len);
+  REQUIRE(converted != nullptr);
+  REQUIRE(len == 33);
+  REQUIRE(*reinterpret_cast<long *>(converted) == 123);
+  free(converted);
+
+  REQUIRE(CFchg(a, lid, 0, const_cast<char *>("7"), 0, FLD_STRING) == 1);
+  REQUIRE(Fvall(a, lid, 0) == 7);
+  REQUIRE(CFadd(a, sid, reinterpret_cast<char *>(&one), 0, FLD_LONG) == 1);
+  REQUIRE(Ffindocc(a, sid, const_cast<char *>("11"), 0) == 2);
+  REQUIRE(CFfindocc(a, sid, reinterpret_cast<char *>(&one), 0, FLD_LONG) == 2);
+  len = sizeof(text);
+  REQUIRE(CFget(a, sid, 2, text, &len, FLD_STRING) == 1);
+  REQUIRE(std::string(text) == "11");
+  len = 0;
+  auto number = CFfind(a, sid, 2, &len, FLD_LONG);
+  REQUIRE(number != nullptr);
+  REQUIRE(*reinterpret_cast<long *>(number) == 11);
+  REQUIRE(len == sizeof(long));
+
+  auto *sum_buffer = Falloc(1, 128);
+  REQUIRE(sum_buffer != nullptr);
+  REQUIRE(Fadd(sum_buffer, Fmkfldid(FLD_STRING, 10),
+               const_cast<char *>("123"), 0) == 1);
+  REQUIRE(Fchksum(sum_buffer) == -11658);
+  REQUIRE(Fchg(sum_buffer, Fmkfldid(FLD_STRING, 10), 0,
+               const_cast<char *>("124"), 0) == 1);
+  REQUIRE(Fchksum(sum_buffer) == -11657);
+  Ffree(sum_buffer);
+  Ffree(b);
+  Ffree(a);
+}
