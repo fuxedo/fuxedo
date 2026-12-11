@@ -431,6 +431,10 @@ int Finit(FBFR *fb, FLDLEN buflen) {
 
 FBFR *Falloc(FLDOCC /*flds*/, FLDLEN len) {
   auto total = sizeof(fbfr16) + (len == 0 ? 512 : len);
+  if (total > 0xffff) {
+    F16ERROR(FEINVAL, "buffer size exceeds the 16-bit limit");
+    return nullptr;
+  }
   auto *fb = static_cast<FBFR *>(calloc(1, total));
   if (fb == nullptr) {
     F16ERROR(FMALLOC, "out of memory");
@@ -446,7 +450,6 @@ FBFR *Falloc(FLDOCC /*flds*/, FLDLEN len) {
 void Ffree(FBFR *fb) { free(fb); }
 
 const char *Fstrerror(int err) {
-  constexpr int F16_EINVAL = 13;
 #define FML16_ERROR(code, text) "LIBFML_CAT:" #code ": ERROR: " text
   switch (err) {
     case FALIGNERR:
@@ -473,7 +476,7 @@ const char *Fstrerror(int err) {
       return FML16_ERROR(11, "Cannot find or open field table");
     case FFTSYNTAX:
       return "LIBFML_CAT:12: ";
-    case F16_EINVAL:
+    case FEINVAL:
       return FML16_ERROR(13, "Invalid argument to function");
     case FBADTBL:
       return FML16_ERROR(14, "Destructive concurrent access to field table");
@@ -726,7 +729,15 @@ int Ffprint(FBFR *fb, FILE *iop) {
 int Fprint(FBFR *fb) { return Ffprint(fb, stdout); }
 
 FLDID Fmkfldid(int type, FLDID num) {
-  return (FLDID)((((unsigned short)(type)&0x7) << 13) | ((num)&0x1FFF));
+  if (num < 1 || num > 0x1fff) {
+    F16ERROR(FBADFLD, "bad field number");
+    return BADFLDID;
+  }
+  if (type < FLD_SHORT || type > FLD_CARRAY) {
+    F16ERROR(FTYPERR, "bad field type");
+    return BADFLDID;
+  }
+  return (FLDID)(((unsigned short)(type) << 13) | num);
 }
 
 int Fldtype(FLDID id) { return (int)(((unsigned short)(id) >> 13) & 0x7); }
@@ -780,7 +791,7 @@ int F32to16(FBFR *out, FBFR32 *fb32) {
     FLDLEN32 len = 0;
     auto *v = Ffind32(fb32, id, occ, &len);
     if (Fldtype32(id) >= FLD_PTR) {
-      F16ERROR(FBADFLD, "embedded field types are not supported by F32to16");
+      F16ERROR(FNOSPACE, "embedded field types cannot be stored in FML16");
       return -1;
     }
     if (v == nullptr ||

@@ -3,8 +3,8 @@
 
 #include <catch.hpp>
 
-#include <fml.h>
 #include <fml32.h>
+#include <fml.h>
 #include <xatmi.h>
 
 #include <cmath>
@@ -36,8 +36,30 @@ TEST_CASE("fldid16 packing", "[fml16]") {
   }
   // field number space is 13 bits
   REQUIRE(Fldno(mk(FLD_LONG, 0x1FFF)) == 0x1FFF);
+  Ferror = 42;
+  REQUIRE(mk(FLD_LONG, 0) == BADFLDID);
+  REQUIRE(Ferror == FBADFLD);
+  REQUIRE(mk(FLD_LONG, 0x2000) == BADFLDID);
+  REQUIRE(Ferror == FBADFLD);
+  REQUIRE(mk(7, 1) == BADFLDID);
+  REQUIRE(Ferror == FTYPERR);
+  Ferror = 42;
+  REQUIRE(mk(FLD_LONG, 1) != BADFLDID);
+  REQUIRE(Ferror == 42);
   // the iteration sentinel equals the invalid id, like the platform
   REQUIRE(FIRSTFLDID == BADFLDID);
+}
+
+TEST_CASE("FML16 error numbers match the shared catalog", "[fml16]") {
+  REQUIRE(FSYNTAX == 10);
+  REQUIRE(FEINVAL == 13);
+  REQUIRE(FBADTBL == 14);
+  REQUIRE(FBADVIEW == 15);
+  REQUIRE(FVFSYNTAX == 16);
+  REQUIRE(FVFOPEN == 17);
+  REQUIRE(FBADACM == 18);
+  REQUIRE(FNOCNAME == 19);
+  REQUIRE(FEBADOP == 20);
 }
 
 TEST_CASE("Fadd/Fget all base types", "[fml16]") {
@@ -192,6 +214,13 @@ TEST_CASE("Ferror is set on failures and Fstrerror covers the codes",
   Ffree(fb);
 }
 
+TEST_CASE("Falloc rejects a size that overflows the 16-bit header",
+          "[fml16]") {
+  Ferror = 0;
+  REQUIRE(Falloc(1, 65535) == nullptr);
+  REQUIRE(Ferror == FEINVAL);
+}
+
 TEST_CASE("F16to32/F32to16 in-place conversion roundtrip", "[fml16]") {
   auto *fb = Falloc(16, 1024);
   REQUIRE(fb != nullptr);
@@ -226,6 +255,25 @@ TEST_CASE("F16to32/F32to16 in-place conversion roundtrip", "[fml16]") {
   Ffree(back);
   Ffree32(fb32);
   Ffree(fb);
+}
+
+TEST_CASE("F32to16 rejects nested buffers without truncating their type",
+          "[fml16]") {
+  auto *inner = Falloc32(1, 128);
+  auto *outer = Falloc32(2, 512);
+  auto *out = Falloc(2, 512);
+  REQUIRE(inner != nullptr);
+  REQUIRE(outer != nullptr);
+  REQUIRE(out != nullptr);
+  REQUIRE(Fadd32(outer, Fmkfldid32(FLD_FML32, 1),
+                 reinterpret_cast<char *>(inner), 0) == 1);
+  Ferror = 0;
+  REQUIRE(F32to16(out, outer) == -1);
+  REQUIRE((Ferror == FBADFLD || Ferror == FNOSPACE));
+  REQUIRE(Foccur(out, mk(FLD_STRING, 1)) == 0);
+  Ffree(out);
+  Ffree32(outer);
+  Ffree32(inner);
 }
 
 TEST_CASE("CF* counted variants mirror the plain calls", "[fml16]") {

@@ -16,6 +16,19 @@ struct Fbfr32;
 
 namespace fux::view {
 
+inline const char *type_name(int type, bool c_declaration) {
+  switch (type) {
+    case FLD_SHORT: return "short";
+    case FLD_LONG: return "long";
+    case FLD_CHAR: return "char";
+    case FLD_FLOAT: return "float";
+    case FLD_DOUBLE: return "double";
+    case FLD_STRING: return c_declaration ? "char" : "string";
+    case FLD_CARRAY: return c_declaration ? "char" : "carray";
+    default: return "long";
+  }
+}
+
 struct member {
   std::string cname;
   std::string fbname;  // field table name, empty if unmapped

@@ -218,13 +218,15 @@ std::vector<std::string> scan_msg_ids(const fs::path &qdir) {
   return ids;
 }
 
+long seq_no(const std::string &id) {
+  auto dot = id.find('.');
+  return dot == std::string::npos ? 0 : std::stol(id.substr(dot + 1));
+}
+
 long next_seq(const std::vector<std::string> &ids) {
   long seq = 0;
   for (const auto &id : ids) {
-    auto dot = id.find('.');
-    if (dot != std::string::npos) {
-      seq = std::max(seq, std::stol(id.substr(dot + 1)));
-    }
+    seq = std::max(seq, seq_no(id));
   }
   return seq + 1;
 }
@@ -465,7 +467,7 @@ std::string enqueue(const std::string &qspace, const std::string &qname,
       }
     }
     if ((ctl->flags & TPQTOP) != 0) {
-      priority = 1;
+      priority = 0;
     }
     if ((ctl->flags & TPQCORRID) != 0) {
       m.corrid.assign(ctl->corrid, strnlen(ctl->corrid, TMCORRIDLEN));
@@ -547,7 +549,7 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
       priority = ctl->priority;
     }
     if ((ctl->flags & TPQTOP) != 0) {
-      priority = 1;
+      priority = 0;
     }
     if ((ctl->flags & TPQCORRID) != 0) {
       m.corrid.assign(ctl->corrid, strnlen(ctl->corrid, TMCORRIDLEN));
@@ -590,6 +592,13 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
   m.priority = priority;
 
   auto ids = scan_msg_ids(queue_dir(qspace, qname));
+  auto prefix = "enq_" + qname + "_";
+  for (const auto &entry : fs::directory_iterator(dir)) {
+    auto name = entry.path().filename().string();
+    if (name.rfind(prefix, 0) == 0) {
+      ids.push_back(name.substr(prefix.size()));
+    }
+  }
   char idbuf[64];
   snprintf(idbuf, sizeof(idbuf), "%03ld.%016ld", priority, next_seq(ids));
   m.id = idbuf;
@@ -625,25 +634,51 @@ dequeue_result dequeue(const std::string &qspace, const std::string &qname,
     {
       flock_guard lock(qdir / LOCK_FILE, true);
       auto ids = scan_msg_ids(qdir);
+      std::vector<msg> available;
       for (const auto &id : ids) {
         msg m;
-        bool vis = false;
         try {
-          vis = visible(qspace, qdir, id, ctl, &m);
+          if (visible(qspace, qdir, id, ctl, &m)) {
+            available.push_back(std::move(m));
+          }
         } catch (const qm_corrupt &e) {
           quarantine(qdir, id, e.what());
-          continue;
         }
-        if (!vis) {
-          continue;
-        }
-        if (!peek) {
-          fs::remove(qdir / id);
-          fsync_dir(qdir);
+      }
+      if (!available.empty()) {
+        auto meta = read_meta(qdir / META_FILE);
+        auto order = meta.find("order");
+        auto policy = order == meta.end() ? "priority" : order->second;
+        auto selected = available.begin();
+        if (policy == "lifo") {
+          selected = std::max_element(
+              available.begin(), available.end(),
+              [](const msg &a, const msg &b) {
+                return seq_no(a.id) < seq_no(b.id);
+              });
+        } else {
+          selected = std::min_element(
+              available.begin(), available.end(),
+              [&](const msg &a, const msg &b) {
+                if (policy == "priority" && a.priority != b.priority) {
+                  if ((a.priority == 0) != (b.priority == 0)) {
+                    return a.priority == 0;
+                  }
+                  return a.priority > b.priority;
+                }
+                if (policy == "time" && a.deqtime != b.deqtime) {
+                  return a.deqtime < b.deqtime;
+                }
+                return seq_no(a.id) < seq_no(b.id);
+              });
         }
         dequeue_result result;
         result.found = true;
-        result.m = std::move(m);
+        result.m = std::move(*selected);
+        if (!peek) {
+          fs::remove(qdir / result.m.id);
+          fsync_dir(qdir);
+        }
         return result;
       }
     }

@@ -3,6 +3,19 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- MIB GET and GETNEXT support the documented filter keys for server, client,
+  queue, service, service-group, message, and group records. Offline .TMIB
+  reads paginate without silently truncating a full reply buffer.
+- /Q honors FIFO, LIFO, time, descending numerical priority, and TPQTOP
+  ordering. Queue diagnostics, selected-message wait timeouts, TMS_QM
+  transaction completion, and multiple staged enqueues now match the platform.
+- FML16 and FML32 reject out-of-range field numbers instead of aliasing them.
+  FML16 uses the platform error numbers and rejects allocation sizes that
+  overflow its 16-bit buffer header.
+
 ## [1.0.21] - 2026-12-10
 
 ### Added

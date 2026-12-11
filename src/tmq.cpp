@@ -32,34 +32,24 @@ int qm_fail(TPQCTL *ctl, const fux::qm::qm_error &e) {
   if (ctl != nullptr) {
     ctl->diagnostic = e.diagnostic;
   }
-  if (e.diagnostic == QMEINVAL) {
-    TPERROR(TPEINVAL, "%s", e.what());
-  } else if (e.diagnostic == QMENOMSG) {
-    // pinned on Oracle 22.1: an empty queue is TPEDIAGNOSTIC with
-    // QMENOMSG, same as the domain path below
+  if (e.diagnostic == QMEINVAL || e.diagnostic == QMENOMSG ||
+      e.diagnostic == QMEBADQUEUE || e.diagnostic == QMEBADMSGID ||
+      e.diagnostic == QMEABORTED) {
     TPERROR(TPEDIAGNOSTIC, "%s", e.what());
-  } else if (e.diagnostic == QMEBADQUEUE || e.diagnostic == QMEBADMSGID) {
-    TPERROR(TPENOENT, "%s", e.what());
   } else {
     TPERROR(TPEOS, "%s", e.what());
   }
   return -1;
 }
 
-// The diagnostic travels as tpurcode when the request went through the
-// TMQUEUE server; map it back the same way qm_fail does. An empty queue
-// is TPETIME on both paths (matches the direct file path and the
-// platform).
+// The diagnostic travels as tpurcode when TMQUEUE handles the request.
 int remote_fail(TPQCTL *ctl, const char *what, long diag) {
   if (ctl != nullptr) {
     ctl->diagnostic = diag;
   }
-  if (diag == QMEINVAL) {
-    TPERROR(TPEINVAL, "%s", what);
-  } else if (diag == QMENOMSG) {
+  if (diag == QMEINVAL || diag == QMENOMSG || diag == QMEBADQUEUE ||
+      diag == QMEBADMSGID || diag == QMEABORTED) {
     TPERROR(TPEDIAGNOSTIC, "%s", what);
-  } else if (diag == QMEBADQUEUE || diag == QMEBADMSGID) {
-    TPERROR(TPENOENT, "%s", what);
   } else if (diag == QMETRAN) {
     TPERROR(TPETRAN, "%s", what);
   } else {
@@ -159,8 +149,7 @@ int exec_dequeue(const char *qspace, const char *qname, TPQCTL *ctl,
     auto result = fux::qm::dequeue(
         qspace, qname, ctl, ((flags & TPQPEEK) != 0) || stage, wait_ms);
     if (!result.found) {
-      // the platform reports an empty queue as TPEDIAGNOSTIC with
-      // QMENOMSG; TPETIME belongs to the wait deadline expiring
+      // An empty queue reports QMENOMSG through TPEDIAGNOSTIC.
       ctl->diagnostic = QMENOMSG;
       TPERROR(TPEDIAGNOSTIC, "no message available on queue %s", qname);
       return -1;
@@ -389,9 +378,9 @@ int tpdequeue(char *qspace, char *qname, TPQCTL *ctl, char **data, long *len,
                    std::chrono::steady_clock::now().time_since_epoch())
                    .count();
     if (deadline > 0 && now >= deadline) {
-      // the wait deadline expired: that is what TPETIME is for
-      TPERROR(TPETIME, "no message available on queue %s within the wait "
-                       "deadline",
+      ctl->diagnostic = QMEABORTED;
+      TPERROR(TPEDIAGNOSTIC, "no message available on queue %s within the wait "
+                             "deadline",
               qname);
       fux::trace::event("} tpdequeue = -1");
       return -1;

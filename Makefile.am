@@ -71,7 +71,6 @@ fuxedo_sources = \
 	src/mib.cpp \
 	src/misc.cpp \
 	src/mkfldhdr.cpp \
-	src/mkfldhdr32.cpp \
 	src/nonexa.cpp \
 	src/qm.cpp \
 	src/qmadmin.cpp \
@@ -169,8 +168,6 @@ src_TMS_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_main
 src_TMS_LDADD = src/libfuxedo.la
 src_TMS_DEPENDENCIES = src/libfuxedo.la
 
-# queue manager resource manager; the QM two-phase effects are driven
-# inside TMQUEUE, so this runs the same transaction server as TMS
 src_TMS_QM_SOURCES = src/toolwrapper.c
 src_TMS_QM_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_QM_main
 src_TMS_QM_LDADD = src/libfuxedo.la

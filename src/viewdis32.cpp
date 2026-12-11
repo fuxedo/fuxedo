@@ -9,27 +9,6 @@
 
 #include "view32.h"
 
-static const char *type_name(int type) {
-  switch (type) {
-    case FLD_SHORT:
-      return "short";
-    case FLD_LONG:
-      return "long";
-    case FLD_CHAR:
-      return "char";
-    case FLD_FLOAT:
-      return "float";
-    case FLD_DOUBLE:
-      return "double";
-    case FLD_STRING:
-      return "string";
-    case FLD_CARRAY:
-      return "carray";
-    default:
-      return "long";
-  }
-}
-
 static std::string null_value(const fux::view::member &m) {
   if (m.null_none) {
     return "NONE";
@@ -131,8 +110,9 @@ static int disassemble(const std::string &file) {
               << std::endl
               << std::endl;
     for (auto &m : v.members) {
-      printf("%-8s %-12s %-10s %5d \t %s\t%d    \t%s\n", type_name(m.type),
-             m.cname.c_str(), m.fbname.empty() ? "-" : m.fbname.c_str(),
+      printf("%-8s %-12s %-10s %5d \t %s\t%d    \t%s\n",
+             fux::view::type_name(m.type, false), m.cname.c_str(),
+             m.fbname.empty() ? "-" : m.fbname.c_str(),
              m.count, flags(m).c_str(), m.elsize, null_value(m).c_str());
       if (m.alm_off != -1) {
         printf("#\t\t\t\t\t L_OFFSET   = %d\n", m.alm_off);

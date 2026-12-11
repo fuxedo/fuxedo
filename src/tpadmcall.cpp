@@ -13,6 +13,8 @@
 #include <cstring>
 #include <limits.h>
 #include <fstream>
+#include <map>
+#include <variant>
 #include <vector>
 
 #ifdef HAVE_CXX_FILESYSTEM
@@ -39,6 +41,8 @@ int tpacall_queue(int msqid, const char *svc, char *data, long len,
                   long flags);
 
 namespace {
+
+using filter_values = std::map<FLDID32, std::variant<std::string, long>>;
 
 constexpr const char *STATE_NEW = "NEW";
 constexpr const char *STATE_INA = "INACTIVE";
@@ -167,6 +171,7 @@ void get_group(const fux::cfg::group &g, FLDOCC32 oc, fml32buf &out) {
   out.put(TA_SRVGRP, oc, g.srvgrp);
   out.put(TA_GRPNO, oc, (long)g.grpno);
   out.put(TA_LMID, oc, g.lmid);
+  out.put(TA_CURLMID, oc, g.lmid);
   if (!g.openinfo.empty()) {
     out.put(TA_OPENINFO, oc, g.openinfo);
   }
@@ -222,18 +227,30 @@ size_t server_instance_count(const fux::cfg::tables &t) {
   return count;
 }
 
-void get_server_instance(const fux::cfg::tables &t, size_t at, FLDOCC32 oc,
-                         fml32buf &out) {
+fux::cfg::server server_instance(const fux::cfg::tables &t, size_t at) {
   for (auto &s : t.servers) {
     if (at < s.max) {
       auto instance = s;
       instance.srvid += at;
-      get_server(instance, oc, out);
-      return;
+      return instance;
     }
     at -= s.max;
   }
   throw std::out_of_range("server instance cursor");
+}
+
+filter_values server_filter_values(const fux::cfg::tables &t,
+                                   const fux::cfg::server &server);
+
+void get_server_instance(const fux::cfg::tables &t, size_t at, FLDOCC32 oc,
+                         fml32buf &out) {
+  auto instance = server_instance(t, at);
+  get_server(instance, oc, out);
+  auto values = server_filter_values(t, instance);
+  out.put(TA_GRPNO, oc, std::get<long>(values.at(TA_GRPNO)));
+  out.put(TA_LMID, oc, std::get<std::string>(values.at(TA_LMID)));
+  out.put(TA_PID, oc, std::get<long>(values.at(TA_PID)));
+  out.put(TA_CONV, oc, std::get<std::string>(values.at(TA_CONV)));
 }
 
 size_t cursor(fml32buf &in) {
@@ -249,26 +266,154 @@ bool state_matches(const std::string &filter, const std::string &state) {
   if (filter.empty() || filter == state) {
     return true;
   }
-  if (filter == "ACT") return state == "ACTIVE";
-  if (filter == "INA") return state == "INACTIVE";
-  if (filter == "SUS") return state == "SUSPENDED";
-  if (filter == "DEA") return state == "DEAD";
+  if (filter == "ACT") return state == "ACTIVE" || state == "ACT";
+  if (filter == "INA") return state == "INACTIVE" || state == "INA";
+  if (filter == "SUS") return state == "SUSPENDED" || state == "SUS";
+  if (filter == "DEA") return state == "DEAD" || state == "DEA";
   return false;
+}
+
+enum class filter_kind { string, number, state };
+struct filter_key {
+  FLDID32 field;
+  filter_kind kind;
+};
+const std::map<std::string, std::vector<filter_key>> class_filter_keys = {
+    {"T_SERVER",
+     {{TA_SERVERNAME, filter_kind::string},
+      {TA_GRPNO, filter_kind::number},
+      {TA_STATE, filter_kind::state},
+      {TA_SEQUENCE, filter_kind::number},
+      {TA_CONV, filter_kind::string},
+      {TA_RQADDR, filter_kind::string},
+      {TA_LMID, filter_kind::string},
+      {TA_PID, filter_kind::number},
+      {TA_SRVGRP, filter_kind::string},
+      {TA_SRVID, filter_kind::number}}},
+    {"T_CLIENT",
+     {{TA_STATE, filter_kind::state},
+      {TA_CLTNAME, filter_kind::string},
+      {TA_IDLETIME, filter_kind::number},
+      {TA_LMID, filter_kind::string},
+      {TA_PID, filter_kind::number},
+      {TA_SRVGRP, filter_kind::string},
+      {TA_USRNAME, filter_kind::string},
+      {TA_WSC, filter_kind::string},
+      {TA_WSH, filter_kind::string},
+      {TA_WSHCLIENTID, filter_kind::string}}},
+    {"T_QUEUE",
+     {{TA_SERVERNAME, filter_kind::string},
+      {TA_STATE, filter_kind::state},
+      {TA_LMID, filter_kind::string},
+      {TA_SOURCE, filter_kind::string}}},
+    {"T_SERVICE", {{TA_STATE, filter_kind::state}}},
+    {"T_SVCGRP",
+     {{TA_GRPNO, filter_kind::number},
+      {TA_STATE, filter_kind::state},
+      {TA_LMID, filter_kind::string},
+      {TA_SVCTYPE, filter_kind::string}}},
+    {"T_MSG",
+     {{TA_LMID, filter_kind::string},
+      {TA_MSGID, filter_kind::number},
+      {TA_STATE, filter_kind::state}}},
+    {"T_GROUP",
+     {{TA_GRPNO, filter_kind::number},
+      {TA_LMID, filter_kind::string},
+      {TA_STATE, filter_kind::state},
+      {TA_CURLMID, filter_kind::string},
+      {TA_TMSNAME, filter_kind::string}}},
+};
+
+bool filter_matches(fml32buf &in, const std::string &klass,
+                    const filter_values &values) {
+  auto keys = class_filter_keys.find(klass);
+  if (keys == class_filter_keys.end()) {
+    return true;
+  }
+  for (auto &key : keys->second) {
+    if (in.count(key.field) == 0) {
+      continue;
+    }
+    auto value = values.find(key.field);
+    if (value == values.end()) {
+      return false;
+    }
+    if (key.kind == filter_kind::number) {
+      if (!std::holds_alternative<long>(value->second) ||
+          in.get<long>(key.field, 0, 0L) != std::get<long>(value->second)) {
+        return false;
+      }
+      continue;
+    }
+    if (!std::holds_alternative<std::string>(value->second)) {
+      return false;
+    }
+    auto wanted = in.get<std::string>(key.field, 0, "");
+    auto &actual = std::get<std::string>(value->second);
+    if (key.kind == filter_kind::state) {
+      if (!state_matches(wanted, actual)) return false;
+    } else if (wanted != actual) {
+      return false;
+    }
+  }
+  return true;
+}
+
+filter_values server_filter_values(const fux::cfg::tables &t,
+                                   const fux::cfg::server &server) {
+  long grpno = 0;
+  for (auto &group : t.groups) {
+    if (group.srvgrp == server.srvgrp) {
+      grpno = group.grpno;
+      break;
+    }
+  }
+  return {{TA_SERVERNAME, server.servername},
+          {TA_GRPNO, grpno},
+          {TA_STATE, STATE_INA},
+          {TA_SEQUENCE, (long)server.sequence},
+          {TA_CONV, "N"},
+          {TA_RQADDR, server.rqaddr},
+          {TA_LMID, t.dom.master},
+          {TA_PID, 0L},
+          {TA_SRVGRP, server.srvgrp},
+          {TA_SRVID, (long)server.srvid}};
+}
+
+void offline_more(const fux::cfg::tables &t, const std::string &klass,
+                  fml32buf &out) {
+  long more = 0;
+  if (out.get<long>(TA_OCCURS, 0, 0L) > 0) {
+    size_t count = klass == "T_SERVER" ? server_instance_count(t)
+                                       : t.groups.size();
+    more = cursor(out) < count ? 1 : 0;
+  }
+  out.put(TA_MORE, 0, more);
 }
 
 void getnext(const fux::cfg::tables &t, const std::string &klass, fml32buf &in,
              fml32buf &out) {
   auto at = cursor(in);
   if (klass == "T_GROUP") {
-    if (at < t.groups.size()) {
-      get_group(t.groups[at], 0, out);
-      out.put(TA_CURSOR, 0, std::to_string(at + 1).c_str());
-      out.put(TA_OCCURS, 0, 1L);
-      return;
+    while (at < t.groups.size()) {
+      auto &group = t.groups[at];
+      if (filter_matches(in, "T_GROUP",
+                         {{TA_GRPNO, (long)group.grpno},
+                          {TA_LMID, group.lmid},
+                          {TA_STATE, STATE_INA},
+                          {TA_CURLMID, group.lmid},
+                          {TA_TMSNAME, group.tmsname}})) {
+        get_group(group, 0, out);
+        out.put(TA_CURSOR, 0, std::to_string(at + 1).c_str());
+        out.put(TA_OCCURS, 0, 1L);
+        return;
+      }
+      at++;
     }
   } else if (klass == "T_SERVER") {
     while (at < server_instance_count(t) &&
-           !state_matches(in.get<std::string>(TA_STATE, 0, ""), "INACTIVE")) {
+           !filter_matches(in, "T_SERVER",
+                           server_filter_values(t, server_instance(t, at)))) {
       at++;
     }
     if (at < server_instance_count(t)) {
@@ -450,13 +595,17 @@ void set_server(fux::cfg::tables &t, fml32buf &in, fml32buf & /*out*/) {
       in.get<std::string>(TA_SECONDARYRQ, 0, it->secondaryrq ? "Y" : "N") == "Y";
 }
 
-static void t_service_get(fml32buf & /*in*/, fml32buf &out) {
+static void t_service_get(fml32buf &in, fml32buf &out) {
   auto &mibcon = getmib();
   auto services = mibcon.services();
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < services.length(); i++) {
     auto &service = services.at(i);
     if (service.state == state_t::INValid) {
+      continue;
+    }
+    if (!filter_matches(in, "T_SERVICE",
+                        {{TA_STATE, to_string(service.state)}})) {
       continue;
     }
 
@@ -481,7 +630,7 @@ static void t_service_get(fml32buf & /*in*/, fml32buf &out) {
   out.put(TA_OCCURS, 0, oc);
 }
 
-static void t_svcgrp_get(fml32buf & /*in*/, fml32buf &out) {
+static void t_svcgrp_get(fml32buf &in, fml32buf &out) {
   auto &m = getmib();
   auto svcgrp = m.advertisements();
   auto srv = m.servers();
@@ -496,10 +645,18 @@ static void t_svcgrp_get(fml32buf & /*in*/, fml32buf &out) {
       continue;
     }
     auto &service = m.services().at(adv.service);
-    out.put(TA_SERVICENAME, oc, service.servicename);
     auto grpidx = m.find_group(srv.at(adv.server).grpno);
-    out.put(TA_SRVGRP, oc,
-            grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp);
+    std::string grpname =
+        grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
+    if (!filter_matches(in, "T_SVCGRP",
+                        {{TA_GRPNO, (long)srv.at(adv.server).grpno},
+                         {TA_STATE, to_string(adv.state)},
+                         {TA_LMID, m.mach().lmid},
+                         {TA_SVCTYPE, "APP"}})) {
+      continue;
+    }
+    out.put(TA_SERVICENAME, oc, service.servicename);
+    out.put(TA_SRVGRP, oc, grpname);
     out.put(TA_GRPNO, oc, srv.at(adv.server).grpno);
     out.put(TA_STATE, oc, to_string(adv.state));
     out.put(TA_AUTOTRAN, oc, service.autotran);
@@ -544,6 +701,15 @@ static void t_group_get_live(fml32buf &in, fml32buf &out) {
         break;
       }
     }
+    std::string state = active ? "ACTIVE" : "INACTIVE";
+    if (!filter_matches(in, "T_GROUP",
+                        {{TA_GRPNO, (long)g.grpno},
+                         {TA_LMID, m.mach().lmid},
+                         {TA_STATE, state},
+                         {TA_CURLMID, m.mach().lmid},
+                         {TA_TMSNAME, g.tmsname}})) {
+      continue;
+    }
     out.put(TA_SRVGRP, oc, g.srvgrp);
     out.put(TA_GRPNO, oc, (long)g.grpno);
     out.put(TA_LMID, oc, m.mach().lmid);
@@ -569,9 +735,6 @@ static void t_client_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   auto &m = getmib();
   auto accessers = m.accessers();
 
-  auto namefilter = in.get<std::string>(TA_CLTNAME, 0, "");
-  auto usrfilter = in.get<std::string>(TA_USRNAME, 0, "");
-  auto pidfilter = in.get<long>(TA_PID, 0, -1);
   auto flags = in.get<long>(TA_FLAGS, 0, 0L);
   bool self_only = (flags & MIB_SELF) != 0 && selfpid != 0;
 
@@ -597,13 +760,17 @@ static void t_client_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     if (self_only && acc.pid != selfpid) {
       continue;
     }
-    if (pidfilter != -1 && pidfilter != (long)acc.pid) {
-      continue;
-    }
-    if (!namefilter.empty() && namefilter != acc.cltname) {
-      continue;
-    }
-    if (!usrfilter.empty() && usrfilter != acc.usrname) {
+    if (!filter_matches(in, "T_CLIENT",
+                        {{TA_STATE, "ACT"},
+                         {TA_CLTNAME, acc.cltname},
+                         {TA_IDLETIME, 0L},
+                         {TA_LMID, m.mach().lmid},
+                         {TA_PID, (long)acc.pid},
+                         {TA_SRVGRP, ""},
+                         {TA_USRNAME, acc.usrname},
+                         {TA_WSC, ""},
+                         {TA_WSH, ""},
+                         {TA_WSHCLIENTID, ""}})) {
       continue;
     }
     out.put(TA_PID, oc, (long)acc.pid);
@@ -628,9 +795,6 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   auto servers = m.servers();
   auto groups = m.groups();
 
-  auto grpfilter = in.get<std::string>(TA_SRVGRP, 0, "");
-  auto srvid = in.get<long>(TA_SRVID, 0, -1);
-  auto namefilter = in.get<std::string>(TA_SERVERNAME, 0, "");
   // TA_FLAGS=MIB_SELF restricts the reply to the calling process's own
   // server record (tpadmcall(3c)); on a single-machine domain MIB_LOCAL
   // asks for the local view, which is the only view there is
@@ -642,27 +806,28 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     auto &s = servers.at(i);
     auto g = m.find_group(s.grpno);
     const char *grpname = g == mib::badoff ? "" : groups.at(g).srvgrp;
-    if (!grpfilter.empty() && grpfilter != grpname) {
-      continue;
-    }
-    if (srvid != -1 && srvid != s.srvid) {
-      continue;
-    }
-    if (!namefilter.empty() && namefilter != s.servername) {
-      continue;
-    }
     if (self_only && s.pid != selfpid) {
+      continue;
+    }
+    std::string state = s.state == state_t::ACTive     ? "ACTIVE"
+                        : s.state == state_t::SUSpended ? "SUSPENDED"
+                                                        : "INACTIVE";
+    if (!filter_matches(in, "T_SERVER",
+                        {{TA_SERVERNAME, s.servername},
+                         {TA_GRPNO, (long)s.grpno},
+                         {TA_STATE, state},
+                         {TA_SEQUENCE, (long)s.sequence},
+                         {TA_CONV, s.conv ? "Y" : "N"},
+                         {TA_RQADDR, m.queues().at(s.rqaddr).rqaddr},
+                         {TA_LMID, m.mach().lmid},
+                         {TA_PID, (long)s.pid},
+                         {TA_SRVGRP, grpname},
+                         {TA_SRVID, (long)s.srvid}})) {
       continue;
     }
     out.put(TA_SRVGRP, oc, grpname);
     out.put(TA_SRVID, oc, (long)s.srvid);
     out.put(TA_SERVERNAME, oc, s.servername);
-    std::string state = s.state == state_t::ACTive     ? "ACTIVE"
-                        : s.state == state_t::SUSpended ? "SUSPENDED"
-                                                        : "INACTIVE";
-    if (!state_matches(in.get<std::string>(TA_STATE, 0, ""), state)) {
-      continue;
-    }
     out.put(TA_STATE, oc, state);
     out.put(TA_GENERATION, oc, (long)s.generation);
     out.put(TA_MAXGEN, oc, (long)s.maxgen);
@@ -871,7 +1036,7 @@ static long queue_cbytes(int msqid) {
   return 0;
 }
 
-static void t_msg_get(fml32buf & /*in*/, fml32buf &out) {
+static void t_msg_get(fml32buf &in, fml32buf &out) {
   auto &m = getmib();
   auto queues = m.queues();
   FLDOCC32 oc = 0;
@@ -884,7 +1049,15 @@ static void t_msg_get(fml32buf & /*in*/, fml32buf &out) {
     if (msgctl(q.msqid, IPC_STAT, &ds) == -1) {
       continue;
     }
+    if (!filter_matches(in, "T_MSG",
+                        {{TA_LMID, m.mach().lmid},
+                         {TA_MSGID, (long)q.msqid},
+                         {TA_STATE, "ACTIVE"}})) {
+      continue;
+    }
     out.put(TA_MSGID, oc, (long)q.msqid);
+    out.put(TA_LMID, oc, m.mach().lmid);
+    out.put(TA_STATE, oc, "ACTIVE");
     out.put(TA_MSG_QNUM, oc, (long)ds.msg_qnum);
     out.put(TA_MSG_QBYTES, oc, (long)ds.msg_qbytes);
     out.put(TA_MSG_LSPID, oc, (long)ds.msg_lspid);
@@ -897,7 +1070,7 @@ static void t_msg_get(fml32buf & /*in*/, fml32buf &out) {
   out.put(TA_MORE, 0, 0L);
 }
 
-static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
+static void t_queue_get(fml32buf &in, fml32buf &out) {
   auto &m = getmib();
   auto queue = m.queues();
 
@@ -905,6 +1078,13 @@ static void t_queue_get(fml32buf & /*in*/, fml32buf &out) {
   for (size_t i = 0; i < queue.length(); i++) {
     auto &q = queue.at(i);
     auto &s = m.servers().at(q.server_idx);
+    if (!filter_matches(in, "T_QUEUE",
+                        {{TA_SERVERNAME, s.servername},
+                         {TA_STATE, "ACTIVE"},
+                         {TA_LMID, m.mach().lmid},
+                         {TA_SOURCE, m.mach().lmid}})) {
+      continue;
+    }
     out.put(TA_RQADDR, oc, q.rqaddr);
     out.put(TA_SERVERNAME, oc, s.servername);
     auto grpidx = m.find_group(s.grpno);
@@ -1319,6 +1499,13 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             throw std::runtime_error("No TUXCONFIG at " +
                                      fux::util::getenv("TUXCONFIG", ""));
           }
+          if (via_service &&
+              (klass == "T_SERVER" || klass == "T_GROUP")) {
+            getnext(tables, klass, in, out);
+            out.put(TA_ERROR, 0, TAOK);
+            offline_more(tables, klass, out);
+            return 0;
+          }
           bool running =
               mib::check_node(tables.dom.ipckey) == node_state::running;
           if (klass == "T_DOMAIN") {
@@ -1328,6 +1515,14 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           } else if (klass == "T_GROUP") {
             FLDOCC32 oc = 0;
             for (auto &g : tables.groups) {
+              if (!filter_matches(in, "T_GROUP",
+                                  {{TA_GRPNO, (long)g.grpno},
+                                   {TA_LMID, g.lmid},
+                                   {TA_STATE, STATE_INA},
+                                   {TA_CURLMID, g.lmid},
+                                   {TA_TMSNAME, g.tmsname}})) {
+                continue;
+              }
               get_group(g, oc++, out);
             }
             out.put(TA_OCCURS, 0, (long)oc);
@@ -1336,9 +1531,10 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
             return 0;
           } else if (klass == "T_SERVER") {
             FLDOCC32 oc = 0;
-            auto state = in.get<std::string>(TA_STATE, 0, "");
             for (size_t at = 0; at < server_instance_count(tables); at++) {
-              if (state_matches(state, "INACTIVE")) {
+              auto instance = server_instance(tables, at);
+              if (filter_matches(in, "T_SERVER",
+                                 server_filter_values(tables, instance))) {
                 get_server_instance(tables, at, oc++, out);
               }
             }
@@ -1362,7 +1558,7 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           getnext(tables, klass, in, out);
           out.put(TA_ERROR, 0, TAOK);
-          out.put(TA_MORE, 0, 0L);
+          offline_more(tables, klass, out);
           return 0;
         }
 
