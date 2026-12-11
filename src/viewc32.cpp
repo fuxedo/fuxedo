@@ -114,7 +114,8 @@ static void write_header(std::ostream &out, const fux::view::viewdef &v) {
   }
   for (auto &m : v.members) {
     if (m.flags & F_LENGTH) {
-      out << "\tunsigned int\tL_" << m.cname;
+      out << (v.is16 ? "\tunsigned short\t" : "\tunsigned int\t") << "L_"
+          << m.cname;
       if (m.count > 1) {
         out << "[" << m.count << "]";
       }
@@ -127,8 +128,8 @@ static void write_header(std::ostream &out, const fux::view::viewdef &v) {
       out << std::endl;
     }
     if (m.flags & F_COUNT) {
-      out << "\tint\tC_" << m.cname << ";\t/* count of " << m.cname << " */"
-          << std::endl;
+      out << (v.is16 ? "\tshort\t" : "\tint\t") << "C_" << m.cname
+          << ";\t/* count of " << m.cname << " */" << std::endl;
     }
     out << "\t" << fux::view::type_name(m.type, true) << "\t" << m.cname;
     if (m.count > 1) {
@@ -155,7 +156,7 @@ static void report_mapping(const fux::view::viewdef &v) {
 
 static int process_file(const std::string &file, bool no_fml,
                         const std::string &output_directory, bool verbose,
-                        bool report) {
+                        bool report, bool flavor16) {
   std::ifstream fin(file);
   if (!fin) {
     std::cerr << file << ": can not open file" << std::endl;
@@ -179,6 +180,11 @@ static int process_file(const std::string &file, bool no_fml,
   if (views.empty()) {
     std::cerr << file << ": no views defined" << std::endl;
     return 1;
+  }
+
+  for (auto &view : views) {
+    view.is16 = flavor16;
+    for (auto &member : view.members) member.flavor16 = flavor16;
   }
 
   std::vector<std::string> errors, warnings;
@@ -226,7 +232,7 @@ static int process_file(const std::string &file, bool no_fml,
   return 0;
 }
 
-static int viewc(int argc, char *argv[], bool no_fml) {
+static int viewc(int argc, char *argv[], bool no_fml, bool flavor16) {
   bool show_help = false;
   bool verbose = false;
   bool report = false;
@@ -254,15 +260,16 @@ static int viewc(int argc, char *argv[], bool no_fml) {
 
   int rc = 0;
   for (auto &file : files) {
-    rc |= process_file(file, no_fml, output_directory, verbose, report);
+    rc |= process_file(file, no_fml, output_directory, verbose, report,
+                       flavor16);
   }
   return rc;
 }
 
 extern "C" int _viewc32_main(int argc, char **argv) {
-  return viewc(argc, argv, false);
+  return viewc(argc, argv, false, false);
 }
 
 extern "C" int _viewc_main(int argc, char **argv) {
-  return viewc(argc, argv, true);
+  return viewc(argc, argv, false, true);
 }

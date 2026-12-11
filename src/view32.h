@@ -45,10 +45,12 @@ struct member {
   int32_t off = -1;
   int32_t acm_off = -1;
   int32_t alm_off = -1;
+  bool flavor16 = false;
 };
 
 struct viewdef {
   std::string name;
+  bool is16 = false;
   std::vector<std::string> code;  // $ lines copied into the header
   std::vector<member> members;
   int32_t vsize = 0;

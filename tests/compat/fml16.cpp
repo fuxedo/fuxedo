@@ -742,3 +742,135 @@ TEST_CASE("common FML16 comparison retrieval and CF conversion APIs",
   Ffree(b);
   Ffree(a);
 }
+
+
+TEST_CASE("FML16 iteration projection joins and buffer operations", "[fml16]") {
+  auto *src = Falloc(16, 4096);
+  auto *dest = Falloc(16, 4096);
+  REQUIRE(src != nullptr);
+  REQUIRE(dest != nullptr);
+  auto one = Fmkfldid(FLD_LONG, 1);
+  auto two = Fmkfldid(FLD_STRING, 2);
+  auto three = Fmkfldid(FLD_STRING, 3);
+  long ten = 10, twenty = 20, ninety_nine = 99, five = 5;
+  REQUIRE(Fadd(src, one, reinterpret_cast<char *>(&ten), 0) == 1);
+  REQUIRE(Fadd(src, two, const_cast<char *>("a"), 0) == 1);
+  REQUIRE(Fadd(src, one, reinterpret_cast<char *>(&twenty), 0) == 1);
+  REQUIRE(Fadd(src, two, const_cast<char *>("b"), 0) == 1);
+  long old = 1;
+  REQUIRE(Fadd(dest, one, reinterpret_cast<char *>(&old), 0) == 1);
+  REQUIRE(Fadd(dest, two, const_cast<char *>("old"), 0) == 1);
+  REQUIRE(Fadd(dest, three, const_cast<char *>("remove"), 0) == 1);
+
+  REQUIRE(Fupdate(dest, src) == 1);
+  REQUIRE(Fvall(dest, one, 0) == 10);
+  REQUIRE(Fvall(dest, one, 1) == 20);
+  REQUIRE(std::string(Ffinds(dest, three, 0)) == "remove");
+  REQUIRE(Fconcat(dest, src) == 1);
+  REQUIRE(Foccur(dest, one) == 4);
+  REQUIRE(Foccur(dest, two) == 4);
+  REQUIRE(Fnum(dest) == 9);
+  REQUIRE(Flen(dest, two, 1) == 2);
+  REQUIRE(Fpres(dest, two, 1) == 1);
+  REQUIRE(Funused(dest) >= 0);
+
+  auto *replacement = Falloc(4, 512);
+  REQUIRE(replacement != nullptr);
+  REQUIRE(Fadd(replacement, one, reinterpret_cast<char *>(&ninety_nine), 0) == 1);
+  REQUIRE(Fojoin(dest, replacement) == 1);
+  REQUIRE(Fvall(dest, one, 0) == 99);
+  REQUIRE(Foccur(dest, three) == 1);
+
+  REQUIRE(Finit(replacement, Fsizeof(replacement)) == 1);
+  REQUIRE(Fadd(replacement, one, reinterpret_cast<char *>(&five), 0) == 1);
+  REQUIRE(Fjoin(dest, replacement) == 1);
+  REQUIRE(Fnum(dest) == 1);
+  REQUIRE(Fvall(dest, one, 0) == 5);
+
+  REQUIRE(Fadd(dest, two, const_cast<char *>("keep"), 0) == 1);
+  REQUIRE(Fadd(dest, three, const_cast<char *>("drop"), 0) == 1);
+  FLDID keep[] = {two, BADFLDID};
+  REQUIRE(Fproj(dest, keep) == 1);
+  REQUIRE(Fnum(dest) == 1);
+  REQUIRE(std::string(Ffinds(dest, two, 0)) == "keep");
+
+  REQUIRE(Fadd(dest, two, const_cast<char *>("last"), 0) == 1);
+  FLDOCC occ = 0;
+  FLDLEN len = 0;
+  REQUIRE(std::string(Ffindlast(dest, two, &occ, &len)) == "last");
+  REQUIRE(occ == 1);
+  REQUIRE(len == 5);
+  REQUIRE(Fdelete(dest, keep) == 1);
+  REQUIRE(Fnum(dest) == 0);
+
+  auto *copy = Falloc(16, 4096);
+  REQUIRE(copy != nullptr);
+  REQUIRE(Fcpy(copy, src) == 1);
+  REQUIRE(Fcmp(copy, src) == 0);
+  auto *raw = Falloc(16, 4096);
+  REQUIRE(raw != nullptr);
+  REQUIRE(Fmove(reinterpret_cast<char *>(raw), src) == 1);
+  REQUIRE(Fcmp(raw, src) == 0);
+  REQUIRE(Fprojcpy(copy, src, keep) == 1);
+  REQUIRE(Fnum(copy) == 2);
+  copy = Frealloc(copy, 32, 8192);
+  REQUIRE(copy != nullptr);
+  REQUIRE(Foccur(copy, two) == 2);
+  REQUIRE(Fneeded(1, 16) > 0);
+
+  FLDID id = FIRSTFLDID;
+  occ = 0;
+  int count = 0;
+  while (Fnext(src, &id, &occ, nullptr, nullptr) == 1) count++;
+  REQUIRE(count == 4);
+  REQUIRE(Fname(mk(FLD_STRING, 235)) != nullptr);
+  REQUIRE(std::string(Fname(mk(FLD_STRING, 235))) == "NAME");
+
+  Ffree(raw);
+  Ffree(copy);
+  Ffree(replacement);
+  Ffree(dest);
+  Ffree(src);
+}
+
+TEST_CASE("FML16 string helpers and expression evaluation", "[fml16]") {
+  auto *fb = Falloc(8, 2048);
+  REQUIRE(fb != nullptr);
+  auto sid = Fmkfldid(FLD_STRING, 235);
+  auto lid = Fmkfldid(FLD_LONG, 21);
+  long number = 42;
+  REQUIRE(Fadds(fb, sid, const_cast<char *>("hello")) == 1);
+  REQUIRE(Fadd(fb, lid, reinterpret_cast<char *>(&number), 0) == 1);
+  REQUIRE(std::string(Ffinds(fb, sid, 0)) == "hello");
+  char text[16] = {};
+  REQUIRE(Fgets(fb, sid, 0, text) == 1);
+  REQUIRE(std::string(text) == "hello");
+  FLDLEN extra = 4;
+  auto allocated = Fgetsa(fb, sid, 0, &extra);
+  REQUIRE(allocated != nullptr);
+  REQUIRE(std::string(allocated) == "hello");
+  REQUIRE(extra == 10);
+  free(allocated);
+  REQUIRE(Fchgs(fb, sid, 0, const_cast<char *>("changed")) == 1);
+  REQUIRE(std::string(Ffinds(fb, sid, 0)) == "changed");
+
+  auto *tree = Fboolco(const_cast<char *>("NAME == 'changed' && FLONG * 2 == 84"));
+  REQUIRE(tree != nullptr);
+  REQUIRE(Fboolev(fb, tree) == 1);
+  auto *numeric = Fboolco(const_cast<char *>("FLONG * 2"));
+  REQUIRE(numeric != nullptr);
+  REQUIRE(Ffloatev(fb, numeric) == 84);
+  FILE *out = tmpfile();
+  REQUIRE(out != nullptr);
+  Fboolpr(tree, out);
+  fclose(out);
+  free(numeric);
+  free(tree);
+  FLDLEN len = 0;
+  auto converted = Ftypcvt(&len, FLD_LONG, const_cast<char *>("42"),
+                           FLD_STRING, 0);
+  REQUIRE(converted != nullptr);
+  REQUIRE(*reinterpret_cast<long *>(converted) == 42);
+  REQUIRE(len == sizeof(long));
+  Ffree(fb);
+}

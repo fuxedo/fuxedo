@@ -18,6 +18,7 @@
 #include "errors.h"
 #include "misc.h"
 #include "view32.h"
+#include "fml16conv.h"
 
 #include <iostream>
 
@@ -729,23 +730,46 @@ void Fboolpr32(char *tree, FILE *iop) {
   }
 }
 
-int Fvboolpr32(char *tree, FILE *iop, char *viewname) {
+namespace {
+
+std::shared_ptr<fux::view::viewdef> expression_view(char *viewname,
+                                                    bool flavor16) {
+  return flavor16 ? fux::view::get16(viewname) : fux::view::get(viewname);
+}
+
+void expression_error(bool flavor16, int err) {
+  if (flavor16) {
+    fux::fml16::error(err);
+  } else {
+    Ferror32 = err;
+  }
+}
+
+int fvboolpr(char *tree, FILE *iop, char *viewname, bool flavor16) {
   if (tree == nullptr || iop == nullptr || viewname == nullptr) {
-    Ferror32 = FEINVAL;
+    expression_error(flavor16, FEINVAL);
     return -1;
   }
   return fux::fml32::exception_boundary(
       [&]() -> int {
-        auto view = fux::view::get(viewname);
-        if (view == nullptr) {
-          return -1;
-        }
+        auto view = expression_view(viewname, flavor16);
+        if (view == nullptr) return -1;
         view_source src(nullptr, *view);
         boolpr(src, tree + 4, iop);
         fprintf(iop, "\n");
         return 0;
       },
       -1);
+}
+
+}  // namespace
+
+int Fvboolpr32(char *tree, FILE *iop, char *viewname) {
+  return fvboolpr(tree, iop, viewname, false);
+}
+
+int Fvboolpr(char *tree, FILE *iop, char *viewname) {
+  return fvboolpr(tree, iop, viewname, true);
 }
 
 // The platform's pattern matcher for %% and !%: extended regular
@@ -964,15 +988,13 @@ double Ffloatev32(FBFR32 *fbfr, char *tree) {
   return v.to_double();
 }
 
-char *Fvboolco32(char *expression, char *viewname) {
+static char *fvboolco(char *expression, char *viewname, bool flavor16) {
   if (expression == nullptr || viewname == nullptr) {
-    Ferror32 = FEINVAL;
+    expression_error(flavor16, FEINVAL);
     return nullptr;
   }
-  auto view = fux::view::get(viewname);
-  if (view == nullptr) {
-    return nullptr;
-  }
+  auto view = expression_view(viewname, flavor16);
+  if (view == nullptr) return nullptr;
   try {
     std::istringstream s(expression);
     expression_parser p(s, [&view](const std::string &tok, int row, int col) {
@@ -998,32 +1020,34 @@ char *Fvboolco32(char *expression, char *viewname) {
     });
     return p.parse();
   } catch (const unknown_field_name &e) {
-    Ferror32 = FBADNAME;
+    expression_error(flavor16, FBADNAME);
   } catch (const invalid_field_type &e) {
-    Ferror32 = FEBADOP;
+    expression_error(flavor16, FEBADOP);
   } catch (const basic_parser_error &e) {
-    Ferror32 = FSYNTAX;
+    expression_error(flavor16, FSYNTAX);
   } catch (...) {
-    Ferror32 = FSYNTAX;
+    expression_error(flavor16, FSYNTAX);
   }
   return nullptr;
 }
 
-int Fvboolev32(char *cstruct, char *tree, char *viewname) {
-  if (cstruct == nullptr) {
-    FERROR(FEINVAL, "cstruct is NULL");
-    return -1;
-  }
-  if (tree == nullptr) {
-    FERROR(FEINVAL, "tree is NULL");
+char *Fvboolco32(char *expression, char *viewname) {
+  return fvboolco(expression, viewname, false);
+}
+
+char *Fvboolco(char *expression, char *viewname) {
+  return fvboolco(expression, viewname, true);
+}
+
+static int fvboolev(char *cstruct, char *tree, char *viewname, bool flavor16) {
+  if (cstruct == nullptr || tree == nullptr) {
+    expression_error(flavor16, FEINVAL);
     return -1;
   }
   return fux::fml32::exception_boundary(
       [&]() -> int {
-        auto view = fux::view::get(viewname);
-        if (view == nullptr) {
-          return -1;
-        }
+        auto view = expression_view(viewname, flavor16);
+        if (view == nullptr) return -1;
         view_source src(cstruct, *view);
         auto v = boolev(src, tree + 4);
         return v.to_long() != 0;
@@ -1031,24 +1055,35 @@ int Fvboolev32(char *cstruct, char *tree, char *viewname) {
       -1);
 }
 
-double Fvfloatev32(char *cstruct, char *tree, char *viewname) {
-  if (cstruct == nullptr) {
-    FERROR(FEINVAL, "cstruct is NULL");
-    return -1;
-  }
-  if (tree == nullptr) {
-    FERROR(FEINVAL, "tree is NULL");
+int Fvboolev32(char *cstruct, char *tree, char *viewname) {
+  return fvboolev(cstruct, tree, viewname, false);
+}
+
+int Fvboolev(char *cstruct, char *tree, char *viewname) {
+  return fvboolev(cstruct, tree, viewname, true);
+}
+
+static double fvfloatev(char *cstruct, char *tree, char *viewname,
+                        bool flavor16) {
+  if (cstruct == nullptr || tree == nullptr) {
+    expression_error(flavor16, FEINVAL);
     return -1;
   }
   return fux::fml32::exception_boundary(
       [&]() -> double {
-        auto view = fux::view::get(viewname);
-        if (view == nullptr) {
-          return -1;
-        }
+        auto view = expression_view(viewname, flavor16);
+        if (view == nullptr) return -1;
         view_source src(cstruct, *view);
         auto v = boolev(src, tree + 4);
         return v.to_double();
       },
       -1);
+}
+
+double Fvfloatev32(char *cstruct, char *tree, char *viewname) {
+  return fvfloatev(cstruct, tree, viewname, false);
+}
+
+double Fvfloatev(char *cstruct, char *tree, char *viewname) {
+  return fvfloatev(cstruct, tree, viewname, true);
 }

@@ -63,6 +63,7 @@ fuxedo_sources = \
 	src/fml16.cpp \
 	src/fml32.cpp \
 	src/fux.cpp \
+	src/fv16.cpp \
 	src/fv32.cpp \
 	src/getopt.cpp \
 	src/ipc.cpp \
@@ -394,7 +395,7 @@ tests/compat/view32test.h tests/compat/view32test.V: $(top_srcdir)/tests/compat/
 	cd tests/compat && FLDTBLDIR32=$(abs_top_srcdir)/tests FIELDTBLS32=fields $(abs_top_builddir)/src/viewc32 $(abs_top_srcdir)/tests/compat/view32test.v
 
 tests/compat/view16test.h tests/compat/view16test.V: $(top_srcdir)/tests/compat/view16test.v $(top_builddir)/src/viewc$(EXEEXT)
-	cd tests/compat && $(abs_top_builddir)/src/viewc $(abs_top_srcdir)/tests/compat/view16test.v
+	cd tests/compat && FLDTBLDIR=$(abs_top_srcdir)/tests FIELDTBLS=fields16 $(abs_top_builddir)/src/viewc $(abs_top_srcdir)/tests/compat/view16test.v
 
 tests_impl_userlog_SOURCES = tests/impl/userlog.cpp tests/tests-main.cpp
 tests_impl_userlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
