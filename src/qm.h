@@ -54,6 +54,7 @@ struct msg {
   std::string replyq;
   std::string failureq;
   long priority = 50;
+  long retrycnt = 0;
   long enqtime = 0;  // epoch seconds
   long deqtime = 0;  // not available before, 0 = immediately
   long exptime = 0;  // expire at, 0 = never

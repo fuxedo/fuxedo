@@ -34,7 +34,7 @@ int qm_fail(TPQCTL *ctl, const fux::qm::qm_error &e) {
   }
   if (e.diagnostic == QMEINVAL || e.diagnostic == QMENOMSG ||
       e.diagnostic == QMEBADQUEUE || e.diagnostic == QMEBADMSGID ||
-      e.diagnostic == QMEABORTED) {
+      e.diagnostic == QMEABORTED || e.diagnostic == QMENOSPACE) {
     TPERROR(TPEDIAGNOSTIC, "%s", e.what());
   } else {
     TPERROR(TPEOS, "%s", e.what());
@@ -48,7 +48,7 @@ int remote_fail(TPQCTL *ctl, const char *what, long diag) {
     ctl->diagnostic = diag;
   }
   if (diag == QMEINVAL || diag == QMENOMSG || diag == QMEBADQUEUE ||
-      diag == QMEBADMSGID || diag == QMEABORTED) {
+      diag == QMEBADMSGID || diag == QMEABORTED || diag == QMENOSPACE) {
     TPERROR(TPEDIAGNOSTIC, "%s", what);
   } else if (diag == QMETRAN) {
     TPERROR(TPETRAN, "%s", what);
@@ -262,7 +262,8 @@ int tpenqueue(char *qspace, char *qname, TPQCTL *ctl, char *data, long len,
                    (flags & TPNOTRAN) | TPNOTIME) == -1) {
         fail_diag = tpurcode;
         call_error = tperrno;
-      } else {
+      }
+      if (rs.count(fux::tmq::f_ctl()) > 0) {
         std::string outctl = rs.getbytes(fux::tmq::f_ctl(), 0);
         std::copy_n(outctl.data(), std::min(outctl.size(), sizeof(*ctl)),
                     reinterpret_cast<char *>(ctl));

@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "../../src/qm.h"
+#include "../../src/trx.h"
 
 namespace fs = std::filesystem;
 
@@ -199,4 +200,77 @@ TEST_CASE("expired messages move to the failure queue", "[qm]") {
   REQUIRE(std::string(out) == "expire me");
   tpfree(data);
   tpfree(out);
+}
+
+
+TEST_CASE("queue space capacity and nonblocking errors", "[qm]") {
+  qm_test_dir qm;
+  fux::qm::create_qspace("QS1", {{"messages", "2"}, {"errorq", ""}});
+  fux::qm::create_queue("QS1", "Q1", {});
+  enqueue_msg("Q1", "one");
+  enqueue_msg("Q1", "two");
+
+  auto data = tpalloc(const_cast<char *>("STRING"), nullptr, 4);
+  TPQCTL ctl = {};
+  REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("Q1"), &ctl,
+                    data, 0, TPNOFLAGS) == -1);
+  REQUIRE(tperrno == TPEDIAGNOSTIC);
+  REQUIRE(ctl.diagnostic == QMENOSPACE);
+  REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("Q1"), &ctl,
+                    data, 0, TPNOBLOCK) == -1);
+  REQUIRE(tperrno == TPEDIAGNOSTIC);
+  REQUIRE(ctl.diagnostic == QMENOSPACE);
+  tpfree(data);
+  REQUIRE(dequeue_msg("Q1") == "one");
+  REQUIRE(dequeue_msg("Q1") == "two");
+  enqueue_msg("Q1", "three");
+  REQUIRE(dequeue_msg("Q1") == "three");
+}
+
+TEST_CASE("rollback retries are delayed and exhausted messages use ERRORQ",
+          "[qm]") {
+  qm_test_dir qm;
+  fux::qm::create_qspace("QS1", {{"messages", "20"}, {"errorq", "ERRQ"}});
+  fux::qm::create_queue("QS1", "Q1",
+                        {{"order", "fifo"}, {"retries", "2"},
+                         {"retrydelay", "1"}});
+  auto info = qm.dir.string() + ":QS1";
+  REQUIRE(tuxq_switch.xa_open_entry(const_cast<char *>(info.c_str()), 1,
+                                    TMNOFLAGS) == XA_OK);
+  enqueue_msg("Q1", "retry");
+
+  auto rollback = [&](const char *tag) {
+    TPQCTL get = {};
+    auto found = fux::qm::dequeue("QS1", "Q1", &get, true, 0);
+    REQUIRE(found.found);
+    XID xid = {};
+    xid.formatID = 1;
+    xid.gtrid_length = strlen(tag);
+    memcpy(xid.data, tag, xid.gtrid_length);
+    fux::qm::stage_dequeue("QS1", "Q1", found.m.id, fux::to_string(&xid));
+    REQUIRE(tuxq_switch.xa_prepare_entry(&xid, 1, TMNOFLAGS) == XA_OK);
+    REQUIRE(tuxq_switch.xa_rollback_entry(&xid, 1, TMNOFLAGS) == XA_OK);
+  };
+
+  rollback("retry-1");
+  REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
+  sleep(2);
+  auto first = fux::qm::dequeue("QS1", "Q1", nullptr, true, 0);
+  REQUIRE(first.found);
+  REQUIRE(first.m.retrycnt == 1);
+
+  rollback("retry-2");
+  REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
+  sleep(2);
+  auto second = fux::qm::dequeue("QS1", "Q1", nullptr, true, 0);
+  REQUIRE(second.found);
+  REQUIRE(second.m.retrycnt == 2);
+
+  rollback("retry-3");
+  REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
+  sleep(2);
+  auto error = fux::qm::dequeue("QS1", "ERRQ", nullptr, true, 0);
+  REQUIRE(error.found);
+  REQUIRE(error.m.retrycnt == 3);
+  REQUIRE(dequeue_msg("ERRQ") == "retry");
 }

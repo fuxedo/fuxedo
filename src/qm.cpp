@@ -116,6 +116,7 @@ std::string serialize(const msg &m) {
   out += "\nreplyq:" + m.replyq;
   out += "\nfailq:" + m.failureq;
   out += "\npriority:" + std::to_string(m.priority);
+  out += "\nretrycnt:" + std::to_string(m.retrycnt);
   out += "\nenq:" + std::to_string(m.enqtime);
   out += "\ndeq:" + std::to_string(m.deqtime);
   out += "\nexp:" + std::to_string(m.exptime);
@@ -157,6 +158,8 @@ msg parse(const std::string &file, const std::string &content,
         m.failureq = value;
       } else if (key == "priority") {
         m.priority = std::stol(value);
+      } else if (key == "retrycnt") {
+        m.retrycnt = std::stol(value);
       } else if (key == "enq") {
         m.enqtime = std::stol(value);
       } else if (key == "deq") {
@@ -231,16 +234,21 @@ long next_seq(const std::vector<std::string> &ids) {
   return seq + 1;
 }
 
-void move_to_failureq(const std::string &qspace, const fs::path &qdir,
-                      const msg &m) {
-  if (m.failureq.empty()) {
+void move_to_queue(const std::string &qspace, const fs::path &qdir,
+                   const msg &m, const std::string &destination) {
+  if (destination.empty()) {
     fs::remove(qdir / m.id);
     return;
   }
-  ensure_queue(qspace, m.failureq);
-  auto to = queue_dir(qspace, m.failureq);
+  ensure_queue(qspace, destination);
+  auto to = queue_dir(qspace, destination);
   fs::rename(qdir / m.id, to / m.id);
   fsync_dir(to);
+}
+
+void move_to_failureq(const std::string &qspace, const fs::path &qdir,
+                      const msg &m) {
+  move_to_queue(qspace, qdir, m, m.failureq);
 }
 
 // a corrupt message file leaves the live set: renamed to a dot-prefixed
@@ -449,12 +457,26 @@ void rename_queue(const std::string &qspace, const std::string &from,
   fsync_dir(qspace_dir(qspace));
 }
 
+void check_capacity(const std::string &qspace) {
+  auto meta = read_meta(qspace_dir(qspace) / META_FILE);
+  auto limit = atol(meta["messages"].c_str());
+  if (limit <= 0) return;
+  long count = 0;
+  for (const auto &queue : list_queues(qspace)) {
+    count += scan_msg_ids(queue_dir(qspace, queue)).size();
+  }
+  if (count >= limit) {
+    throw qm_error(QMENOSPACE, "queue space message limit reached");
+  }
+}
+
 std::string enqueue(const std::string &qspace, const std::string &qname,
                     const TPQCTL *ctl, const std::string &payload) {
   auto qdir = queue_dir(qspace, qname);
   ensure_queue(qspace, qname);
 
   flock_guard lock(qdir / LOCK_FILE, true);
+  check_capacity(qspace);
 
   msg m;
   m.enqtime = now();
@@ -540,6 +562,8 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
   ensure_queue(qspace, qname);
   auto dir = tx_dir(qspace, gtrid);
   fs::create_directories(dir);
+  flock_guard lock(queue_dir(qspace, qname) / LOCK_FILE, true);
+  check_capacity(qspace);
 
   msg m;
   m.enqtime = now();
@@ -846,6 +870,29 @@ static int xa_prepare(XID *xid, int, long) {
   return XA_OK;
 }
 
+static void rollback_dequeue(const fs::path &base, const fs::path &home,
+                             const fs::path &staged) {
+  auto m = read_msg(staged, true);
+  auto meta = read_meta(home.parent_path() / META_FILE);
+  auto retries = atol(meta["retries"].c_str());
+  auto delay = atol(meta["retrydelay"].c_str());
+  m.retrycnt++;
+  if (m.retrycnt > retries) {
+    auto qspace = base.filename().string();
+    auto qspace_meta = read_meta(base / META_FILE);
+    auto destination = qspace_meta["errorq"];
+    if (destination.empty()) destination = m.failureq;
+    write_msg(staged, m);
+    move_to_queue(qspace, staged.parent_path(), m, destination);
+  } else {
+    m.deqtime = delay > 0 ? now() + delay : 0;
+    write_msg(staged, m);
+    fs::rename(staged, home);
+  }
+  fsync_dir(staged.parent_path());
+  fsync_dir(home.parent_path());
+}
+
 // Applies or undoes the staged effects. Returns false when the staging
 // directory is missing (nothing to do).
 static bool apply(XID *xid, bool commit) {
@@ -872,7 +919,7 @@ static bool apply(XID *xid, bool commit) {
         if (commit) {
           fs::remove(p.path());
         } else {
-          fs::rename(p.path(), home);
+          rollback_dequeue(g_base, home, p.path());
         }
       }
     } catch (const fs::filesystem_error &) {

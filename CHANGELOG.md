@@ -24,6 +24,8 @@ All notable changes to Fuxedo are documented here. The format follows
 - /Q honors FIFO, LIFO, time, descending numerical priority, and TPQTOP
   ordering. Queue diagnostics, selected-message wait timeouts, TMS_QM
   transaction completion, and multiple staged enqueues now match the platform.
+  Queue-space capacity is enforced, and rollback applies retry counts, retry
+  delays, ERRORQ, and prepared recovery outcomes.
 - FML16 and FML32 reject out-of-range field numbers instead of aliasing them.
   FML16 uses the platform error numbers and rejects allocation sizes that
   overflow its 16-bit buffer header.
