@@ -77,16 +77,19 @@ AC_ARG_VAR([OPENSSL_STATIC_LIBDIR],
 # mixed processes. Platforms without static archives (Solaris, macOS)
 # fall back to the shared libraries.
 AC_PATH_TOOL([PKG_CONFIG], [pkg-config])
+AS_IF([test "x$PKG_CONFIG" = xno], [PKG_CONFIG=])
 openssl_libdir=
-AS_IF([test -n "$PKG_CONFIG"], [
-  PKG_CHECK_MODULES([OPENSSL], [libssl libcrypto], [
-    AM_CXXFLAGS="$AM_CXXFLAGS $OPENSSL_CFLAGS"
-    openssl_libdir=`$PKG_CONFIG --variable=libdir libcrypto 2>/dev/null`
-  ], [
-    PKG_CONFIG=""
-  ])
+OPENSSL_LIBS=
+OPENSSL_CFLAGS=
+# no PKG_CHECK_MODULES: the vendored pkg.m4 hard-errors when pkg-config
+# is absent, before any guard can skip it
+AS_IF([test -n "$PKG_CONFIG" && $PKG_CONFIG --exists libssl libcrypto 2>/dev/null], [
+  OPENSSL_CFLAGS=`$PKG_CONFIG --cflags libssl libcrypto 2>/dev/null`
+  OPENSSL_LIBS=`$PKG_CONFIG --libs libssl libcrypto 2>/dev/null`
+  AM_CXXFLAGS="$AM_CXXFLAGS $OPENSSL_CFLAGS"
+  openssl_libdir=`$PKG_CONFIG --variable=libdir libcrypto 2>/dev/null`
 ])
-AS_IF([test -z "$PKG_CONFIG"], [
+AS_IF([test -z "$OPENSSL_LIBS"], [
   AC_CHECK_HEADERS([openssl/ssl.h openssl/err.h], [],
     [AC_MSG_ERROR([OpenSSL headers not found; install the OpenSSL development package])])
   AC_CHECK_LIB([crypto], [EVP_sha256], [],
