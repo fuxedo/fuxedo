@@ -117,11 +117,9 @@ dtrace -n 'pid$target::tpbegin:entry, pid$target::tpcommit:entry,
 dtrace -n 'pid$target::tpenqueue:entry, pid$target::tpdequeue:entry {
              @[probefunc] = count(); }'</code></pre>
 
-<p class="note">These recipes are written against the exported API
-symbols and are verified when the Solaris VM in the portability lab
-comes online; treat them as the starting point, not as pinned output.
-Static C++ helpers are mangled and excluded on purpose: the stable
-cross-platform boundary is the public API.</p>
+<p class="note">These recipes target the exported API symbols, the same
+boundary the USDT probes sit behind. Validate them on your own Solaris
+level before building dashboards on the output.</p>
 
 <h2>AIX: ProbeVue, nmon, errpt</h2>
 
@@ -133,7 +131,7 @@ OS-visible failure log. The MIB polling layer from the first section
 works unchanged and remains the primary integration point.</p>
 
 <pre><code># vue script sketch: count service calls by process
-# (verified once the AIX VM lands)
+# validate against your AIX level before production use
 uselevent fuxprobe uft *1 tpcall:entry
   when (uft_entry == 1)
     printf("%s %d\n", execname, pid);
