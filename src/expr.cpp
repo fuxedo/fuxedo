@@ -630,6 +630,8 @@ class fml_source : public field_source {
   bool boolean_;
 };
 
+static thread_local std::array<char, 2> char_buf_storage;
+
 class view_source : public field_source {
  public:
   view_source(char *cstruct, fux::view::viewdef &view)
@@ -669,10 +671,7 @@ class view_source : public field_source {
   }
 
  private:
-  static std::array<char, 2> &char_buf() {
-    static thread_local std::array<char, 2> buf;
-    return buf;
-  }
+  static std::array<char, 2> &char_buf() { return char_buf_storage; }
 
   char *cstruct_;
   fux::view::viewdef &view_;
