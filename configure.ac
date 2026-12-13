@@ -209,6 +209,7 @@ AS_IF([test "x$static_cxx_ok" = xyes], [
 AC_SUBST([STATIC_CXX_LIBS])
 
 AC_CHECK_HEADERS([sys/filio.h])
+AC_CHECK_FUNCS([flock])
 AC_SEARCH_LIBS([dlopen], [dl])
 AC_SEARCH_LIBS([socket], [socket])
 AC_SEARCH_LIBS([getaddrinfo], [nsl])

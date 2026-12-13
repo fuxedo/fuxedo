@@ -68,6 +68,12 @@ void validate_name(const std::string &name, size_t maxlen,
   }
 }
 
+#ifdef HAVE_FLOCK
+#include <sys/file.h>
+#endif
+
+// flock(2) is a BSDism Solaris never had; fcntl record locks give the
+// same whole-file exclusive/shared semantics there
 class flock_guard {
  public:
   explicit flock_guard(const fs::path &lockfile, bool exclusive) {
@@ -75,17 +81,38 @@ class flock_guard {
     if (fd_ == -1) {
       throw std::system_error(errno, std::system_category(), "open lock");
     }
-    if (flock(fd_, exclusive ? LOCK_EX : LOCK_SH) == -1) {
+    if (!lock(exclusive)) {
       close(fd_);
       throw std::system_error(errno, std::system_category(), "flock");
     }
   }
   ~flock_guard() {
-    flock(fd_, LOCK_UN);
+    unlock();
     close(fd_);
   }
 
  private:
+  bool lock(bool exclusive) {
+#ifdef HAVE_FLOCK
+    return flock(fd_, exclusive ? LOCK_EX : LOCK_SH) == 0;
+#else
+    struct flock fl = {};
+    fl.l_type = exclusive ? F_WRLCK : F_RDLCK;
+    fl.l_whence = SEEK_SET;
+    return fcntl(fd_, F_SETLKW, &fl) == 0;
+#endif
+  }
+  void unlock() {
+#ifdef HAVE_FLOCK
+    flock(fd_, LOCK_UN);
+#else
+    struct flock fl = {};
+    fl.l_type = F_UNLCK;
+    fl.l_whence = SEEK_SET;
+    fcntl(fd_, F_SETLK, &fl);
+#endif
+  }
+
   int fd_;
 };
 
@@ -213,7 +240,7 @@ void ensure_queue(const std::string &qspace, const std::string &qname) {
 std::vector<std::string> scan_msg_ids(const fs::path &qdir) {
   std::vector<std::string> ids;
   for (const auto &e : fs::directory_iterator(qdir)) {
-    if (e.is_regular_file() && is_msg_file(e.path().filename().string())) {
+    if (fs::is_regular_file(e.path()) && is_msg_file(e.path().filename().string())) {
       ids.push_back(e.path().filename().string());
     }
   }
@@ -752,7 +779,7 @@ std::vector<std::string> list_queues(const std::string &qspace) {
   }
   std::vector<std::string> out;
   for (const auto &e : fs::directory_iterator(qsdir)) {
-    if (e.is_directory() && e.path().filename().string()[0] != '.') {
+    if (fs::is_directory(e.path()) && e.path().filename().string()[0] != '.') {
       out.push_back(e.path().filename().string());
     }
   }
@@ -764,7 +791,7 @@ std::vector<std::string> list_qspaces() {
   auto root = qmconfig();
   std::vector<std::string> out;
   for (const auto &e : fs::directory_iterator(root)) {
-    if (e.is_directory() && e.path().filename().string()[0] != '.') {
+    if (fs::is_directory(e.path()) && e.path().filename().string()[0] != '.') {
       out.push_back(e.path().filename().string());
     }
   }
