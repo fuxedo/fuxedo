@@ -178,6 +178,7 @@ void handle_login(int fd, fux::link::frame &f) {
 
   size_t logged_in = 0;
   for (auto &[fd, l] : links) {
+    (void)fd;
     if (l.cl != nullptr) {
       logged_in++;
     }
