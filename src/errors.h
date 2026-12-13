@@ -80,7 +80,10 @@ void exception_boundary(F &&f) noexcept {
   } catch (const std::exception &e) {
     // an internal failure surfaces as TPESYSTEM, the platform's answer
     // for calls made without a usable context (probed: Oracle 12.2.2
-    // returns TPESYSTEM for tp* calls issued before tpinit)
+    // returns TPESYSTEM for tp* calls issued before tpinit); the text
+    // also goes to the ULOG, the platform writes an equivalent internal
+    // error line for these
+    userlog("internal error surfacing as TPESYSTEM: %s", e.what());
     TPERROR(TPESYSTEM, "Unhandled exception [%s]", e.what());
   }
 }
@@ -90,6 +93,7 @@ auto exception_boundary(F &&f, R &&r) noexcept -> decltype(f()) {
   try {
     return f();
   } catch (const std::exception &e) {
+    userlog("internal error surfacing as TPESYSTEM: %s", e.what());
     TPERROR(TPESYSTEM, "Unhandled exception [%s]", e.what());
     return r;
   }

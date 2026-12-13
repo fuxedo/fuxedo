@@ -181,3 +181,6 @@ fux.env
 /fuxedo-*.tgz
 /tests/impl/dmlink
 /src/version.h
+
+# reliability harness scratch
+/reliability/scratch/
