@@ -12,13 +12,7 @@
 #include <system_error>
 #include <vector>
 
-#ifdef HAVE_CXX_FILESYSTEM
-#include <filesystem>
-namespace fs = std::filesystem;
-#else
-#include <experimental/filesystem>
-namespace fs = std::experimental::filesystem;
-#endif
+#include "fs.h"
 
 #include <signal.h>
 #include <sys/types.h>

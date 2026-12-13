@@ -149,6 +149,7 @@ int fd_by_apid(const std::string &apid) {
 
 bool apid_in_flight(const std::string &apid) {
   for (auto &[fd, l] : links) {
+    (void)fd;
     if (l.dialing && l.want == apid) {
       return true;
     }

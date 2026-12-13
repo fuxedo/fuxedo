@@ -26,13 +26,7 @@
 #include "misc.h"
 #include "trx.h"
 
-#ifdef HAVE_CXX_FILESYSTEM
-#include <filesystem>
-namespace fs = std::filesystem;
-#else
-#include <experimental/filesystem>
-namespace fs = std::experimental::filesystem;
-#endif
+#include "fs.h"
 
 void mib::validate() {
   if (strlen(mach().tlogdevice) > 0) {
@@ -123,7 +117,7 @@ size_t init(T &t, size_t size, size_t off) {
 size_t mib::needed(const fux::cfg::domain &cfg) {
   return nearest64(sizeof(mibmem)) +
          nearest64(cfg.maxservers * sizeof(server)) +
-         nearest64(cfg.maxqueues * sizeof(queue)) +
+         nearest64(cfg.maxqueues * sizeof(fux_queue)) +
          nearest64(cfg.maxservices * sizeof(service)) +
          nearest64(cfg.maxservers * cfg.maxservices * sizeof(advertisement)) +
          nearest64(cfg.maxgroups * sizeof(group)) +

@@ -17,6 +17,9 @@
 
 #include <signal.h>
 #include <sys/ioctl.h>
+#ifdef HAVE_SYS_FILIO_H
+#include <sys/filio.h>
+#endif
 #include <sys/time.h>
 #include <netdb.h>
 #include <unistd.h>

@@ -33,13 +33,13 @@ std::vector<device> devices;
 void save_device_list() {
   auto config = fux::qm::qmconfig();
   if (devices.empty()) {
-    fux::qm::fs::remove(config / ".device");
+    fs::remove(config / ".device");
     return;
   }
   if (devices[0].name != config.string()) {
     return;
   }
-  fux::qm::fs::create_directories(config);
+  fs::create_directories(config);
   fux::qm::write_meta(config / ".device",
                       {{"offset", std::to_string(devices[0].offset)},
                        {"size", std::to_string(devices[0].size)}});
@@ -404,7 +404,7 @@ void cmd_qspacedelete(const std::vector<std::string> &args) {
 void cmd_qopen(const std::vector<std::string> &args) {
   std::string name = args.empty() ? ask("Queue space name: ") : args[0];
   try {
-    if (!fux::qm::fs::exists(fux::qm::qspace_dir(name) / fux::qm::META_FILE)) {
+    if (!fs::exists(fux::qm::qspace_dir(name) / fux::qm::META_FILE)) {
       std::cout << "QMEBADQUEUE: queue space " << name << " does not exist"
                 << std::endl;
       return;
@@ -589,7 +589,7 @@ void cmd_qset(const std::vector<std::string> &args) {
               << std::endl;
     return;
   }
-  if (!fux::qm::fs::exists(fux::qm::queue_dir(current_qspace, args[0]) /
+  if (!fs::exists(fux::qm::queue_dir(current_qspace, args[0]) /
                            fux::qm::META_FILE)) {
     current_queue.clear();
     std::cout << "QMEBADQUEUE: queue " << args[0] << " does not exist"
@@ -690,7 +690,7 @@ void cmd_qdeletemsg(const std::vector<std::string> &args) {
     }
     if (!msgid.empty() && msgid != "all") {
       auto qdir = fux::qm::queue_dir(current_qspace, queue);
-      fux::qm::fs::remove(qdir / msgid);
+      fs::remove(qdir / msgid);
       fux::qm::fsync_dir(qdir);
       std::cout << "Message " << msgid << " deleted" << std::endl;
       return;
@@ -698,7 +698,7 @@ void cmd_qdeletemsg(const std::vector<std::string> &args) {
     auto msgs = fux::qm::list_msgs(current_qspace, queue, false);
     auto qdir = fux::qm::queue_dir(current_qspace, queue);
     for (const auto &m : msgs) {
-      fux::qm::fs::remove(qdir / m.id);
+      fs::remove(qdir / m.id);
     }
     fux::qm::fsync_dir(qdir);
     std::cout << msgs.size() << " messages deleted" << std::endl;
@@ -733,7 +733,7 @@ void cmd_qchangeprio(const std::vector<std::string> &args) {
              args[1].substr(args[1].find('.') + 1).c_str());
     m.priority = prio;
     fux::qm::write_msg(qdir / idbuf, m);
-    fux::qm::fs::remove(qdir / args[1]);
+    fs::remove(qdir / args[1]);
     fux::qm::fsync_dir(qdir);
     std::cout << "Message " << args[1] << " priority changed to " << prio
               << std::endl;
@@ -794,7 +794,7 @@ void cmd_qchangequeue(const std::vector<std::string> &args) {
     fux::qm::create_queue(current_qspace, args[0], queue_defaults());
     auto to = fux::qm::queue_dir(current_qspace, args[0]);
     for (const auto &m : msgs) {
-      fux::qm::fs::rename(from / m.id, to / m.id);
+      fs::rename(from / m.id, to / m.id);
     }
     fux::qm::fsync_dir(from);
     fux::qm::fsync_dir(to);
@@ -880,7 +880,7 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
   try {
     auto config = fux::qm::qmconfig();
     auto device_meta = config / ".device";
-    if (fux::qm::fs::exists(device_meta)) {
+    if (fs::exists(device_meta)) {
       auto meta = fux::qm::read_meta(device_meta);
       devices.push_back({config.string(), to_long(meta["offset"]),
                          to_long(meta["size"])});

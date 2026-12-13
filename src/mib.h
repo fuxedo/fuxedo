@@ -186,7 +186,7 @@ struct server {
   bool is_inactive() const { return state == state_t::INActive; }
 };
 
-struct queue {
+struct fux_queue {
   char rqaddr[32];
   int msqid;
   int secondary_msqid = -1;
@@ -330,7 +330,7 @@ struct mibmem {
 
   mibarr<group> groups;
   mibarr<server> servers;
-  mibarr<queue> queues;
+  mibarr<fux_queue> queues;
   mibarr<service> services;
   mibarr<advertisement> advertisements;
   mibarr<accesser> accessers;
@@ -410,7 +410,7 @@ class mib {
   auto &stats() { return mem_->stats; }
   auto groups() { return mibarrptr<group>(&mem_->groups); }
   auto servers() { return mibarrptr<server>(&mem_->servers); }
-  auto queues() { return mibarrptr<queue>(&mem_->queues); }
+  auto queues() { return mibarrptr<fux_queue>(&mem_->queues); }
   auto services() { return mibarrptr<service>(&mem_->services); }
   auto accessers() { return mibarrptr<accesser>(&mem_->accessers); }
   auto routings() { return mibarrptr<routing_entry>(&mem_->routings); }

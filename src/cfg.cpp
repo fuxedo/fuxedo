@@ -345,7 +345,7 @@ void print_sizing(std::ostream &out, const tables &t) {
 
   size_t shm = nearest64(sizeof(mibmem)) +
                nearest64(t.dom.maxservers * sizeof(::server)) +
-               nearest64(t.dom.maxqueues * sizeof(::queue)) +
+               nearest64(t.dom.maxqueues * sizeof(::fux_queue)) +
                nearest64(t.dom.maxservices * sizeof(::service)) +
                nearest64(size_t(t.dom.maxservers) * t.dom.maxservices *
                          sizeof(::advertisement)) +

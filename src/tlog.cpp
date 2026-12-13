@@ -11,16 +11,14 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <map>
 #include <stdexcept>
 
+#include "fs.h"
 #include "misc.h"
 
 namespace fux::tlog {
-
-namespace fs = std::filesystem;
 
 static const char *MAGIC = "FUXTLOG1";
 static constexpr size_t PAGE_SIZE = 512;

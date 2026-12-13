@@ -5,7 +5,8 @@
 #include <atmidefs.h>
 #include <xa.h>
 
-#include <filesystem>
+#include "fs.h"
+
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -14,8 +15,6 @@
 extern "C" struct xa_switch_t tuxq_switch;
 
 namespace fux::qm {
-
-namespace fs = std::filesystem;
 
 // Housekeeping entries inside queue folders are dot-prefixed. User-supplied
 // queue space and queue names must not start with '.' (see validate_*()).
