@@ -12,7 +12,7 @@
 #include <climits>
 #include <cfloat>
 #include <vector>
-#include <filesystem>
+#include "../../src/fs.h"
 
 #include <fstream>
 
@@ -1992,12 +1992,11 @@ TEST_CASE("field tables", "[fml32]") {
 }
 
 TEST_CASE("duplicate field numbers resolve to the last name", "[fml32]") {
-  namespace fs = std::filesystem;
   auto dir = fs::absolute("tmp");
   fs::create_directories(dir);
   auto file = dir / ("duplicate-fields-" + std::to_string(getpid()));
   {
-    std::ofstream out(file);
+    std::ofstream out(file.c_str());
     out << "*base 6000\nDUPENUMBER1 100 long\nDUPENUMBER2 100 long\n";
   }
   auto olddir = getenv("FLDTBLDIR32");
@@ -2016,7 +2015,7 @@ TEST_CASE("duplicate field numbers resolve to the last name", "[fml32]") {
   setenv("FIELDTBLS32", oldtables, 1);
   Fidnm_unload32();
   Fnmid_unload32();
-  fs::remove(file);
+  fs::remove(file.string());
 }
 
 TEST_CASE("field table reload", "[fml32]") {

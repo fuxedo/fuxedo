@@ -13,7 +13,7 @@
 
 extern "C" int _qmadmin_main(int argc, char **argv);
 
-namespace fs = std::filesystem;
+#include "../../src/fs.h"
 
 namespace {
 

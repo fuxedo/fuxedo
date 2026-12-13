@@ -12,7 +12,7 @@
 #include "../../src/qm.h"
 #include "../../src/trx.h"
 
-namespace fs = std::filesystem;
+#include "../../src/fs.h"
 
 TEST_CASE("openinfo", "[qm]") {
   REQUIRE(tuxq_switch.xa_open_entry((char *)"", 1, 0) == XAER_INVAL);

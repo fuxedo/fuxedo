@@ -12,7 +12,7 @@
 #include <filesystem>
 
 #include "../../src/ipc.h"
-namespace fs = std::filesystem;
+#include "../../src/fs.h"
 
 static size_t kernel_msgmax(int msqid) {
   struct msginfo info;

@@ -6,12 +6,11 @@
 /* define if the compiler supports basic C++17 syntax */
 #undef HAVE_CXX17
 
-/* Define if filesystem defines the std::experimental::filesystem::path class.
-   */
-#undef HAVE_CXX_EXPERIMENTAL_FILESYSTEM
-
-/* Define if filesystem defines the std::filesystem::path class. */
+/* std::filesystem is usable */
 #undef HAVE_CXX_FILESYSTEM
+
+/* std::experimental::filesystem is usable */
+#undef HAVE_CXX_FILESYSTEM_TS
 
 /* Define to 1 if you have the <dlfcn.h> header file. */
 #undef HAVE_DLFCN_H

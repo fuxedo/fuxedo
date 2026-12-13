@@ -12,6 +12,7 @@
 
 #include <cstring>
 #include <limits.h>
+#include <sstream>
 #include <fstream>
 #include <map>
 #include <variant>

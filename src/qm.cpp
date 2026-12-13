@@ -402,7 +402,7 @@ fs::path queue_dir(const std::string &qspace, const std::string &qname) {
 
 kv read_meta(const fs::path &file) {
   kv meta;
-  std::ifstream in(file);
+  std::ifstream in(file.c_str());
   std::string line;
   while (std::getline(in, line)) {
     auto pos = line.find('=');

@@ -56,7 +56,6 @@ LT_INIT([shared disable-static])
 AC_LANG([C++])
 AC_PROG_LN_S
 AX_CXX_COMPILE_STDCXX_17(ext, mandatory)
-AX_CXX_HAVE_FILESYSTEM
 
 # Optional USDT probes (build-time only, Linux only). sys/sdt.h from
 # systemtap-sdt-dev provides STAP_PROBE; without it the FUX_PROBE
@@ -157,44 +156,43 @@ OPENSSL_STATIC_LIBS=${OPENSSL_STATIC_LIBS:-$OPENSSL_LIBS}
 AC_SUBST([OPENSSL_STATIC_LIBS])
 AC_SUBST([OPENSSL_LIBS])
 
-# g++-8.3 compiles the code but core dumps at runtime unless linked with -lstdc++fs
-AC_CACHE_CHECK(
-  [if -lstdc++fs is needed for filesystem],
-  ax_cv_cxx_have_libfilesystem,
-  [dnl
-    ac_save_CXX="$CXX"
-    CXX="$CXX -lstdc++fs"
-    AC_LINK_IFELSE([AC_LANG_PROGRAM(
-      [
-        [#ifdef HAVE_CXX_FILESYSTEM]
-        [#include <filesystem>]
-        [using std::filesystem::path;]
-        [#else]
-        [#include <experimental/filesystem>]
-        [using std::experimental::filesystem::path;]
-        [#endif]
-      ],
-      []
-      )],
-      [LIBS="-lstdc++fs $LIBS"]
-      [ax_cv_cxx_have_libfilesystem=yes],
-      [ax_cv_cxx_have_libfilesystem=no]
-    )
-    CXX="$ac_save_CXX"
-  ])
-# the AX check can pass without the TS library when only inline symbols
-# are referenced; gcc < 8 keeps the real implementation in -lstdc++fs
-AS_IF([test "x$ax_cv_cxx_have_libfilesystem" = xno], [
-  AC_MSG_CHECKING([whether -lstdc++fs provides the TS filesystem])
-  save_LIBS=$LIBS
-  LIBS="-lstdc++fs $LIBS"
-  AC_LINK_IFELSE([AC_LANG_PROGRAM(
-    [[#include <experimental/filesystem>]],
-    [[std::experimental::filesystem::create_directories("/tmp/fux-fs-check");]])],
-    [AC_MSG_RESULT([yes])],
-    [AC_MSG_RESULT([no]); LIBS=$save_LIBS])
+# filesystem layer: std::filesystem on gcc 8+, the TS implementation
+# when it links (with or without -lstdc++fs), otherwise src/fs.h falls
+# back to its POSIX shim and neither macro is defined
+AC_CACHE_CHECK([for a usable std::filesystem], [fux_cv_std_filesystem],
+  [AC_LINK_IFELSE([AC_LANG_PROGRAM(
+     [[#include <filesystem>]],
+     [[std::filesystem::path p("/"); return std::filesystem::exists(p) ? 0 : 1;]])],
+     [fux_cv_std_filesystem=yes], [fux_cv_std_filesystem=no])])
+AS_IF([test "x$fux_cv_std_filesystem" = xyes], [
+  AC_DEFINE([HAVE_CXX_FILESYSTEM], [1], [std::filesystem is usable])
+], [
+  AC_CACHE_CHECK([for a linkable std::experimental::filesystem],
+    [fux_cv_ts_filesystem],
+    [AC_LINK_IFELSE([AC_LANG_PROGRAM(
+       [[#include <experimental/filesystem>]],
+       [[std::experimental::filesystem::path p("/");
+         return std::experimental::filesystem::exists(p) ? 0 : 1;]])],
+       [fux_cv_ts_filesystem=yes],
+       [fux_save_LIBS=$LIBS
+        LIBS="-lstdc++fs $LIBS"
+        AC_LINK_IFELSE([AC_LANG_PROGRAM(
+           [[#include <experimental/filesystem>]],
+           [[std::experimental::filesystem::path p("/");
+             return std::experimental::filesystem::exists(p) ? 0 : 1;]])],
+           [fux_cv_ts_filesystem="yes (with -lstdc++fs)"],
+           [fux_cv_ts_filesystem=no])
+        LIBS=$fux_save_LIBS])])
+  AS_CASE([$fux_cv_ts_filesystem],
+    [yes*], [
+      AC_DEFINE([HAVE_CXX_FILESYSTEM_TS], [1],
+        [std::experimental::filesystem is usable])
+      AS_CASE([$fux_cv_ts_filesystem], [*lstdc++fs*],
+        [LIBS="$LIBS -lstdc++fs"])
+    ])
 ])
- 
+
+
 AC_SUBST([AM_CXXFLAGS])
 AC_SUBST([AM_LDFLAGS])
 

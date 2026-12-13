@@ -11,7 +11,7 @@
 #include "tlog.h"
 #include "trx.h"
 
-namespace fs = std::filesystem;
+#include "../../src/fs.h"
 
 namespace {
 

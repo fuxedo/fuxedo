@@ -87,7 +87,7 @@ void log::create(const std::string &device, uint64_t offset, uint64_t size) {
   m.size = size;
   m.next = offset;
 
-  std::ofstream out(meta_path(device), std::ios::binary | std::ios::trunc);
+  std::ofstream out(meta_path(device).c_str(), std::ios::binary | std::ios::trunc);
   out.write(reinterpret_cast<char *>(&m), sizeof(m));
   out.flush();
   if (!out) {
@@ -101,7 +101,7 @@ void log::create(const std::string &device, uint64_t offset, uint64_t size) {
 }
 
 log log::open(const std::string &device) {
-  std::ifstream in(meta_path(device), std::ios::binary);
+  std::ifstream in(meta_path(device).c_str(), std::ios::binary);
   if (!in) {
     throw std::runtime_error(device + " is not a tlog device");
   }
@@ -135,7 +135,7 @@ std::string log::page_path(uint64_t page) const {
 }
 
 uint64_t log::read_next() const {
-  std::ifstream in(meta_path(device_), std::ios::binary);
+  std::ifstream in(meta_path(device_).c_str(), std::ios::binary);
   meta m = {};
   in.read(reinterpret_cast<char *>(&m), sizeof(m));
   return m.next;
@@ -164,7 +164,7 @@ void log::append(record_type type, const XID *xid) {
 
   std::vector<char> page(PAGE_SIZE, 0);
   {
-    std::ifstream in(page_path(page_no), std::ios::binary);
+    std::ifstream in(page_path(page_no).c_str(), std::ios::binary);
     if (in) {
       in.read(page.data(), page.size());
     }
@@ -193,7 +193,7 @@ void log::append(record_type type, const XID *xid) {
 
   std::string tmp = page_path(page_no) + ".tmp";
   {
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
     out.write(page.data(), page.size());
     out.flush();
     int fd = ::open(tmp.c_str(), O_WRONLY);
