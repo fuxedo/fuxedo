@@ -114,8 +114,10 @@ changetrace), server start/stop/kill and RESTART changes through
 .TMIB SET on a running domain, printtrans and offline log
 utilities.</td></tr>
 <tr><td>Operations</td>
-<td>MSSQ sets with secondary queues and REPLYQ, server restart with
-MAXGEN/RESTART/GRACE sliding window, data-dependent routing across
+<td>MSSQ sets with secondary queues and REPLYQ, automatic process
+recovery: servers booted with RESTART=Y re-enter service inside the
+MAXGEN/RESTART/GRACE sliding window with the pinned restart semantics,
+data-dependent routing across
 groups incl. boot-order fallthrough for staged rollouts, boot ordering
 with SEQUENCE and DEPENDSON, parallel boot with tmboot -p, bounded
 shutdown with tmshutdown -w.</td></tr>
@@ -150,8 +152,8 @@ REST configuration model. SOAP bindings and HTTPS endpoints are the
 next increments.</td></tr>
 <tr><td>Observability</td>
 <td>ULOG, changetrace, printtrans, USDT probes (provider "fuxedo") at
-the ATMI, transaction, XA, /Q, and domain-wire boundaries, plus
-uprobe-friendly builds for bpftrace.</td></tr>
+the ATMI, transaction, XA, /Q, and domain-wire boundaries for tracing
+and production profiling, plus uprobe-friendly builds for bpftrace.</td></tr>
 <tr><td>Conversational</td>
 <td>tpconnect/tpsend/tprecv/tpdiscon with TPEV_* events, per the
 documented half-duplex protocol.</td></tr>

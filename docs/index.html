@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuxedo - Open Source Oracle Tuxedo Alternative (XATMI, FML32, /Q)</title>
-<meta name="description" content="Fuxedo is an open source alternative to Oracle Tuxedo: API-level, command-level, and System V IPC-level compatibility. X/Open XATMI, FML32 typed buffers, tmloadcf, tmboot, MSSQ, and /Q queues. Script clients and servers in Python with the tuxedo-python bindings. Migration is a recompile away.">
-<meta name="keywords" content="Oracle Tuxedo alternative, open source Tuxedo, Tuxedo replacement, XATMI, ATMI, FML32, FML, tmboot, tmloadcf, tmadmin, qmadmin, MSSQ, message queue, transaction processing middleware, distributed transactions, XA transactions, WSL, Jolt, JSL, application server C C++, Tuxedo Python bindings, tuxedo-python, Tuxedo Go bindings, tuxedo-go, tpcall python, tpacall python, FML32 python, Oracle Tuxedo training, Tuxedo course, Tuxedo monitoring, eBPF Tuxedo">
+<meta name="description" content="Fuxedo is an open source alternative to Oracle Tuxedo: API-level, command-level, and System V IPC-level compatibility. X/Open XATMI, FML32 typed buffers, tmloadcf, tmboot, MSSQ, and /Q queues. REST endpoints in both directions through GWWS. Script clients and servers in Python with the tuxedo-python bindings. Migration is a recompile away.">
+<meta name="keywords" content="Oracle Tuxedo alternative, open source Tuxedo, Tuxedo replacement, XATMI, ATMI, FML32, FML, tmboot, tmloadcf, tmadmin, qmadmin, MSSQ, message queue, transaction processing middleware, distributed transactions, XA transactions, WSL, Jolt, JSL, application server C C++, Tuxedo Python bindings, tuxedo-python, Tuxedo Go bindings, tuxedo-go, tpcall python, tpacall python, FML32 python, Oracle Tuxedo training, Tuxedo course, Tuxedo monitoring, eBPF Tuxedo, Tuxedo REST, web services gateway, GWWS">
 <link rel="canonical" href="https://fuxedo.io/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fuxedo.io/">
@@ -153,6 +153,20 @@ covers the small service repository and the encrypted listener. JSL needs
 no JSH processes. Workstation (WSL) and Jolt (JSL) clients both
 participate in distributed transactions: a remote tpbegin/tpcommit runs
 through the same transaction coordinator and TLOG as local clients.</p>
+
+<p><strong>REST in both directions.</strong> The
+<a href="/salt/">GWWS gateway</a> exposes services as HTTP endpoints
+through a SALTDEPLOY document and <code>wsloadcf</code>, and turns
+locally advertised service names into calls to external HTTP
+endpoints. JSON maps to FML32 fields, including nested buffers. No
+extra processes beyond the gateway server, and no separate
+connectivity package.</p>
+
+<p><strong>Recovery by policy.</strong> Servers booted with
+<code>RESTART=Y</code> come back inside the
+<code>MAXGEN</code>/<code>RESTART</code>/<code>GRACE</code> sliding
+window with the platform's restart semantics, driven by the BBL, and
+the tmadmin views show the retry state of every server.</p>
 
 <p><strong>Observable by design.</strong> The EventBroker keeps its
 live subscription table in the bulletin board, so an event goes
