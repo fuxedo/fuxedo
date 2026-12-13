@@ -119,17 +119,23 @@ char *tpalloc(char *type, char *subtype, long size) {
     return nullptr;
   }
   auto mem = (tpmem *)malloc(sizeof(tpmem) + size);
+  // the pragma guard covers only the pragmas: on gcc < 8 the warning
+  // (and the flag) do not exist, but the copies below always run
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
+#endif
   strncpy(mem->type, type, sizeof(mem->type));
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic pop
 #endif
   if (subtype != nullptr) {
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
+#endif
     strncpy(mem->subtype, subtype, sizeof(mem->subtype));
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic pop
 #endif
   } else {
