@@ -9,6 +9,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <openssl/bio.h>
+#include <openssl/bn.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -20,6 +21,30 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+// OpenSSL 1.0.2 (the Solaris system library) compatibility shims for
+// the 1.1 names: the generic methods and the notBefore/After getters
+// map directly, the uint64 serial needs a BIGNUM round trip
+#define TLS_server_method SSLv23_server_method
+#define TLS_client_method SSLv23_client_method
+#define X509_getm_notBefore X509_get_notBefore
+#define X509_getm_notAfter X509_get_notAfter
+static int fux_asn1_integer_set_uint64(ASN1_INTEGER *i, uint64_t v) {
+  unsigned char b[8];
+  for (int k = 0; k < 8; k++) {
+    b[k] = static_cast<unsigned char>(v >> (56 - 8 * k));
+  }
+  BIGNUM *bn = BN_bin2bn(b, sizeof(b), nullptr);
+  if (bn == nullptr) {
+    return 0;
+  }
+  int rc = BN_to_ASN1_INTEGER(bn, i) != nullptr;
+  BN_free(bn);
+  return rc;
+}
+#define ASN1_INTEGER_set_uint64 fux_asn1_integer_set_uint64
+#endif
 
 #include <algorithm>
 #include <cassert>
