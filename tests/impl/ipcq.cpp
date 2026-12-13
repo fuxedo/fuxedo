@@ -13,6 +13,8 @@
 #include "../../src/ipc.h"
 #include "../../src/fs.h"
 
+#ifdef __linux__
+// msgctl(IPC_INFO) and the msginfo struct are Linux extensions
 static size_t kernel_msgmax(int msqid) {
   struct msginfo info;
   // IPC_INFO answers the highest msqid index, not 0
@@ -20,6 +22,13 @@ static size_t kernel_msgmax(int msqid) {
                  reinterpret_cast<struct msqid_ds *>(&info)) >= 0);
   return static_cast<size_t>(info.msgmax);
 }
+#endif
+
+#ifdef __linux__
+#define MSG_CBYTES __msg_cbytes
+#else
+#define MSG_CBYTES msg_cbytes
+#endif
 
 // spill files land in $TMPDIR like the platform; snapshot that dir
 static std::string spill_dir() {
@@ -120,6 +129,7 @@ TEST_CASE_METHOD(queue_fixture, "send and receive file message", "[ipc]") {
   }
 }
 
+#ifdef __linux__
 TEST_CASE_METHOD(queue_fixture, "kernel-sized message goes direct", "[ipc]") {
   // the platform packs messages right up to the kernel per-message
   // limit; only above it the payload spills into a file
@@ -139,6 +149,7 @@ TEST_CASE_METHOD(queue_fixture, "kernel-sized message goes direct", "[ipc]") {
   REQUIRE(rs->ttype == fux::ipc::file);
   REQUIRE(rs.size() == rq.size());
 }
+#endif
 
 TEST_CASE_METHOD(queue_fixture, "blocking send on full queue spills payload",
                  "[ipc]") {
@@ -156,7 +167,7 @@ TEST_CASE_METHOD(queue_fixture, "blocking send on full queue spills payload",
   // until space opens, or the spill path completes instantly
   struct msqid_ds ds;
   msgctl(msqid, IPC_STAT, &ds);
-  rq.resize(ds.msg_qbytes - ds.__msg_cbytes);
+  rq.resize(ds.msg_qbytes - ds.MSG_CBYTES);
   REQUIRE(fux::ipc::qsend(msqid, rq, 0, fux::ipc::flags::noblock));
 
   // no receiver: the platform reacts to the full queue by spilling the
@@ -206,7 +217,7 @@ TEST_CASE_METHOD(queue_fixture, "small blocking send retries inline on full queu
   REQUIRE(queued > 0);
   struct msqid_ds ds;
   msgctl(msqid, IPC_STAT, &ds);
-  rq.resize(ds.msg_qbytes - ds.__msg_cbytes);
+  rq.resize(ds.msg_qbytes - ds.MSG_CBYTES);
   REQUIRE(fux::ipc::qsend(msqid, rq, 0, fux::ipc::flags::noblock));
 
   std::thread drainer([&] {
@@ -251,7 +262,7 @@ TEST_CASE_METHOD(queue_fixture, "noblock send on full queue leaves no spill",
   REQUIRE(queued > 0);
   struct msqid_ds ds;
   msgctl(msqid, IPC_STAT, &ds);
-  rq.resize(ds.msg_qbytes - ds.__msg_cbytes);
+  rq.resize(ds.msg_qbytes - ds.MSG_CBYTES);
   REQUIRE(fux::ipc::qsend(msqid, rq, 0, fux::ipc::flags::noblock));
 
   // oversize + NOBLOCK + full queue: fail clean, unlink the spill file
