@@ -9,6 +9,9 @@ namespace fux {
 namespace fml32 {
 
 static thread_local int Ferror32_ = 0;
+// Ftypcvt32() scratch, owned per thread like the error storage above:
+// function-local thread_local trips Solaris ld's TLS relocations
+static thread_local std::string ftypcvt_toval;
 
 static thread_local char Flasterr32_[1024] = {0};
 
@@ -702,7 +705,7 @@ static std::string numtostr(T v) {
 
 char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
                 FLDLEN32 fromlen) {
-  thread_local std::string toval;
+  auto &toval = fux::fml32::ftypcvt_toval;
 
   if (tolen == nullptr) {
     FERROR(FEINVAL, "tolen is NULL");

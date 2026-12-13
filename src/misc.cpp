@@ -28,12 +28,13 @@ void Uunix_err(const char *opname) {
   uunixerr = errno;
 }
 
+static thread_local char usterror_buf[128];
+
 char *Ustrerror(int err) {
-  static thread_local char buf[128];
   auto *msg = strerror(err);
-  std::strncpy(buf, msg, sizeof(buf) - 1);
-  buf[sizeof(buf) - 1] = '\0';
-  return buf;
+  std::strncpy(usterror_buf, msg, sizeof(usterror_buf) - 1);
+  usterror_buf[sizeof(usterror_buf) - 1] = '\0';
+  return usterror_buf;
 }
 
 char *tuxgetenv(const char *name) { return std::getenv(name); }

@@ -910,8 +910,8 @@ int to_struct(Fbfr32 *fbfr, char *cstruct, viewdef &view) {
 
 // Converts a member element to the field type, returning a pointer to a
 // thread local buffer and the field length.
-static char *to_field(const member &m, const char *el, FLDLEN32 *flen) {
-  thread_local std::string buf;
+static char *to_field(const member &m, const char *el, FLDLEN32 *flen,
+                      std::string &buf) {
   int ftype = Fldtype32(m.fldid);
   if (ftype == m.type) {
     if (m.type == FLD_STRING) {
@@ -970,7 +970,8 @@ int from_struct(Fbfr32 *fbfr, char *cstruct, int mode, viewdef &view) {
         continue;
       }
       FLDLEN32 flen = 0;
-      char *fval = to_field(m, el, &flen);
+      std::string scratch;
+      char *fval = to_field(m, el, &flen, scratch);
       if (fval == nullptr) {
         rc = -1;
         goto done;
