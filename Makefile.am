@@ -115,7 +115,7 @@ fuxedo_export_map = -Wl,--version-script=$(top_srcdir)/src/fuxedo.map
 endif
 
 src_libfuxedo_la_LDFLAGS = -lpthread $(fuxedo_export_map)
-src_libfuxedo_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
+src_libfuxedo_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS) $(LIBS)
 src_libfuxedo_la_DEPENDENCIES = src/fuxedo.map
 
 # the tools embed the C++ runtime too: a deployed fuxedo needs no
@@ -127,7 +127,7 @@ src_libfuxedo_la_DEPENDENCIES = src/fuxedo.map
 noinst_LTLIBRARIES = src/libfuxedo_internal.la
 src_libfuxedo_internal_la_SOURCES = $(fuxedo_sources)
 src_libfuxedo_internal_la_LDFLAGS = -lpthread
-src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS)
+src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS) $(LIBS)
 
 
 src/version.h: Makefile
@@ -425,105 +425,105 @@ tests/compat/view32-view32.$(OBJEXT): tests/compat/view32test.h
 tests/compat/view16-view16.$(OBJEXT): tests/compat/view16test.h
 
 tests_impl_userlog_SOURCES = tests/impl/userlog.cpp tests/tests-main.cpp
-tests_impl_userlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_userlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_userlog_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_base64_SOURCES = tests/compat/base64.cpp tests/tests-main.cpp
-tests_compat_base64_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_base64_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_base64_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_endian_SOURCES = tests/endian.cpp tests/tests-main.cpp
-tests_impl_endian_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_endian_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_json_SOURCES = tests/impl/json.cpp tests/tests-main.cpp
-tests_impl_json_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_json_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_json_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_jsonfml_SOURCES = tests/impl/jsonfml.cpp tests/tests-main.cpp
-tests_impl_jsonfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_jsonfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_jsonfml_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_http_SOURCES = tests/impl/http.cpp tests/tests-main.cpp
-tests_impl_http_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_http_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_http_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_saltcfg_SOURCES = tests/impl/saltcfg.cpp tests/tests-main.cpp
-tests_impl_saltcfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_saltcfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_saltcfg_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_ipcq_SOURCES = tests/impl/ipcq.cpp tests/tests-main.cpp
-tests_impl_ipcq_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_ipcq_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_ipcq_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_xatmi_SOURCES = tests/compat/xatmi.cpp tests/tests-main.cpp
-tests_compat_xatmi_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_xatmi_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_xatmi_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_fml32_SOURCES = tests/compat/fml32.cpp tests/tests-main.cpp
-tests_compat_fml32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_fml32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_fml32_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_fml32_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_compat_expr_SOURCES = tests/compat/expr.cpp tests/tests-main.cpp
-tests_compat_expr_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_expr_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_expr_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_hardening_SOURCES = tests/compat/hardening.cpp tests/tests-main.cpp
-tests_compat_hardening_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_hardening_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_hardening_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_flags_SOURCES = tests/compat/flags.cpp tests/tests-main.cpp
-tests_compat_flags_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_flags_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_flags_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_view32_SOURCES = tests/compat/view32.cpp tests/tests-main.cpp
 
 tests_compat_xmlfml_SOURCES = tests/compat/xmlfml.cpp tests/tests-main.cpp
-tests_compat_xmlfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_xmlfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_xmlfml_DEPENDENCIES = src/libfuxedo_internal.la
-tests_compat_view32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_view32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_view32_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_view32_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_compat_fml16_SOURCES = tests/compat/fml16.cpp tests/tests-main.cpp
-tests_compat_fml16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_fml16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_fml16_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_view16_SOURCES = tests/compat/view16.cpp tests/tests-main.cpp
-tests_compat_view16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_compat_view16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_view16_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_view16_CPPFLAGS = -I$(top_builddir)/tests/compat
 
 tests_impl_mib_SOURCES = tests/impl/mib.cpp tests/tests-main.cpp
 tests_impl_dmlink_SOURCES = tests/impl/dmlink.cpp tests/tests-main.cpp
-tests_impl_dmlink_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_dmlink_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_dmlink_DEPENDENCIES = src/libfuxedo_internal.la
-tests_impl_mib_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_mib_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_mib_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_trx_SOURCES = tests/impl/trx.cpp tests/tests-main.cpp
-tests_impl_trx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_trx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_trx_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_qm_SOURCES = tests/impl/qm.cpp tests/tests-main.cpp
 
 tests_impl_qmadmin_SOURCES = tests/impl/qmadmin.cpp tests/tests-main.cpp
-tests_impl_qmadmin_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qmadmin_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_qmadmin_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_routing_SOURCES = tests/impl/routing.cpp tests/tests-main.cpp
-tests_impl_routing_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_routing_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_routing_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_cfg_SOURCES = tests/impl/cfg.cpp tests/tests-main.cpp
-tests_impl_cfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_cfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_cfg_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_tlog_SOURCES = tests/impl/tlog.cpp tests/tests-main.cpp
-tests_impl_tlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_tlog_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_tlog_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_tlog_CPPFLAGS = -I$(top_srcdir)/src
 
 tests_impl_qmtx_SOURCES = tests/impl/qmtx.cpp tests/tests-main.cpp
-tests_impl_qmtx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qmtx_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_qmtx_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_qmtx_CPPFLAGS = -I$(top_srcdir)/src
-tests_impl_qm_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_qm_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_impl_qm_DEPENDENCIES = src/libfuxedo_internal.la
 
 clang-format:
