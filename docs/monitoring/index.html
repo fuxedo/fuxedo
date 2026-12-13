@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoring and tracing Fuxedo: MIB polling, USDT, DTrace, ProbeVue</title>
+<meta name="description" content="Monitor Fuxedo on any platform: TM_MIB polling like a Tuxedo SNMP agent, tmadmin views, ULOG and changetrace; trace with USDT probes and bpftrace on Linux, DTrace on Solaris, ProbeVue on AIX.">
+<meta name="keywords" content="Tuxedo monitoring, Tuxedo tracing, fuxedo observability, USDT probes, bpftrace Tuxedo, DTrace Tuxedo, ProbeVue AIX, TM_MIB monitoring, Tuxedo SNMP">
+<link rel="canonical" href="https://fuxedo.io/monitoring/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://fuxedo.io/monitoring/">
+<meta property="og:title" content="Monitoring and tracing Fuxedo">
+<meta property="og:description" content="Portable MIB-first monitoring plus native tracing: USDT/bpftrace on Linux, DTrace on Solaris, ProbeVue on AIX.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Monitoring and tracing Fuxedo">
+<meta name="twitter:description" content="MIB polling everywhere; USDT, DTrace, and ProbeVue recipes for tracing.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+  pre { background: #f5f3ec; border: 1px solid #c8c4b8; padding: 0.6em 0.8em; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">Monitoring that travels with the application</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
+<a href="/monitoring/">Monitoring</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>The portable layer</h2>
+
+<p>The monitoring API that works on every platform Fuxedo runs on is the
+same one Tuxedo estates already integrate with: the management
+information base. <code>.TMIB</code> and <code>tpadmcall()</code> expose
+servers, services, groups, queues, accessers, and transactions as FML32
+tables, pollable from any client, scriptable from Python:</p>
+
+<pre><code>import tuxedo as t
+
+mib = t.tpcall(".TMIB", {"TA_CLASS": "T_SERVER",
+                         "TA_OPERATION": "GET"}).data
+for name, state, rqdone in zip(mib["TA_SERVERNAME"], mib["TA_STATE"],
+                               mib["TA_RQDONE"]):
+    print(name, state, rqdone)</code></pre>
+
+<p>tmadmin gives the same picture interactively (<code>psr</code>,
+<code>psc</code>, <code>pq</code>, <code>printtrans</code>), ULOG
+collects the event stream, and <code>changetrace</code> turns tracing
+on and off per server without a restart. An external monitor polls the
+MIB on a schedule, raises on state changes, and charts the counters;
+this is the integration point Zabbix-style checks plug into, and it is
+identical on Linux, AIX, and Solaris.</p>
+
+<h2>Linux: USDT probes and bpftrace</h2>
+
+<p>The binaries carry USDT probes (provider <code>fuxedo</code>) at the
+ATMI boundary (<code>tpcall__entry</code>, <code>service__entry</code>,
+<code>tpreturn</code>, <code>qsend</code>, <code>qrecv</code>), the
+transaction manager (<code>tx__begin</code>, <code>tx__commit</code>,
+<code>tx__abort</code>, <code>tx__coordinate</code>), the XA boundary
+(<code>xa__prepare</code>, <code>xa__commit</code>,
+<code>xa__rollback</code>, <code>xa__recover</code>), the /Q resource
+manager (<code>qm__prepare</code>, <code>qm__commit</code>,
+<code>qm__rollback</code>, <code>qm__recover</code>, <code>qm__open</code>),
+and the domain gateway (<code>domain__branch</code>,
+<code>domain__txnctrl</code>). Attach without any configuration:</p>
+
+<pre><code># which services run, and how often
+bpftrace -e 'usdt::fuxedo:service__entry { @[str(arg0)] = count(); }'
+
+# transaction lifecycle, live
+bpftrace -e 'usdt::fuxedo:tx__begin, usdt::fuxedo:tx__commit,
+             usdt::fuxedo:tx__abort { printf("%s\n", probe); }'
+
+# call latency: pair the ATMI entry with the reply
+bpftrace -e 'usdt::fuxedo:tpcall__entry { @ts[tid] = nsecs; }
+  usdt::fuxedo:tpgetrply__return /@ts[tid]/ {
+    @usecs = hist((nsecs - @ts[tid]) / 1000); delete(@ts[tid]); }'</code></pre>
+
+<p>The probes cost one instruction when unattached, and the builds stay
+uprobe-friendly, so bpftrace can also anchor on any retained function
+symbol.</p>
+
+<h2>Solaris: DTrace</h2>
+
+<p>On Solaris the same tracepoints are reachable with the DTrace pid
+provider, no build support required: the public ATMI entry points are
+exported C symbols, and the USDT probe sites sit inside those same
+functions. While a domain runs:</p>
+
+<pre><code># service calls by name, like the bpftrace recipe
+dtrace -n 'pid$target::tpcall:entry { @[copyinstr(arg0)] = count(); }'
+
+# transaction lifecycle, live
+dtrace -n 'pid$target::tpbegin:entry, pid$target::tpcommit:entry,
+           pid$target::tpabort:entry { @[probefunc] = count(); }'
+
+# queue operations across the resource manager
+dtrace -n 'pid$target::tpenqueue:entry, pid$target::tpdequeue:entry {
+             @[probefunc] = count(); }'</code></pre>
+
+<p class="note">These recipes are written against the exported API
+symbols and are verified when the Solaris VM in the portability lab
+comes online; treat them as the starting point, not as pinned output.
+Static C++ helpers are mangled and excluded on purpose: the stable
+cross-platform boundary is the public API.</p>
+
+<h2>AIX: ProbeVue, nmon, errpt</h2>
+
+<p>AIX has no USDT, but ProbeVue traces user-space function entry and
+exit through its <code>uft</code> provider, and the same exported API
+symbols apply. For resource-level monitoring, nmon gives the CPU,
+memory, and IPC picture per process, and errpt surfaces the
+OS-visible failure log. The MIB polling layer from the first section
+works unchanged and remains the primary integration point.</p>
+
+<pre><code># vue script sketch: count service calls by process
+# (verified once the AIX VM lands)
+uselevent fuxprobe uft *1 tpcall:entry
+  when (uft_entry == 1)
+    printf("%s %d\n", execname, pid);
+end</code></pre>
+
+<h2>What to monitor</h2>
+
+<ul>
+<li><strong>Liveness and saturation.</strong> Server state and
+<code>TA_RQDONE</code> from the T_SERVER class, queue depth and
+<code># Done</code> counters, blocked clients in the T_CLIENT class.</li>
+<li><strong>Transaction health.</strong> Open and in-doubt transaction
+counts, TLOG utilization, heuristic records (any appearance of
+<code>heuristic__resolve</code> in a trace deserves an explanation).</li>
+<li><strong>Failure precursors.</strong> ULOG error lines per minute,
+reply-queue pressure, accesser slot headroom against
+<code>MAXACCESSERS</code>.</li>
+</ul>
+
+<p>For deeper failure-driven validation, the repository ships a
+reliability harness that runs a transactional workload under a seeded
+process killer and checks the ledger afterwards; it doubles as a
+profiling target for every recipe on this page.</p>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle.
+</footer>
+
+</div>
+</body>
+</html>
