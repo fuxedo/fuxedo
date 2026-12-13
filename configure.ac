@@ -182,6 +182,18 @@ AC_CACHE_CHECK(
     )
     CXX="$ac_save_CXX"
   ])
+# the AX check can pass without the TS library when only inline symbols
+# are referenced; gcc < 8 keeps the real implementation in -lstdc++fs
+AS_IF([test "x$ax_cv_cxx_have_libfilesystem" = xno], [
+  AC_MSG_CHECKING([whether -lstdc++fs provides the TS filesystem])
+  save_LIBS=$LIBS
+  LIBS="-lstdc++fs $LIBS"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM(
+    [[#include <experimental/filesystem>]],
+    [[std::experimental::filesystem::create_directories("/tmp/fux-fs-check");]])],
+    [AC_MSG_RESULT([yes])],
+    [AC_MSG_RESULT([no]); LIBS=$save_LIBS])
+])
  
 AC_SUBST([AM_CXXFLAGS])
 AC_SUBST([AM_LDFLAGS])
