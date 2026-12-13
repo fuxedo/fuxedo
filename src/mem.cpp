@@ -119,15 +119,19 @@ char *tpalloc(char *type, char *subtype, long size) {
     return nullptr;
   }
   auto mem = (tpmem *)malloc(sizeof(tpmem) + size);
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
   strncpy(mem->type, type, sizeof(mem->type));
 #pragma GCC diagnostic pop
+#endif
   if (subtype != nullptr) {
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-truncation"
     strncpy(mem->subtype, subtype, sizeof(mem->subtype));
 #pragma GCC diagnostic pop
+#endif
   } else {
     mem->subtype[0] = '\0';
   }
