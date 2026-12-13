@@ -2164,6 +2164,7 @@ TEMPLATE = """<!DOCTYPE html>
 <a href="/training/">Training</a>
 <a href="/api/">API</a>
 <a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
 <a href="/status/">Status</a>
 <a href="/faq/">FAQ</a>
 <a href="https://github.com/fuxedo/fuxedo">GitHub</a>
@@ -2383,6 +2384,7 @@ def write_index():
 <a href="/training/">Training</a>
 <a href="/api/">API</a>
 <a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
 <a href="/status/">Status</a>
 <a href="/faq/">FAQ</a>
 <a href="https://github.com/fuxedo/fuxedo">GitHub</a>
@@ -2453,7 +2455,7 @@ these pages keep the verified quirks and complete examples.</p>
 
 def write_sitemap():
     static = ["", "what-is-tuxedo/", "quickstart/", "migration/",
-              "training/", "status/", "faq/", "jolt/", "api/"]
+              "training/", "status/", "faq/", "jolt/", "salt/", "api/"]
     urls = [f"https://fuxedo.io/{p}" for p in static]
     urls += [f"https://fuxedo.io/api/{n}/"
              for names in [g[1] for g in GROUPS] for n in names]
