@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuxedo web services: wsloadcf, GWWS, and REST/JSON over Tuxedo services</title>
+<meta name="description" content="Expose Tuxedo services as REST endpoints and call external HTTP services from Tuxedo with Fuxedo: SALTDEPLOY configuration, wsloadcf, the GWWS gateway, JSON to FML32 mapping, and status code mapping.">
+<meta name="keywords" content="Oracle SALT alternative, SALTCONFIG, wsloadcf, GWWS, Tuxedo REST, Tuxedo web services, JSON FML32, Tuxedo HTTP gateway">
+<link rel="canonical" href="https://fuxedo.io/salt/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://fuxedo.io/salt/">
+<meta property="og:title" content="Fuxedo web services: wsloadcf, GWWS, REST/JSON">
+<meta property="og:description" content="SALTDEPLOY configuration, a GWWS gateway server, REST/JSON inbound and outbound, FML32 and STRING buffers.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Fuxedo web services with GWWS">
+<meta name="twitter:description" content="REST/JSON in both directions over a Tuxedo application: wsloadcf plus the GWWS gateway.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+  table.features { border-collapse: collapse; width: 100%; margin: 0.8em 0 1.4em; }
+  table.features td, table.features th { border: 1px solid #c8c4b8; padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+  table.features th { background: #f0ede4; }
+  table.codes { border-collapse: collapse; width: 100%; margin: 0.8em 0 1.4em; }
+  table.codes td, table.codes th { border: 1px solid #c8c4b8; padding: 0.3em 0.6em; text-align: left; vertical-align: top; }
+  table.codes th { background: #f0ede4; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">REST/JSON web services through GWWS, bidirectional</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>What is included</h2>
+
+<p>Fuxedo implements the SALT-style web services tier with a focus on
+REST/JSON. Two directions are covered. Inbound: HTTP requests become
+Tuxedo service calls, so existing services are exposed as REST endpoints
+without touching their code. Outbound: a locally advertised service name
+becomes an HTTP call to an external endpoint, so Tuxedo clients call web
+services the same way they call any other service.</p>
+
+<p>Configuration uses the SALT command names. <code>wsloadcf</code> reads a
+SALTDEPLOY document and writes the <code>SALTCONFIG</code> file;
+<code>wsunloadcf</code> prints it back. The <code>GWWS</code> server reads
+that file at boot. The SALTCONFIG uses the same magic-plus-text format as
+Fuxedo's TUXCONFIG and BDMCONFIG, so the tools stay small and the file
+remains inspectable.</p>
+
+<p>The HTTP stack is implemented in the Fuxedo tree with no new third-party
+dependencies: a strict HTTP/1.1 codec (Content-Length and chunked bodies,
+keep-alive, size limits), a strict JSON parser, and a JSON to FML32 mapping
+that resolves field names through the application's field tables.</p>
+
+<h2>Write the deploy file</h2>
+
+<p>A SALTDEPLOY document lists gateway instances. Each instance carries an
+inbound REST section with listener addresses and services, and an outbound
+REST section with the external endpoints. Save this as
+<code>deploy.xml</code>:</p>
+
+<pre><code>&lt;SALTDEPLOY&gt;
+&lt;Deployment&gt;
+&lt;WSGateway&gt;
+&lt;GWInstance id="GW1"&gt;
+  &lt;Inbound&gt;
+    &lt;HTTP&gt;
+      &lt;Network http="0.0.0.0:8080"/&gt;
+      &lt;Service name="deposit"&gt;
+        &lt;Method name="POST" service="DEPOSIT" inputbuffer="FML32"/&gt;
+        &lt;Method name="GET" service="DEPOSIT" inputbuffer="FML32"/&gt;
+      &lt;/Service&gt;
+      &lt;Service name="ping"&gt;
+        &lt;Method name="GET" service="PING" inputbuffer="STRING"/&gt;
+      &lt;/Service&gt;
+    &lt;/HTTP&gt;
+  &lt;/Inbound&gt;
+  &lt;Outbound&gt;
+    &lt;HTTP&gt;
+      &lt;Service name="EXTQUOTE" method="POST"
+               address="http://quotes.example.com/api"
+               outputbuffer="FML32" content-type="application/json"/&gt;
+    &lt;/HTTP&gt;
+  &lt;/Outbound&gt;
+&lt;/GWInstance&gt;
+&lt;/WSGateway&gt;
+&lt;/Deployment&gt;
+&lt;/SALTDEPLOY&gt;</code></pre>
+
+<p>The URL path is the <code>Service</code> name, and each <code>Method</code>
+maps an HTTP verb to a Tuxedo service plus its input buffer type. SOAP
+bindings are recognized in the document and refused with a clear error
+until that tier is implemented.</p>
+
+<h2>Load the configuration and boot</h2>
+
+<pre><code>export SALTCONFIG="$PWD/saltconfig"
+wsloadcf -y deploy.xml</code></pre>
+
+<p>Add the gateway server to UBBCONFIG. The <code>-i</code> option after
+<code>--</code> selects the GWInstance:</p>
+
+<pre><code>GWWS SRVGRP=APP SRVID=30 \
+    CLOPT="-A -- -i GW1"</code></pre>
+
+<p><code>SALTCONFIG</code> must be visible to the GWWS process, through the
+boot environment or the machine <code>ENVFILE</code>. Boot and shutdown use
+the usual <code>tmboot</code> and <code>tmshutdown</code>. GWWS listens
+during server initialization, so a successful boot means the endpoints are
+already accepting connections.</p>
+
+<h2>JSON and FML32</h2>
+
+<p>For <code>inputbuffer="FML32"</code>, POST and PUT requests carry a JSON
+object whose keys are field names. GET and DELETE take fields from the
+query string, and a repeated key becomes repeated occurrences. The mapping
+rules:</p>
+
+<ul>
+<li>Field names resolve through the application's field tables; an unknown
+name rejects the request with HTTP 400.</li>
+<li>Values coerce to the field's declared type: a string accepted by a
+numeric field is parsed, and a JSON number stored in a string field keeps
+its decimal form.</li>
+<li>JSON <code>true</code> and <code>false</code> map to "Y" and "N" in
+string fields, 1 and 0 in numeric fields.</li>
+<li><code>null</code> omits the field. An array becomes repeated
+occurrences of the field.</li>
+<li>A nested object becomes an embedded FML32 buffer, so an array of
+objects produces repeated nested buffers.</li>
+</ul>
+
+<p>The reply converts back the same way, with occurrences grouped into
+arrays and nested buffers recursed. <code>inputbuffer="STRING"</code>
+services receive the request body as-is and reply as plain text. Keep-alive
+is supported, so a client can send several requests over one connection.</p>
+
+<h2>Status codes</h2>
+
+<table class="codes">
+<tr><th>HTTP</th><th>Meaning</th></tr>
+<tr><td>200</td><td>Service returned TPSUCCESS; body is the reply buffer as
+JSON (or text for STRING).</td></tr>
+<tr><td>400</td><td>Malformed JSON, an unknown field name, or a value that
+does not fit the field type.</td></tr>
+<tr><td>404</td><td>No service is published at the path.</td></tr>
+<tr><td>405</td><td>The path exists but not for this verb; the
+<code>Allow</code> header lists the published verbs.</td></tr>
+<tr><td>500</td><td>The service returned TPFAIL. The body is an envelope
+that carries the application return code and the reply data:
+<code>{"rcode":42,"data":{...}}</code>.</td></tr>
+<tr><td>502</td><td>The service aborted, died, or failed at the platform
+level.</td></tr>
+<tr><td>503</td><td>The mapped service is not advertised.</td></tr>
+<tr><td>504</td><td>The call timed out.</td></tr>
+</table>
+
+<h2>Calling out</h2>
+
+<p>The outbound direction is a normal service. A client calls
+<code>EXTQUOTE</code> with an FML32 buffer; GWWS converts it to JSON, POSTs
+it to the configured address with the configured content type, and converts
+the JSON response back to FML32. The reply of a
+<code>outputbuffer="STRING"</code> service is the raw response body.</p>
+
+<pre><code>import tuxedo as t
+
+reply = t.tpcall("EXTQUOTE", {"SYMBOL": "FUX"}).data</code></pre>
+
+<p>An HTTP status of 400 or above becomes a service failure: the caller
+sees TPFAIL and the application return code carries the HTTP status. The
+external call uses one connection per request with a 30 second deadline for
+connecting and for the response.</p>
+
+<h2>Compatibility boundary</h2>
+
+<p>The goal is compatibility with the SALT configuration model and the
+operational commands, not with Oracle's gateway engine. The SALTCONFIG file
+format is Fuxedo's own text-embedding layout, so a binary SALTCONFIG from
+another implementation is not readable, and neither is the reverse.</p>
+
+<table class="features">
+<tr><th>Included</th><th>Not yet included</th></tr>
+<tr><td>REST inbound and outbound, JSON and STRING buffers</td><td>SOAP, WSDL, MTOM, and wsdlcvt</td></tr>
+<tr><td>SALTDEPLOY REST sections, wsloadcf, wsunloadcf</td><td>HTTPS endpoints, configurable certificates</td></tr>
+<tr><td>Keep-alive, chunked bodies, 64 KB head limit</td><td>TMMETADATA repository and reposservice hints</td></tr>
+<tr><td>Status mapping with the TPFAIL rcode envelope</td><td>WS-AT transaction propagation, WS-RM policy</td></tr>
+<tr><td>tpacall/tpgetrply multiplexing, one gateway thread</td><td>Redirects, proxies, gzip, connection reuse</td></tr>
+<tr><td>Boot and shutdown through tmadmin</td><td>wsadmin command surface</td></tr>
+</table>
+
+<h2>Run the tests</h2>
+
+<p>The gateway has unit coverage for the JSON, HTTP, and SALTDEPLOY layers
+plus an end-to-end suite that boots a domain with a GWWS instance and
+drives both directions through real HTTP:</p>
+
+<pre><code>./tests/impl/json
+./tests/impl/jsonfml
+./tests/impl/http
+./tests/impl/saltcfg
+make -C pytests check   # includes test_gwws.py</code></pre>
+
+<p>The suite covers POST and GET input, query string fields, nested FML32,
+STRING passthrough, the status mapping table, keep-alive reuse, the
+outbound round trip against a live HTTP server, and the wsloadcf to
+wsunloadcf round trip.</p>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle.
+</footer>
+
+</div>
+</body>
+</html>
