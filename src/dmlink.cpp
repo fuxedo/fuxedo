@@ -302,6 +302,7 @@ struct engine::conn {
   bool connecting = false;   // TCP connect in progress
   bool handshaking = false;  // TLS handshake in progress
   bool dialed = false;       // outbound connection
+  bool streaming = false;    // byte-stream protocol, no frame codec
 };
 
 engine::engine() {
@@ -348,7 +349,7 @@ void engine::drop(int fd) {
   }
 }
 
-int engine::listen(const std::string &host, uint16_t port) {
+int engine::listen(const std::string &host, uint16_t port, bool stream) {
   struct addrinfo hints = {}, *res = nullptr;
   hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
@@ -373,7 +374,7 @@ int engine::listen(const std::string &host, uint16_t port) {
   if (fd == -1) return -1;
   tune(fd);
   arm(fd);
-  listeners_.push_back(fd);
+  listeners_.emplace_back(fd, stream);
   if (fd > maxfd_) maxfd_ = fd;
   return fd;
 }
@@ -396,6 +397,17 @@ int engine::connect(const std::string &host, uint16_t port) {
     on_accept(fd);  // completed synchronously
   }
   return fd;
+}
+
+bool engine::send(int conn, const char *data, size_t n) {
+  if (conn < 0 || conn >= capacity_ ||
+      !(master_[conn / 8] & (1u << (conn % 8)))) {
+    return false;
+  }
+  auto &c = conns_[conn];
+  c.out.insert(c.out.end(), data, data + n);
+  update_wantwr(conn);
+  return true;
 }
 
 bool engine::queue(int fd, frame f) {
@@ -428,7 +440,13 @@ void engine::do_accept(int listener) {
     arm(fd);
     conns_[fd] = conn();
     if (fd > maxfd_) maxfd_ = fd;
-    if (sec_ != nullptr) {
+    auto l = std::find_if(listeners_.begin(), listeners_.end(),
+                          [&](auto &p) { return p.first == listener; });
+    conns_[fd].streaming = l != listeners_.end() && l->second;
+    if (conns_[fd].streaming) {
+      // byte-stream protocols speak from accept to close
+      if (on_accept) on_accept(fd);
+    } else if (sec_ != nullptr) {
       start_tls(fd, true);  // the handshake starts when data arrives
       update_wantwr(fd);
     } else if (on_accept) {
@@ -474,8 +492,8 @@ void engine::drain_wbio(int fd) {
 bool engine::flush_raw(int fd) {
   auto &c = conns_[fd];
   while (c.raw_off < c.raw_out.size()) {
-    ssize_t n = send(fd, c.raw_out.data() + c.raw_off,
-                     c.raw_out.size() - c.raw_off, MSG_NOSIGNAL);
+    ssize_t n = ::send(fd, c.raw_out.data() + c.raw_off,
+                       c.raw_out.size() - c.raw_off, MSG_NOSIGNAL);
     if (n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
       break;
     }
@@ -604,6 +622,14 @@ void engine::update_wantwr(int fd) {
 
 void engine::parse_frames(int fd) {
   auto &c = conns_[fd];
+  if (c.streaming) {
+    if (!c.in.empty() && on_data) {
+      std::vector<char> chunk;
+      chunk.swap(c.in);
+      on_data(fd, chunk.data(), chunk.size());
+    }
+    return;
+  }
   for (;;) {
     if (c.in.size() < 9) break;
     if (memcmp(c.in.data(), "FUX1", 4) != 0) {
@@ -665,8 +691,8 @@ void engine::do_write(int fd) {
     return;
   }
   while (c.out_off < c.out.size()) {
-    ssize_t n = send(fd, c.out.data() + c.out_off, c.out.size() - c.out_off,
-                     MSG_NOSIGNAL);
+    ssize_t n = ::send(fd, c.out.data() + c.out_off,
+                       c.out.size() - c.out_off, MSG_NOSIGNAL);
     if (n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
     if (n <= 0) {
       drop(fd);
@@ -707,8 +733,9 @@ void engine::poll(struct timeval *timeout) {
       int fd = static_cast<int>(i * kWordBits + j);
       if (fd > maxfd_) break;
       done++;
-      if (std::find(listeners_.begin(), listeners_.end(), fd) !=
-          listeners_.end()) {
+      auto l = std::find_if(listeners_.begin(), listeners_.end(),
+                            [&](auto &p) { return p.first == fd; });
+      if (l != listeners_.end()) {
         do_accept(fd);
       } else {
         auto &c = conns_[fd];

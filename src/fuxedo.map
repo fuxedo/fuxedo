@@ -62,6 +62,8 @@
     _qmadmin_main;
     _tmloadcf_main;
     _tmunloadcf_main;
+    _wsloadcf_main;
+    _wsunloadcf_main;
     _buildserver_main;
     _buildclient_main;
     _buildtms_main;
@@ -74,6 +76,7 @@
     _TMQFORWARD_main;
     _GWADM_main;
     _GWTDOMAIN_main;
+    _GWWS_main;
     _WSL_main;
     _JSL_main;
     _TMUSREVT_main;

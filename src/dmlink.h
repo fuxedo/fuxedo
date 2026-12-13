@@ -72,6 +72,9 @@ class engine {
  public:
   // Called with each complete inbound frame per connection key.
   std::function<void(int conn, frame)> on_frame;
+  // Stream listeners skip the frame codec: inbound plaintext bytes go
+  // straight to on_data (HTTP and similar byte-stream protocols).
+  std::function<void(int conn, const char *data, size_t n)> on_data;
   std::function<void(int conn)> on_accept;  // link up (handshake done)
   std::function<void(int conn)> on_close;
   // Decide whether a completed handshake is acceptable; `dialed` is
@@ -83,11 +86,12 @@ class engine {
   engine(const engine &) = delete;
   engine &operator=(const engine &) = delete;
 
-  int listen(const std::string &host, uint16_t port);
+  int listen(const std::string &host, uint16_t port, bool stream = false);
   int connect(const std::string &host, uint16_t port);
   void close(int conn);
   void cut(int conn);  // drop a connection immediately (protocol error)
   bool queue(int conn, frame f);  // frame out when writable; false = gone
+  bool send(int conn, const char *data, size_t n);  // raw stream bytes
 
   // TLS on all new connections; the security object must outlive the
   // engine and must not be reconfigured afterwards.
@@ -122,7 +126,7 @@ class engine {
   unsigned char *wantwr_ = nullptr;  // fds with pending outbound frames
   unsigned char *wrout_ = nullptr;   // select() write-set output copy
   size_t nbits_ = 0;
-  std::vector<int> listeners_;
+  std::vector<std::pair<int, bool>> listeners_;  // fd, stream mode
   security *sec_ = nullptr;
 };
 

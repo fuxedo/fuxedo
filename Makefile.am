@@ -36,6 +36,7 @@ fuxedo_sources = \
 	src/BBL.cpp \
 	src/JSL.cpp \
 	src/GWADM.cpp \
+	src/GWWS.cpp \
 	src/GWTDOMAIN.cpp \
 	src/TMQFORWARD.cpp \
 	src/TMQUEUE.cpp \
@@ -66,8 +67,11 @@ fuxedo_sources = \
 	src/fv16.cpp \
 	src/fv32.cpp \
 	src/getopt.cpp \
+	src/http.cpp \
 	src/ipc.cpp \
 	src/joltwire.cpp \
+	src/json.cpp \
+	src/jsonfml.cpp \
 	src/mem.cpp \
 	src/mib.cpp \
 	src/misc.cpp \
@@ -77,7 +81,10 @@ fuxedo_sources = \
 	src/qmadmin.cpp \
 	\
 	src/routing.cpp \
+	src/saltcfg.cpp \
 	src/server.cpp \
+	src/wsloadcf.cpp \
+	src/wsunloadcf.cpp \
 	src/tlog.cpp \
 	src/tmadmin.cpp \
 	src/tmboot.cpp \
@@ -135,11 +142,11 @@ bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 s
                src/tmipcrm \
                src/tmadmin \
                src/qmadmin \
-               src/tmloadcf src/tmunloadcf \
+               src/tmloadcf src/tmunloadcf src/wsloadcf src/wsunloadcf \
                src/buildserver src/buildclient src/buildtms \
                src/tmboot src/tmshutdown \
                src/BBL src/TMS src/TMS_QM src/TMQUEUE src/TMQFORWARD src/GWADM \
-               src/GWTDOMAIN src/WSL src/JSL src/TMUSREVT src/TMSYSEVT
+               src/GWTDOMAIN src/WSL src/JSL src/GWWS src/TMUSREVT src/TMSYSEVT
 
 src_qmadmin_SOURCES = src/toolwrapper.c
 src_qmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_qmadmin_main
@@ -224,6 +231,16 @@ src_GWTDOMAIN_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWTDOMAIN_main
 src_GWTDOMAIN_LDADD = src/libfuxedo.la
 src_GWTDOMAIN_DEPENDENCIES = src/libfuxedo.la
 
+src_wsloadcf_SOURCES = src/toolwrapper.c
+src_wsloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wsloadcf_main
+src_wsloadcf_LDADD = src/libfuxedo.la
+src_wsloadcf_DEPENDENCIES = src/libfuxedo.la
+
+src_wsunloadcf_SOURCES = src/toolwrapper.c
+src_wsunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wsunloadcf_main
+src_wsunloadcf_LDADD = src/libfuxedo.la
+src_wsunloadcf_DEPENDENCIES = src/libfuxedo.la
+
 src_WSL_SOURCES = src/toolwrapper.c
 src_WSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_WSL_main
 src_WSL_LDADD = src/libfuxedo.la
@@ -233,6 +250,11 @@ src_JSL_SOURCES = src/toolwrapper.c
 src_JSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_JSL_main
 src_JSL_LDADD = src/libfuxedo.la
 src_JSL_DEPENDENCIES = src/libfuxedo.la
+
+src_GWWS_SOURCES = src/toolwrapper.c
+src_GWWS_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWWS_main
+src_GWWS_LDADD = src/libfuxedo.la
+src_GWWS_DEPENDENCIES = src/libfuxedo.la
 
 src_tmadmin_SOURCES = src/toolwrapper.c
 src_tmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmadmin_main
@@ -377,7 +399,7 @@ fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env src/version.h
 
-TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/view16 tests/impl/endian
+TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/view16 tests/impl/endian tests/impl/json tests/impl/jsonfml tests/impl/http tests/impl/saltcfg
 check_PROGRAMS = $(TESTS)
 
 AM_TESTS_ENVIRONMENT = FUXEDO_SRCDIR=$(abs_top_srcdir) \
@@ -412,6 +434,18 @@ tests_compat_base64_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_impl_endian_SOURCES = tests/endian.cpp tests/tests-main.cpp
 tests_impl_endian_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_json_SOURCES = tests/impl/json.cpp tests/tests-main.cpp
+tests_impl_json_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_json_DEPENDENCIES = src/libfuxedo_internal.la
+tests_impl_jsonfml_SOURCES = tests/impl/jsonfml.cpp tests/tests-main.cpp
+tests_impl_jsonfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_jsonfml_DEPENDENCIES = src/libfuxedo_internal.la
+tests_impl_http_SOURCES = tests/impl/http.cpp tests/tests-main.cpp
+tests_impl_http_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_http_DEPENDENCIES = src/libfuxedo_internal.la
+tests_impl_saltcfg_SOURCES = tests/impl/saltcfg.cpp tests/tests-main.cpp
+tests_impl_saltcfg_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
+tests_impl_saltcfg_DEPENDENCIES = src/libfuxedo_internal.la
 tests_impl_ipcq_SOURCES = tests/impl/ipcq.cpp tests/tests-main.cpp
 tests_impl_ipcq_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) -ldl -lz -lzstd
 tests_impl_ipcq_DEPENDENCIES = src/libfuxedo_internal.la

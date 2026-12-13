@@ -141,6 +141,12 @@ workstation clients via WSL and WSNADDR over the same TLS.</td></tr>
 service repository, typed and nested FML32 fields, application failure replies,
 and transactions. The optional jolt.jar is enabled with --enable-jolt-java.
 See the <a href="/jolt/">Jolt guide</a>.</td></tr>
+<tr><td>Web services</td>
+<td>wsloadcf/wsunloadcf plus a GWWS gateway server: REST/JSON inbound
+(expose services as HTTP endpoints) and outbound (advertised names call
+external URLs), FML32 and STRING buffers, keep-alive, the SALTDEPLOY
+REST configuration model. SOAP bindings and HTTPS endpoints are the
+next increments.</td></tr>
 <tr><td>Observability</td>
 <td>ULOG, changetrace, printtrans, USDT probes (provider "fuxedo") at
 the ATMI, transaction, XA, /Q, and domain-wire boundaries, plus

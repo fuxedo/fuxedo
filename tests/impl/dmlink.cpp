@@ -157,3 +157,49 @@ TEST_CASE("link engine TLS echo and trust-on-first-use pins", "[dmlink]") {
   }
   REQUIRE(server_accepts == 0);
 }
+
+TEST_CASE("stream listeners deliver raw bytes without the frame codec",
+          "[dmlink]") {
+  fux::link::engine server;
+
+  int accepted = -1;
+  int closed = -1;
+  std::string received;
+  server.on_accept = [&](int fd) { accepted = fd; };
+  server.on_close = [&](int fd) { closed = fd; };
+  server.on_data = [&](int fd, const char *data, size_t n) {
+    received.append(data, n);
+    // echo back as raw stream bytes: no FUX1 framing on the wire
+    server.send(fd, data, n);
+  };
+
+  int l = server.listen("127.0.0.1", 0, /*stream=*/true);
+  REQUIRE(l != -1);
+  socklen_t al = sizeof(sockaddr_in);
+  sockaddr_in sa;
+  getsockname(l, reinterpret_cast<sockaddr *>(&sa), &al);
+
+  timeval slice{0, 1000};
+
+  // raw HTTP-ish bytes from a plain socket client
+  int raw = socket(AF_INET, SOCK_STREAM, 0);
+  REQUIRE(connect(raw, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) == 0);
+  const char *req = "GET / HTTP/1.1\r\n\r\n";
+  REQUIRE(::send(raw, req, strlen(req), 0) == static_cast<ssize_t>(strlen(req)));
+  for (int i = 0; i < 200 && received.empty(); i++) {
+    server.poll(&slice);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  CHECK(received == req);
+
+  char buf[64] = {};
+  ssize_t n = recv(raw, buf, sizeof(buf), MSG_DONTWAIT);
+  CHECK(n == -1);  // nothing queued without an explicit send()
+
+  close(raw);
+  for (int i = 0; i < 200 && closed == -1; i++) {
+    server.poll(&slice);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  CHECK(closed != -1);
+}
