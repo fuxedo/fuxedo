@@ -64,7 +64,10 @@ collects the event stream, and <code>changetrace</code> turns tracing
 on and off per server without a restart. An external monitor polls the
 MIB on a schedule, raises on state changes, and charts the counters;
 this is the integration point Zabbix-style checks plug into, and it is
-identical on Linux, AIX, and Solaris.</p>
+identical on Linux, AIX, and Solaris. A worked example,
+<a href="https://aivarsk.com/tuxedo-zabbix/">Monitoring Oracle Tuxedo
+with Zabbix</a>, builds templates, items, and triggers against the MIB
+on both Oracle Tuxedo and Fuxedo.</p>
 
 <h2>Linux: USDT probes and bpftrace</h2>
 
