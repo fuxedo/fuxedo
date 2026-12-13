@@ -3,7 +3,6 @@
 
 #include <catch.hpp>
 
-#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <string>

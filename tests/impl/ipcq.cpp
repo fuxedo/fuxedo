@@ -9,7 +9,6 @@
 #include <cstring>
 #include <thread>
 
-#include <filesystem>
 
 #include "../../src/ipc.h"
 #include "../../src/fs.h"
