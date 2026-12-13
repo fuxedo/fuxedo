@@ -15,6 +15,8 @@
 // unaffected. Strict ordering queues on top of per-fd sequence numbers
 // when someone needs it.
 
+#include "config.h"
+
 #include <signal.h>
 #include <sys/ioctl.h>
 #ifdef HAVE_SYS_FILIO_H
