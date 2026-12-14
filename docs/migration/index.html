@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Migrating from Oracle Tuxedo to Fuxedo - license cost, audits, and how the move works</title>
-<meta name="description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why Fuxedo is the brownfield exit ramp: same UBBCONFIG, same commands, same SysV mechanics, recompile and go.">
+<meta name="description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why one codebase builds and runs against both platforms: same UBBCONFIG, same commands, same SysV mechanics, TUXDIR decides.">
 <meta name="keywords" content="Oracle Tuxedo migration, Tuxedo license cost, Tuxedo alternative, leave Oracle Tuxedo, Tuxedo audit, brownfield migration, UBBCONFIG compatibility">
 <link rel="canonical" href="https://fuxedo.io/migration/">
 <link rel="stylesheet" href="/styles.css">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fuxedo.io/migration/">
 <meta property="og:title" content="Migrating from Oracle Tuxedo to Fuxedo - license cost, audits, and how the move works">
-<meta property="og:description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why Fuxedo is the brownfield exit ramp: same UBBCONFIG, same commands, same SysV mechanics, recompile and go.">
+<meta property="og:description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why one codebase builds and runs against both platforms: same UBBCONFIG, same commands, same SysV mechanics, TUXDIR decides.">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Migrating from Oracle Tuxedo to Fuxedo - license cost, audits, and how the move works">
-<meta name="twitter:description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why Fuxedo is the brownfield exit ramp: same UBBCONFIG, same commands, same SysV mechanics, recompile and go.">
+<meta name="twitter:description" content="Why teams look past Oracle Tuxedo: licensing cost, audit exposure, platform risk. How migration to Fuxedo works as a recompile, what matches at API, command, and System V IPC level, and why one codebase builds and runs against both platforms: same UBBCONFIG, same commands, same SysV mechanics, TUXDIR decides.">
 <style>
   .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
   .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
@@ -112,6 +112,29 @@ configuration format, and operational toolset run against both. A
 product shipped to on-prem customers can support Oracle Tuxedo and
 Fuxedo deployments from one source tree, and an in-house team can move
 a domain, or move it back, without code changes.</p>
+
+<h2>One codebase, two targets</h2>
+
+<p>The match at all three levels adds up to a property worth stating
+plainly: the same source tree compiles against both platforms. The
+headers keep the platform's names and signatures, buildserver and
+buildclient keep their flags, UBBCONFIG and DMCONFIG load unmodified.
+There is no conditional compilation, no parallel build system, no
+per-platform branch to maintain. Which middleware the binaries run
+against is decided by TUXDIR, not by the code.</p>
+
+<p>That turns the rollout into a business decision instead of a
+development project. Point CI and the test environment at Fuxedo and
+the non-production licenses stop being a line item today, while
+production stays where it is until your own test suite says otherwise.
+A domain moves when you choose, and moving it back is the same step in
+reverse. A vendor shipping to on-prem customers can build one release
+and support both platforms with it, per customer, without forking.</p>
+
+<p>Operations inherit the same property. Deployment playbooks, ULOG
+parsers, monitoring checks, and operator habits written for the
+platform keep working on Fuxedo, so testing the move, running the two
+side by side, and rolling back all stay cheap.</p>
 
 <h2>The brownfield exit ramp</h2>
 

@@ -45,6 +45,15 @@
 
 <h2>FAQ</h2>
 
+<p><strong>Can one codebase really build against both Oracle Tuxedo and
+Fuxedo?</strong> Yes, that is the point of the compatibility work. The
+same application source, field tables, UBBCONFIG, and build scripts
+compile and boot against either platform: the headers, build tools,
+and commands are the same, so the choice is made by TUXDIR at build
+and boot time. Teams run Oracle Tuxedo in production and Fuxedo in CI,
+or support both from one release, without a #ifdef. See <a
+href="/migration/">the migration notes</a>.</p>
+
 <p><strong>How does migrating from Oracle Tuxedo to Fuxedo compare with
 migrating to other middleware?</strong> It depends on what counts as
 the migration. Moving to Fuxedo is a rebuild: application source,
