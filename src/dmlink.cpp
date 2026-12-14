@@ -22,6 +22,24 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+// OpenSSL 1.0.2's SSL_CTX_check_private_key() rejects the freshly
+// generated EC identities on Solaris (its EC comparison is incomplete);
+// EVP_PKEY_cmp() answers the same question correctly there
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+static bool fux_key_matches(X509 *cert, EVP_PKEY *key) {
+  EVP_PKEY *pub = X509_get_pubkey(cert);
+  if (pub == nullptr) {
+    return false;
+  }
+  bool ok = EVP_PKEY_cmp(pub, key) == 1;
+  EVP_PKEY_free(pub);
+  return ok;
+}
+#define FUX_CHECK_KEY(ctx, cert, key) fux_key_matches(cert, key)
+#else
+#define FUX_CHECK_KEY(ctx, cert, key) (SSL_CTX_check_private_key(ctx) == 1)
+#endif
+
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
 // OpenSSL 1.0.2 (the Solaris system library) compatibility shims for
 // the 1.1 names: the generic methods and the notBefore/After getters
@@ -30,6 +48,8 @@
 #define TLS_client_method SSLv23_client_method
 #define X509_getm_notBefore X509_get_notBefore
 #define X509_getm_notAfter X509_get_notAfter
+
+
 static int fux_asn1_integer_set_uint64(ASN1_INTEGER *i, uint64_t v) {
   unsigned char b[8];
   for (int k = 0; k < 8; k++) {
@@ -249,10 +269,10 @@ security::security(const std::string &dir, const std::string &cn)
   if (server_ == nullptr || client_ == nullptr ||
       SSL_CTX_use_certificate(server_, cert) <= 0 ||
       SSL_CTX_use_PrivateKey(server_, key) <= 0 ||
-      SSL_CTX_check_private_key(server_) <= 0 ||
+      !FUX_CHECK_KEY(server_, cert, key) ||
       SSL_CTX_use_certificate(client_, cert) <= 0 ||
       SSL_CTX_use_PrivateKey(client_, key) <= 0 ||
-      SSL_CTX_check_private_key(client_) <= 0) {
+      !FUX_CHECK_KEY(client_, cert, key)) {
     EVP_PKEY_free(key);
     X509_free(cert);
     throw std::runtime_error("cannot set up TLS contexts");
