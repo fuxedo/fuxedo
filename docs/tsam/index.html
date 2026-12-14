@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSAM and TSAM Plus on Fuxedo: feature answers, gaps, and options</title>
+<meta name="description" content="How Oracle TSAM and TSAM Plus capabilities map to Fuxedo: per-call service metrics, alerting, system and transaction monitors, payload capture, dashboards, and the one real gap, call path tracing, with options.">
+<meta name="keywords" content="Oracle TSAM alternative, TSAM Plus, Tuxedo monitoring, Tuxedo call path tracing, Tuxedo metrics, Tuxedo alerting, Prometheus Tuxedo, Tuxedo payload capture">
+<link rel="canonical" href="https://fuxedo.io/tsam/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://fuxedo.io/tsam/">
+<meta property="og:title" content="TSAM and TSAM Plus on Fuxedo">
+<meta property="og:description" content="Feature-by-feature answers for TSAM on Fuxedo, the gaps, and the options, including how TSAM Plus call path tracing works.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="TSAM and TSAM Plus on Fuxedo">
+<meta name="twitter:description" content="What answers TSAM features on Fuxedo, what is missing, and the options.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+  table.features { border-collapse: collapse; width: 100%; margin: 0.8em 0 1.4em; }
+  table.features td, table.features th { border: 1px solid #c8c4b8; padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+  table.features th { background: #f0ede4; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">TSAM capabilities, answered piece by piece</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
+<a href="/monitoring/">Monitoring</a>
+<a href="/tsam/">TSAM</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>What TSAM is</h2>
+
+<p>Oracle TSAM (Tuxedo System and Application Monitor) and its lighter
+successor TSAM Plus watch a Tuxedo domain from the inside: an agent
+linked into every Tuxedo process collects per-call service metrics,
+follows a request across machines with call path tracing, captures
+payloads per policy, evaluates alerts in process, and pushes
+everything to a manager console with a real-time in-memory store
+(RTDB). Estates that bought it used it for two things: dashboards with
+history, and following one request across servers.</p>
+
+<p>Fuxedo answers most of that with pieces that already exist, plus
+two that are coming. The table goes feature by feature; the one
+capability without a full answer today is call path tracing, covered
+last with its options.</p>
+
+<h2>Feature by feature</h2>
+
+<table class="features">
+<tr><th>TSAM capability</th><th>The answer on Fuxedo</th></tr>
+<tr><td>Service metrics: elapsed, exec and CPU time per call, message
+size, queue wait, application return code</td>
+<td>The MIB exposes per-service counters and states to any poller;
+the USDT probes at <code>tpcall</code>/<code>tpacall</code>,
+<code>tpgetrply</code>, <code>service__entry</code>, and
+<code>tpreturn</code> produce per-call timings under bpftrace with
+the recipes on the <a href="/monitoring/">monitoring page</a>; the
+upcoming IPC monitor with a Prometheus exporter turns the same MIB
+counters into continuous metrics with history in Prometheus.
+Covered, with the exporter closing the gap between snapshots and
+history.</td></tr>
+<tr><td>Alerts on conditions (service slow, error rate, queue
+growth)</td>
+<td>Outboard, where alerting belongs: Zabbix triggers over the MIB
+(<a href="https://aivarsk.com/tuxedo-zabbix/">worked example</a>) or
+Prometheus Alertmanager rules once the exporter ships. The TSAM
+expression engine lives in every process; the Fuxedo answer is one
+rule engine outside the domain, watching the same tables.</td></tr>
+<tr><td>System, transaction, XA, and network monitors</td>
+<td>The same MIB classes (machines, groups, servers, clients,
+services, transactions), ULOG, and probes at the transaction, XA,
+/Q, and domain boundaries. The Prometheus exporter plans to cover
+the SysV IPC counters (queue depths, semaphore waits) that the MIB
+does not surface today.</td></tr>
+<tr><td>Payload capture per policy</td>
+<td>Deliberately not a platform feature: the FML32 view of a payload
+is application data, and capturing it from inside the middleware
+puts business records in operational storage. The answer is source
+level, which takes minutes: print the buffer at the service entry,
+or wrap services in a tuxedo-python decorator that logs the dict.
+For administration, <code>changetrace</code> already toggles
+tracing per server without a restart.</td></tr>
+<tr><td>Manager console and dashboards</td>
+<td>Zabbix, Grafana over Prometheus, or the lighter tuxmon agent,
+all polling the same MIB. The MIB is the console API, which is why
+one integration serves every dashboard.</td></tr>
+<tr><td>Call path tracing across servers and machines</td>
+<td><strong>The one real gap.</strong> See below.</td></tr>
+</table>
+
+<h2>How TSAM Plus call path tracing works</h2>
+
+<p>Reading the shipped agent (libtsam) shows the mechanics. Policies
+of several kinds (service, transaction, call path, network) live in a
+shared-memory segment every process maps, so enabling or changing a
+trace takes effect without a restart. The agent intercepts at the
+ATMI boundary inside each process, around the request and the reply,
+and records per hop: elapsed and exec time, CPU time, message size,
+queue wait, the application return code, and a call depth counter.
+Correlation comes from a call identity propagated with the request,
+so hops of one logical call chain together across servers and
+machines. Alerts are evaluated in the process that sees the data.
+Records move through a lock-reduced shared-memory buffer to the
+manager, where an HTTP data server feeds the real-time store.</p>
+
+<h2>Options for call path tracing on Fuxedo</h2>
+
+<p><strong>Live tracing, no history, works today.</strong> The bpftrace
+recipes pair <code>tpacall__entry</code> with
+<code>tpgetrply__return</code> and <code>service__entry</code> with
+<code>tpreturn</code>, so a single process walk is observable with
+timings the moment it happens. DTrace on Solaris traces the same
+exported entry points. What neither gives is a stored, queryable
+trace.</p>
+
+<p><strong>A built-in tracer is the realistic answer, and the
+substrate exists.</strong> Fuxedo already implements the 12c
+<code>tpsetcallinfo()</code>/<code>tpgetcallinfo()</code> pair and
+propagates the call blob through the dispatch path, so a request
+keeps its identity across hops. The trace points where an agent
+would sit are exactly the existing probe sites. An opt-in design:</p>
+
+<ul>
+<li>configuration in <code>*SERVICES</code> or a runtime MIB update,
+so tracing starts per service without a restart, the way TSAM
+policies do;</li>
+<li>each traced call emits one span per hop (call identity, parent,
+service, server, group, depth, start and end time, return value,
+error) as JSON lines to a per-process file under the ULOG
+directory;</li>
+<li>cost near zero when off, one flag check at the probe sites;</li>
+<li>a small reader merges the per-process files into a trace view,
+or ships them to whatever store the estate already runs.</li>
+</ul>
+
+<p>Cross-machine chains would additionally need GWTDOMAIN links to
+carry the call identity, which is a contained change on top of the
+same propagation.</p>
+
+<h2>Bottom line</h2>
+
+<p>TSAM's monitoring is answered by the MIB, its dashboards by
+Zabbix, Grafana, Prometheus, and tuxmon, its alerts by outboard rule
+engines, and payload capture by a few lines at the service. Call path
+tracing is the capability worth building, the correlation machinery
+for it already exists in the CALL_INFO implementation, and the design
+above is the shape it should take.</p>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle.
+</footer>
+
+</div>
+</body>
+</html>
