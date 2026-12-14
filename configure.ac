@@ -86,6 +86,10 @@ AS_IF([test -n "$PKG_CONFIG" && $PKG_CONFIG --exists libssl libcrypto 2>/dev/nul
   OPENSSL_CFLAGS=`$PKG_CONFIG --cflags libssl libcrypto 2>/dev/null`
   OPENSSL_LIBS=`$PKG_CONFIG --libs libssl libcrypto 2>/dev/null`
   AM_CXXFLAGS="$AM_CXXFLAGS $OPENSSL_CFLAGS"
+  # configure's own link probes (static OpenSSL test below) compile
+  # against CPPFLAGS, not AM_CXXFLAGS; a multi-version system picks the
+  # wrong headers otherwise
+  CPPFLAGS="$CPPFLAGS $OPENSSL_CFLAGS"
   openssl_libdir=`$PKG_CONFIG --variable=libdir libcrypto 2>/dev/null`
 ])
 AS_IF([test -z "$OPENSSL_LIBS"], [
