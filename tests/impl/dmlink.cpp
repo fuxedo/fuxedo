@@ -19,8 +19,14 @@ static void check_socket_options(int fd) {
     int expected;
   } checks[] = {{IPPROTO_TCP, TCP_NODELAY, 1},
                 {SOL_SOCKET, SO_KEEPALIVE, 1},
+#if defined(__linux__) || defined(_AIX)
+                // Linux and AIX expose the keepalive pacing in seconds;
+                // Solaris only has TCP_KEEPALIVE_THRESHOLD in milliseconds
+                // (set in set_socket_options, not readable back portably)
                 {IPPROTO_TCP, TCP_KEEPIDLE, 60},
-                {IPPROTO_TCP, TCP_KEEPINTVL, 60}};
+                {IPPROTO_TCP, TCP_KEEPINTVL, 60},
+#endif
+  };
   for (auto &check : checks) {
     int value = 0;
     socklen_t size = sizeof(value);
