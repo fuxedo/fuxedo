@@ -6,6 +6,20 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- SALT-style web services: wsloadcf and wsunloadcf build a SALTCONFIG
+  from a SALTDEPLOY XML file, and GWWS serves advertised services as
+  REST/JSON endpoints over HTTP/1.1 as well as calls out to REST
+  services advertised into the application.
+- A reliability harness (reliability/) runs a transactional workload
+  under a seeded process killer and checks the ledger afterwards;
+  overnight.sh repeats it for long soaks.
+- Solaris 11.4 x86-64 builds and passes the full suite with the system
+  toolchain: a POSIX filesystem shim with three-way backend detection,
+  fcntl queue-folder locks, OpenSSL 1.0.2 API shims with a clear TLS
+  gate, and link TLS against a source-built OpenSSL 1.1.
+- AIX 7.2 toolchain support: -pthread for the toolbox gcc threading
+  headers, the 64-bit ABI via -maix64, a getopt.h probe, HOST_AIX
+  build conditionals (clara as a plain -I; no -rpath).
 - tmadmin supports default settings, echo/verbose modes, TLOG device lifecycle
   commands, and aborttrans/committrans with real transaction outcomes.
 - FML32 supports embedded VIEW32 fields with flat storage, conversion,
@@ -20,6 +34,14 @@ All notable changes to Fuxedo are documented here. The format follows
   conversion through the same engine as FML32.
 
 ### Fixed
+- The fml32 and expr compat tests take FUXEDO_TUX_COMPAT from the build
+  rather than from config.h arriving through fs.h include order; a
+  silently skipped include had flipped every strict 22.x branch to
+  tolerant while CI stayed green.
+- fml32: tpimport with a NULL target on 22.x is pinned to the contract
+  (the buffer exists, holds the data, and reports at least the content
+  length) instead of an assumed size; measured on 22.1, the allocation
+  follows an internal growth policy.
 - MIB GET and GETNEXT support the documented filter keys for server, client,
   queue, service, service-group, message, and group records. Offline .TMIB
   reads paginate without silently truncating a full reply buffer.
