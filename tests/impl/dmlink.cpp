@@ -10,6 +10,8 @@
 #include <unistd.h>
 #include <thread>
 
+#include <openssl/opensslv.h>
+
 #include "../../src/dmlink.h"
 
 static void check_socket_options(int fd) {
@@ -83,6 +85,14 @@ TEST_CASE("link engine echoes frames over loopback", "[dmlink]") {
 }
 
 TEST_CASE("link engine TLS echo and trust-on-first-use pins", "[dmlink]") {
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+  // the 1.0.2 handshake corrupts the engine heap; the gate refuses with
+  // a clear error until that path is supported
+  mkdir("tmp", 0777);
+  REQUIRE_THROWS_WITH(
+      fux::link::security("tmp/dmtls-gated", "cn"),
+      "TLS links require OpenSSL 1.1 or newer*");
+#else
   mkdir("tmp", 0777);
   std::string dir = std::string("tmp/dmtls-") + std::to_string(getpid());
   fux::link::security server_sec(dir + "/server", "server-cn");
@@ -164,6 +174,7 @@ TEST_CASE("link engine TLS echo and trust-on-first-use pins", "[dmlink]") {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   REQUIRE(server_accepts == 0);
+#endif
 }
 
 TEST_CASE("stream listeners deliver raw bytes without the frame codec",

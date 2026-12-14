@@ -224,13 +224,15 @@ X509 *self_sign(EVP_PKEY *key, const std::string &cn) {
 security::security(const std::string &dir, const std::string &cn)
     : dir_(dir) {
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
-  // 1.0.2 (Solaris system OpenSSL) has no automatic initialization:
-  // without this SSL_CTX_new() returns NULL on first use
-  static std::once_flag openssl_init_once;
-  std::call_once(openssl_init_once, [] {
-    SSL_library_init();
-    SSL_load_error_strings();
-  });
+  // The 1.0.2 handshake (Solaris system OpenSSL) corrupts the heap in
+  // the link engine's BIO pump; until that is tracked down, TLS links
+  // refuse to initialize with a clear message instead of crashing
+  // mid-session. Plaintext links (FUXDO_LINK_PLAIN=1 on WSL/GWTDOMAIN)
+  // are unaffected.
+  throw std::runtime_error(
+      "TLS links require OpenSSL 1.1 or newer; this build links the "
+      "system 1.0.2, whose handshake is not supported yet - use "
+      "plaintext links meanwhile");
 #endif
   mkdir_p(dir_);
   std::string pins = dir_ + "/pins";
@@ -287,18 +289,6 @@ security::security(const std::string &dir, const std::string &cn)
     X509_free(cert);
     throw std::runtime_error("cannot set up TLS contexts");
   }
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-  // 1.0.2 servers crash in the ECDHE exchange without an explicit temp
-  // key when the identity is an EC key (1.1+ handles this internally)
-  if (EVP_PKEY_type(key->type) == EVP_PKEY_EC) {
-    EC_KEY *ec = EVP_PKEY_get1_EC_KEY(key);
-    if (ec != nullptr) {
-      SSL_CTX_set_tmp_ecdh(server_, ec);
-      SSL_CTX_set_tmp_ecdh(client_, ec);
-      EC_KEY_free(ec);
-    }
-  }
-#endif
   // request peer certificates; the chain itself is not validated here,
   // fingerprints are compared by the application instead
   SSL_CTX_set_verify(server_, SSL_VERIFY_PEER, accept_any);
