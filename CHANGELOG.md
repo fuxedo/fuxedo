@@ -34,6 +34,9 @@ All notable changes to Fuxedo are documented here. The format follows
   conversion through the same engine as FML32.
 
 ### Fixed
+- GWWS builds on AIX: FIONBIO is a wide constant there and suseconds_t is
+  32-bit, so the nonblocking-ioctl and connect-deadline timeval setup need
+  explicit casts.
 - The fml32 and expr compat tests take FUXEDO_TUX_COMPAT from the build
   rather than from config.h arriving through fs.h include order; a
   silently skipped include had flipped every strict 22.x branch to

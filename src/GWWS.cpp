@@ -403,10 +403,10 @@ int http_call(const fux::salt::rest_oservice &os, const std::string &body,
     }
     // connect under a deadline: nonblocking, then poll for writability
     int one = 1;
-    ioctl(fd, FIONBIO, &one);
+    ioctl(fd, static_cast<int>(FIONBIO), &one);
     if (connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) {
       one = 0;
-      ioctl(fd, FIONBIO, &one);
+      ioctl(fd, static_cast<int>(FIONBIO), &one);
       break;
     }
     if (errno != EINPROGRESS) {
@@ -427,7 +427,7 @@ int http_call(const fux::salt::rest_oservice &os, const std::string &body,
     socklen_t l = sizeof(soerr);
     getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &l);
     one = 0;
-    ioctl(fd, FIONBIO, &one);
+    ioctl(fd, static_cast<int>(FIONBIO), &one);
     if (soerr != 0) {
       close(fd);
       fd = -1;
@@ -477,8 +477,8 @@ int http_call(const fux::salt::rest_oservice &os, const std::string &body,
     fd_set rset;
     FD_ZERO(&rset);
     FD_SET(fd, &rset);
-    timeval tv{static_cast<long>(left / 1000),
-               static_cast<long>((left % 1000) * 1000)};
+    timeval tv{static_cast<time_t>(left / 1000),
+               static_cast<suseconds_t>((left % 1000) * 1000)};
     int ready = select(fd + 1, &rset, nullptr, nullptr, &tv);
     if (ready == -1 && errno == EINTR) {
       continue;
