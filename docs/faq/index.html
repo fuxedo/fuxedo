@@ -81,7 +81,7 @@ Corporation; Fuxedo is not affiliated with or endorsed by Oracle.</p>
 <p><strong>Is it production ready?</strong> For development and testing,
 yes, today. The compatibility suite runs against Oracle Tuxedo 12.2.2
 and 22.1 in CI on every commit; the gap list on the <a
-href="/status/">status page</a> is kept honest. For your production
+href="/status/">status page</a> is explicit. For your production
 decision, run your own test suite against it: that is what it is built
 for.</p>
 
@@ -90,12 +90,9 @@ programs cannot observe: /Q stores messages as files in folders instead
 of a binary queue device, FML32 buffers skip the index section, wire
 bytes inside the IPC queues are Fuxedo's own. Everything an application
 or an administrator can see is pinned to the Oracle behavior, with one
-deliberate improvement: a busy system does not degrade under the
-one-second full-queue retry - the blocking send cadence is 100
-milliseconds (FUX_SEND_CADENCE_MS restores 1000 for exact
-strace-level comparisons), so the latency steps that collapse
-production estates stay at 100 ms instead of compounding in whole
-seconds.</p>
+deliberate difference: when a queue fills, the blocking send retries
+every 100 milliseconds instead of the platform's once-a-second cadence
+(FUX_SEND_CADENCE_MS restores 1000 for strace-level comparisons).</p>
 
 <p><strong>My Oracle_XA servers fail to boot with permission errors, but the
 database credentials are right. What is it?</strong> The

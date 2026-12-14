@@ -70,7 +70,7 @@ tmunloadcf, tmboot, tmshutdown, tmadmin, qmadmin, ud32 and friends, same
 flags and formats), and the <strong>System V IPC mechanics</strong> (the
 same message queues, shared memory, and semaphores, used the way Tuxedo
 uses them). If your application runs on Tuxedo, migration is a recompile
-away, and no new behavior surprises come with it.</p>
+away.</p>
 
 <p>The name is a wordplay on &ldquo;free&rdquo; and Tuxedo, and on the
 <a href="https://www.stuckeyandmurray.com/fuxedo/About.html">fuxedo</a>
@@ -94,14 +94,12 @@ the same functions with the same semantics, so application source
 compiles and behaves the same. Internal details that programs cannot
 observe, such as buffer indexes, are free to differ.</p>
 
-<p><strong>Command level.</strong> The administrator&rsquo;s toolbox
-keeps its manuals: tmloadcf loads the configuration, tmboot boots it,
-tmshutdown stops it, tmadmin inspects the bulletin board and flips
-services at runtime, qmadmin runs the queues, crdl and crlog manage the
-transaction log, dmadmin runs the gateways, and tmunloadcf prints the
-configuration back. Scripts written for Tuxedo keep working, and so do
-the specialists: the Tuxedo hiring pool and the manuals on the shelf
-transfer without retraining.</p>
+<p><strong>Command level.</strong> tmloadcf loads the configuration,
+tmboot boots it, tmshutdown stops it, tmadmin inspects the bulletin
+board and flips services at runtime, qmadmin runs the queues, crdl and
+crlog manage the transaction log, dmadmin runs the gateways, and
+tmunloadcf prints the configuration back. Scripts written for Tuxedo
+keep working.</p>
 
 <p><strong>System V IPC level.</strong> Servers serve from blocking
 msgrcv() on System V queues, MSSQ sets share one queue among several
@@ -115,11 +113,11 @@ Fuxedo, so deployments can mix the two, or move back and forth, without
 code changes.</p>
 
 <p><strong>No surprises, one improvement.</strong> Where a behavior is
-observable, it matches; where internals can differ without being seen,
-they may (queue storage is folders and files, wire bytes inside the IPC
-queues are our own). The one deliberate deviation: calls do not degrade
-the way a full queue under a one-second retry would let them, so a busy
-system keeps answering.</p>
+observable, it matches; internals that programs cannot see may differ
+(queue storage is folders and files, wire bytes inside the IPC queues
+are our own). The one deliberate deviation: expired deadlines are
+noticed by a one-second watchdog instead of the platform's ten-second
+scan, so a timed-out call returns within about a second of its limit.</p>
 
 <h2>Design ideas</h2>
 
@@ -150,9 +148,12 @@ grows.</p>
 
 <p><strong>Scriptable from Python.</strong> The
 <a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> bindings
-run unchanged on top: servers, clients, the MIB administration calls, and
-the demo applications from the book
-<em>Modernizing Oracle Tuxedo Applications with Python</em>. Write a
+run unchanged on top: servers, clients, the MIB administration calls,
+FML32 buffers as dicts, /Q queues, multithreaded servers. The same
+module runs against Oracle Tuxedo 12.x and 22.1. It is the basis of
+the book
+<em>Modernizing Oracle Tuxedo Applications with Python</em> and its
+demonstration applications. Write a
 Tuxedo server as a Python class, advertise it with tpadvertise, boot it
 with tmboot.</p>
 
@@ -209,16 +210,6 @@ link TLS works against a source-built OpenSSL 1.1.</li>
 <li>AIX 7.2 on POWER8: bring-up in the portability lab.</li>
 </ul>
 
-<p><strong>Python bindings.</strong>
-<a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> wraps the
-whole XATMI API for Python 3: tpcall, tpacall, tpgetrply, tpbegin,
-tpenqueue, tpdequeue, tpadvertise, tpadmcall, FML32 buffers as dicts, /Q
-queues, and multithreaded servers. The same module runs against Oracle
-Tuxedo 12.x and 22.1, so code written on it is portable across both.
-It is the basis of the book
-<em>Modernizing Oracle Tuxedo Applications with Python</em> and its
-demonstration applications.</p>
-
 <p><strong>Training.</strong> The author of the bindings and the book
 runs <a href="https://aivarsk.com/tuxedo-training/">hands-on Oracle
 Tuxedo training</a> for developers and administrators: two or three
@@ -241,9 +232,9 @@ Packt book <em>Modernizing Oracle Tuxedo Applications with Python</em>
 and of the tuxedo-python bindings, technical reviewer of Packt's
 <em>Getting Started with Oracle Tuxedo</em>, with close to two decades
 of running C++ Tuxedo applications in production, and years on the
-Oracle Tuxedo customer advisory board. The compatibility suite runs unmodified against Oracle Tuxedo
-12.2.2 and 22.1 in continuous integration, on every commit, so the API
-claims stay verified rather than aspirational.</p>
+Oracle Tuxedo customer advisory board. The compatibility suite runs unmodified
+against Oracle Tuxedo 12.2.2 and 22.1 in continuous integration, on every
+commit, so the API claims stay verified.</p>
 
 <p><a href="https://github.com/fuxedo/fuxedo"><img
 src="https://img.shields.io/github/stars/fuxedo/fuxedo?style=flat"
@@ -251,7 +242,7 @@ alt="GitHub stars"> <img
 src="https://img.shields.io/github/last-commit/fuxedo/fuxedo?style=flat"
 alt="last commit"></a></p>
 
-<p>The honest status, the gap list, and what is next live on the
+<p>The status, the gap list, and what is next live on the
 <a href="/status/">status page</a>.</p>
 
 <h2>Commercial</h2>
