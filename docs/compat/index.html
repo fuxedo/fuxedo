@@ -107,20 +107,24 @@ window) and rebuild the spaces with qmadmin.</td></tr>
 unsolicited messages; the subscription database is Oracle-compatible
 on disk.</td></tr>
 
-<tr><td>/WS workstation clients</td><td class="carry">unchanged</td>
-<td>Existing WSNADDR clients connect to WSL unmodified; the workstation
-wire protocol is compatible. Links are TLS with trust-on-first-use
-pins, the no-configuration equivalent of the platform's link-level
-encryption.</td></tr>
+<tr><td>/WS workstation clients</td><td class="carry">recompile</td>
+<td>Client source and the WSNADDR configuration carry over; the client
+recompiles against fuxedo and connects to WSL. The workstation wire
+protocol is fuxedo's own framing over TLS, not Oracle's /WS protocol,
+so binaries compiled against the platform's workstation library do not
+interoperate in either direction. Consequence: recompile the clients
+with the application, which the migration does anyway.</td></tr>
 
-<tr><td>Java and Jolt</td><td class="carry">unchanged for core clients</td>
-<td>Unmodified bea.jolt clients (jolt.jar) open sessions, make
-synchronous calls with typed and nested FML32, and propagate
-transactions over JSL/TLS; the service repository gates exposure the
-same way. Gap: session pools and event delivery are the next
-increments. Consequence: client code written against
-SessionPoolManager opens single sessions instead, or waits for the
-roadmap item.</td></tr>
+<tr><td>Java and Jolt</td><td class="carry">recompile</td>
+<td>Java client code written against the bea.jolt API compiles against
+fuxedo's jolt.jar and runs over JSL/TLS with typed and nested FML32,
+a whitelisting service repository, and transactions. The transport is
+fuxedo's own name-based protocol over JSL, not Oracle's Jolt wire
+protocol, so neither jar interoperates across stacks. Gap: session
+pools and event delivery are the next increments. Consequence:
+client code written against SessionPoolManager opens single sessions
+instead, or waits for the roadmap item, and both ends of a link are
+recompiled together.</td></tr>
 
 <tr><td>Domains</td><td class="carry">unchanged</td>
 <td>dmconfig loads, GWTDOMAIN links carry application traffic and
