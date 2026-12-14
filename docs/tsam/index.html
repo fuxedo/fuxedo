@@ -105,63 +105,21 @@ one integration serves every dashboard.</td></tr>
 <td><strong>The one real gap.</strong> See below.</td></tr>
 </table>
 
-<h2>How TSAM Plus call path tracing works</h2>
+<h2>The gap: call path tracing</h2>
 
-<p>Reading the shipped agent (libtsam) shows the mechanics. Policies
-of several kinds (service, transaction, call path, network) live in a
-shared-memory segment every process maps, so enabling or changing a
-trace takes effect without a restart. The agent intercepts at the
-ATMI boundary inside each process, around the request and the reply,
-and records per hop: elapsed and exec time, CPU time, message size,
-queue wait, the application return code, and a call depth counter.
-Correlation comes from a call identity propagated with the request,
-so hops of one logical call chain together across servers and
-machines. Alerts are evaluated in the process that sees the data.
-Records move through a lock-reduced shared-memory buffer to the
-manager, where an HTTP data server feeds the real-time store.</p>
-
-<h2>Options for call path tracing on Fuxedo</h2>
-
-<p><strong>Live tracing, no history, works today.</strong> The bpftrace
-recipes pair <code>tpacall__entry</code> with
-<code>tpgetrply__return</code> and <code>service__entry</code> with
-<code>tpreturn</code>, so a single process walk is observable with
-timings the moment it happens. DTrace on Solaris traces the same
-exported entry points. What neither gives is a stored, queryable
-trace.</p>
-
-<p><strong>A built-in tracer is the realistic answer, and the
-substrate exists.</strong> Fuxedo already implements the 12c
-<code>tpsetcallinfo()</code>/<code>tpgetcallinfo()</code> pair and
-propagates the call blob through the dispatch path, so a request
-keeps its identity across hops. The trace points where an agent
-would sit are exactly the existing probe sites. An opt-in design:</p>
-
-<ul>
-<li>configuration in <code>*SERVICES</code> or a runtime MIB update,
-so tracing starts per service without a restart, the way TSAM
-policies do;</li>
-<li>each traced call emits one span per hop (call identity, parent,
-service, server, group, depth, start and end time, return value,
-error) as JSON lines to a per-process file under the ULOG
-directory;</li>
-<li>cost near zero when off, one flag check at the probe sites;</li>
-<li>a small reader merges the per-process files into a trace view,
-or ships them to whatever store the estate already runs.</li>
-</ul>
-
-<p>Cross-machine chains would additionally need GWTDOMAIN links to
-carry the call identity, which is a contained change on top of the
-same propagation.</p>
+<p>Following one request across servers and machines, with per-hop
+timings, in a stored and queryable form, is the piece Fuxedo does not
+answer today. Live observation covers single processes well (the
+bpftrace and DTrace recipes), and call correlation exists in the
+runtime, but there is no built-in cross-server trace store. It is a
+known gap and the active design topic.</p>
 
 <h2>Bottom line</h2>
 
 <p>TSAM's monitoring is answered by the MIB, its dashboards by
 Zabbix, Grafana, Prometheus, and tuxmon, its alerts by outboard rule
 engines, and payload capture by a few lines at the service. Call path
-tracing is the capability worth building, the correlation machinery
-for it already exists in the CALL_INFO implementation, and the design
-above is the shape it should take.</p>
+tracing is the one admitted gap.</p>
 
 <footer>
 Fuxedo is released under the <a
