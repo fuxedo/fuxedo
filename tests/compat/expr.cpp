@@ -9,7 +9,7 @@
 #include <cstring>
 
 #ifdef FUXEDO_TUX_COMPAT
-#include "compat.h"
+#include "../../src/compat.h"
 #endif
 
 #include "misc.h"
