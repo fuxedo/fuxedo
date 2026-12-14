@@ -52,12 +52,10 @@
 
 <p>Fuxedo is measured by one question: what keeps working without
 changing your code, configs, and client libraries. Every row below is
-graded on that axis and only that axis. A native alternative API is
-not a replacement for a Tuxedo feature; adopting it means rewriting
-working code, and rewrites belong in a different column. When this
-scorecard is compared against any other implementation, apply the same
-three states there, or the comparison mixes brownfield carry-over with
-greenfield features and says nothing about either.</p>
+graded on that axis. A native alternative API is not a replacement
+for a Tuxedo feature from this starting point; adopting it means
+rewriting working code, which shows up below as the migration
+consequence it is.</p>
 
 <p>Three states: <strong>unchanged</strong> means the artifacts
 themselves carry over, including wire protocols and config files, with
@@ -184,12 +182,13 @@ with COBOL servers asks.</td></tr>
 <h2>Reading this against anything else</h2>
 
 <p>Every cell above was graded with carry-over in mind, and the same
-ruler applies in both directions. When an implementation answers a
-row with a native package instead of compatibility, the honest entry
-for that row is the rewrite it implies: new client code, new config
-format, new operational runbooks. That is a legitimate choice, and
-also a different column. Keeping the columns separate is what makes a
-comparison true.</p>
+ruler can be applied to any migration proposal. Where an answer to a
+row is a native package instead of compatibility, the entry that
+matters for an existing estate is the rewrite that package implies:
+new client code, new config format, new operational runbooks. Estates
+choosing that path gain the new platform's capabilities and budget for
+the rewrite; estates choosing carry-over gain the recompile. The
+scorecard is only the first column.</p>
 
 <footer>
 Fuxedo is released under the <a
