@@ -126,10 +126,13 @@ client code written against SessionPoolManager opens single sessions
 instead, or waits for the roadmap item, and both ends of a link are
 recompiled together.</td></tr>
 
-<tr><td>Domains</td><td class="carry">unchanged</td>
-<td>dmconfig loads, GWTDOMAIN links carry application traffic and
-two-phase branches across machines, dmadmin and DMTLOG administer and
-recover them.</td></tr>
+<tr><td>Domains</td><td class="carry">unchanged configs</td>
+<td>dmconfig loads and GWTDOMAIN links carry application traffic and
+two-phase branches across machines, with dmadmin and DMTLOG. The
+domain link is fuxedo's own protocol over TLS with trust-on-first-use
+pins, not Oracle's GWTDOMAIN wire, so a link is fuxedo-to-fuxedo.
+Consequence: a mixed estate consolidates per link during cutover, the
+same way it does for workstation and Jolt traffic.</td></tr>
 
 <tr><td>XA resources</td><td class="carry">recompile</td>
 <td>buildtms links the same resource-manager libraries (Oracle
