@@ -16,6 +16,12 @@ case "$tuxedo_compat" in
 esac
 AC_DEFINE_UNQUOTED([FUXEDO_TUX_COMPAT], [$tuxedo_compat_num],
   [Oracle Tuxedo generation emulated by this build: 121 or 221])
+# the compat tests branch on this at compile time; give it to them as a
+# flag too so they do not depend on config.h reaching the TU through an
+# unrelated header (a silently skipped include once flipped them all to
+# the tolerant branches)
+FUXEDO_TUX_COMPAT_NUM=$tuxedo_compat_num
+AC_SUBST([FUXEDO_TUX_COMPAT_NUM])
 
 AM_INIT_AUTOMAKE([-Wall subdir-objects foreign nostdinc])
 # the version follows the git tag in a checkout; the AC_INIT value is
@@ -65,7 +71,7 @@ AX_CXX_COMPILE_STDCXX_17(ext, mandatory)
 
 # Keep frame pointers so uprobe-based tracers can walk stacks; the ATMI
 # boundary is IPC-bound, the register cost is not measurable here.
-AM_CXXFLAGS="$AM_CXXFLAGS -fno-omit-frame-pointer"
+FUX_CXXFLAGS="$FUX_CXXFLAGS -fno-omit-frame-pointer"
 
 AC_ARG_VAR([OPENSSL_STATIC_LIBDIR],
   [directory with the static OpenSSL archives when the system has none])
@@ -85,7 +91,7 @@ OPENSSL_CFLAGS=
 AS_IF([test -n "$PKG_CONFIG" && $PKG_CONFIG --exists libssl libcrypto 2>/dev/null], [
   OPENSSL_CFLAGS=`$PKG_CONFIG --cflags libssl libcrypto 2>/dev/null`
   OPENSSL_LIBS=`$PKG_CONFIG --libs libssl libcrypto 2>/dev/null`
-  AM_CXXFLAGS="$AM_CXXFLAGS $OPENSSL_CFLAGS"
+  FUX_CXXFLAGS="$FUX_CXXFLAGS $OPENSSL_CFLAGS"
   # configure's own link probes (static OpenSSL test below) compile
   # against CPPFLAGS, not AM_CXXFLAGS; a multi-version system picks the
   # wrong headers otherwise
@@ -197,7 +203,7 @@ AS_IF([test "x$fux_cv_std_filesystem" = xyes], [
 ])
 
 
-AC_SUBST([AM_CXXFLAGS])
+AC_SUBST([FUX_CXXFLAGS])
 AC_SUBST([AM_LDFLAGS])
 
 
@@ -233,6 +239,19 @@ host_linux=no
 AS_CASE([$host_os], [linux*], [host_linux=yes])
 AM_CONDITIONAL([HOST_LINUX], [test "x$host_linux" = xyes])
 AS_IF([test "x$host_linux" = xyes], [AC_CHECK_HEADERS([sys/sdt.h])])
+
+host_aix=no
+AS_CASE([$host_os], [aix*], [host_aix=yes])
+AM_CONDITIONAL([HOST_AIX], [test "x$host_aix" = xyes])
+
+# AIX toolbox gcc compiles std::mutex and friends out of the threading
+# headers unless _THREAD_SAFE arrives via -pthread; the flag must reach
+# every translation unit and every final link. The toolchain targets
+# 32-bit by default (powerpc, not powerpc64) while the ATMI pins assume
+# LP64 longs, so force the 64-bit ABI
+AS_CASE([$host_os], [aix*],
+  [FUX_CXXFLAGS="$FUX_CXXFLAGS -pthread -maix64"
+   LIBS="$LIBS -pthread -maix64"])
 # libtool appends its own dynamic -lstdc++/-lgcc_s after our static
 # archives and reorders any flag meant to stop it; strip the two from
 # its postdeps instead so the embedded runtime stays the only one

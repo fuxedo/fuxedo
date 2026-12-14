@@ -5,14 +5,27 @@ gcov_flags = -fprofile-arcs -ftest-coverage
 gcov_ldflags = -fprofile-arcs -ftest-coverage -lgcov
 endif
 
-AM_CXXFLAGS = -g -Wall -Wextra -Werror $(gcov_flags) \
+# AIX toolbox gcc corrupts libstdc++ includes made from a system-header
+# context (clara.hpp as -isystem pulls <cassert> and the next C++
+# header lands in extern "C"), so clara goes in as a plain -I there
+if HOST_AIX
+clara_system = -I $(top_srcdir)/third_party/clara
+fux_rpath =
+else
+clara_system = -isystem $(top_srcdir)/third_party/clara
+fux_rpath = -Wl,-rpath,'$$ORIGIN/../lib'
+endif
+
+AM_CXXFLAGS = -g -Wall -Wextra -Werror $(gcov_flags) $(FUX_CXXFLAGS) \
               -I$(top_srcdir)/include \
               -isystem $(top_srcdir)/third_party/catch \
-              -isystem $(top_srcdir)/third_party/clara \
+              $(clara_system) \
               -I$(top_srcdir)/tests \
               -I$(top_srcdir)/src -I$(top_builddir)/src
 
-AM_LDFLAGS = $(gcov_ldflags) -Wl,-rpath,'$$ORIGIN/../lib'
+# AIX ld knows no -rpath; build-tree runs use libtool paths and an
+# installed tree is located with LIBPATH like every other AIX tool
+AM_LDFLAGS = $(gcov_ldflags) $(fux_rpath)
 
 include_HEADERS = include/atmi.h include/xatmi.h \
                   include/Usysflds.h \
@@ -462,8 +475,10 @@ tests_compat_xatmi_DEPENDENCIES = src/libfuxedo_internal.la
 tests_compat_fml32_SOURCES = tests/compat/fml32.cpp tests/tests-main.cpp
 tests_compat_fml32_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_fml32_DEPENDENCIES = src/libfuxedo_internal.la
-tests_compat_fml32_CPPFLAGS = -I$(top_builddir)/tests/compat
+tests_compat_fml32_CPPFLAGS = -I$(top_builddir)/tests/compat \
+  -DFUXEDO_TUX_COMPAT=$(FUXEDO_TUX_COMPAT_NUM)
 
+tests_compat_expr_CPPFLAGS = -DFUXEDO_TUX_COMPAT=$(FUXEDO_TUX_COMPAT_NUM)
 tests_compat_expr_SOURCES = tests/compat/expr.cpp tests/tests-main.cpp
 tests_compat_expr_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_expr_DEPENDENCIES = src/libfuxedo_internal.la

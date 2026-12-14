@@ -68,8 +68,16 @@ extern void Uunix_err(const char *opname);
 #define Uunixerr (errno)
 #endif
 
-/* getopt exposure the K&R-era headers provided */
+/* getopt exposure the K&R-era headers provided; getopt.h itself is a
+ * glibcism (AIX declares getopt in the classic headers) and this is an
+ * installed header, so probe instead of depending on configure output */
+#if defined(__has_include)
+#if __has_include(<getopt.h>)
 #include <getopt.h>
+#endif
+#else
+#include <getopt.h>
+#endif
 extern const char *Uunixmsg[];
 extern char *Ustrerror(int err);
 
