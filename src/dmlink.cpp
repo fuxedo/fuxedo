@@ -34,6 +34,10 @@
 #endif
 
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
+#include <openssl/ec.h>
+#endif
+
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
 // OpenSSL 1.0.2 (the Solaris system library) compatibility shims for
 // the 1.1 names: the generic methods and the notBefore/After getters
 // map directly, the uint64 serial needs a BIGNUM round trip
@@ -283,6 +287,18 @@ security::security(const std::string &dir, const std::string &cn)
     X509_free(cert);
     throw std::runtime_error("cannot set up TLS contexts");
   }
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+  // 1.0.2 servers crash in the ECDHE exchange without an explicit temp
+  // key when the identity is an EC key (1.1+ handles this internally)
+  if (EVP_PKEY_type(key->type) == EVP_PKEY_EC) {
+    EC_KEY *ec = EVP_PKEY_get1_EC_KEY(key);
+    if (ec != nullptr) {
+      SSL_CTX_set_tmp_ecdh(server_, ec);
+      SSL_CTX_set_tmp_ecdh(client_, ec);
+      EC_KEY_free(ec);
+    }
+  }
+#endif
   // request peer certificates; the chain itself is not validated here,
   // fingerprints are compared by the application instead
   SSL_CTX_set_verify(server_, SSL_VERIFY_PEER, accept_any);
