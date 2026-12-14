@@ -135,6 +135,11 @@ src/version.h: Makefile
 # BUILT_SOURCES ordering does not cover parallel object builds
 src/tmadmin.lo: src/version.h
 
+# every program is a thin toolwrapper around libfuxedo; link them all
+# with the C++ driver so libstdc++ is always on the link line (the
+# Solaris C linker does not satisfy C++ symbols from the shared lib)
+LINK = $(CXXLINK)
+
 bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 src/ud32 src/ud \
                src/wud32 \
                src/crdl src/crlog src/dmloadcf src/dmunloadcf src/dmadmin \
