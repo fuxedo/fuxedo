@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuxedo Compatibility Scorecard - what carries over from Oracle Tuxedo</title>
+<meta name="description" content="The brownfield compatibility baseline: for every Oracle Tuxedo subsystem, what keeps working unchanged, what needs a recompile, and what is a gap with its migration consequence stated. Measured by one question: can you keep your code, configs, and client libraries.">
+<meta name="keywords" content="Tuxedo compatibility, Tuxedo migration checklist, drop-in Tuxedo replacement, brownfield migration, Fuxedo vs Tuxedo compatibility, UBBCONFIG compatibility, Jolt compatibility, XATMI compatibility">
+<link rel="canonical" href="https://fuxedo.io/compat/">
+<link rel="stylesheet" href="/styles.css">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://fuxedo.io/compat/">
+<meta property="og:title" content="Fuxedo Compatibility Scorecard">
+<meta property="og:description" content="Row by row: what carries over from Oracle Tuxedo unchanged, what needs a recompile, and what is a gap with the migration consequence stated.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Fuxedo Compatibility Scorecard">
+<meta name="twitter:description" content="What keeps working without changing your code, configs, and client libraries.">
+<style>
+  .site-nav { text-align: center; margin: 1.2em 0 0; font-family: 'Courier New', monospace; font-size: 0.95em; }
+  .site-nav a { display: inline-block; margin: 0 0.5em; text-decoration: none; }
+  table.compat { border-collapse: collapse; width: 100%; margin: 0.8em 0 1.4em; }
+  table.compat td, table.compat th { border: 1px solid #c8c4b8; padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+  table.compat th { background: #f0ede4; }
+  table.compat td:first-child { white-space: nowrap; font-weight: bold; }
+  td.carry { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1><img src="/fuxedo.svg" alt="Fuxedo logo">Fuxedo</h1>
+<p class="tagline">One question per row: what keeps working without changing your code, configs, and client libraries</p>
+
+<nav class="site-nav">
+<a href="/">Home</a>
+<a href="/what-is-tuxedo/">What is Tuxedo</a>
+<a href="/quickstart/">Quickstart</a>
+<a href="/migration/">Migration</a>
+<a href="/compat/">Compatibility</a>
+<a href="/training/">Training</a>
+<a href="/api/">API</a>
+<a href="/jolt/">Jolt</a>
+<a href="/salt/">SALT</a>
+<a href="/monitoring/">Monitoring</a>
+<a href="/tsam/">TSAM</a>
+<a href="/status/">Status</a>
+<a href="/faq/">FAQ</a>
+<a href="https://github.com/fuxedo/fuxedo">GitHub</a>
+</nav>
+
+<h2>The lens</h2>
+
+<p>Fuxedo is measured by one question: what keeps working without
+changing your code, configs, and client libraries. Every row below is
+graded on that axis and only that axis. A native alternative API is
+not a replacement for a Tuxedo feature; adopting it means rewriting
+working code, and rewrites belong in a different column. When this
+scorecard is compared against any other implementation, apply the same
+three states there, or the comparison mixes brownfield carry-over with
+greenfield features and says nothing about either.</p>
+
+<p>Three states: <strong>unchanged</strong> means the artifacts
+themselves carry over, including wire protocols and config files, with
+no recompile. <strong>recompile</strong> means source, metadata, and
+scripts carry over; binaries are rebuilt against fuxedo headers and
+tools. <strong>gap</strong> names the migration consequence instead of
+hiding it.</p>
+
+<h2>The scorecard</h2>
+
+<table class="compat">
+<tr><th>Tuxedo subsystem</th><th>Carries over</th><th>Notes and gaps, with the migration consequence</th></tr>
+
+<tr><td>C/C++ application source</td><td class="carry">recompile</td>
+<td>The ATMI API surface (tpcall, tpacall, tpbegin, tpcommit,
+tpforward, tpadvertise, tpenqueue, tpsubscribe, tppost,
+conversations, tpimport/tpexport, and the rest) compiles against
+fuxedo headers with the pinned 12.2.2 and 22.1 semantics.
+buildclient and buildserver keep their flags. Binaries do not carry
+over; rebuilding is the whole migration.</td></tr>
+
+<tr><td>UBBCONFIG</td><td class="carry">unchanged</td>
+<td>Parsed natively by tmloadcf: RESOURCES, MACHINES, GROUPS,
+SERVERS, SERVICES, ROUTING, and the parameters that govern boot order
+(SEQUENCE, DEPENDSON), MSSQ sets, RESTART windows, and routing rules
+behave the way the platform behaves, pinned on 12.2.2.</td></tr>
+
+<tr><td>FML32/FML16 field tables</td><td class="carry">unchanged</td>
+<td>The same field ids and names, the same FLDTBLDIR/FIELDTBLS search,
+the same mkfldhdr/mkfldhdr32 output. Buffers are API-identical,
+including boolean expressions and embedded VIEW32 fields.</td></tr>
+
+<tr><td>VIEW definitions</td><td class="carry">unchanged</td>
+<td>Existing .v files compile with viewc/viewc32 and disassemble with
+viewdis/viewdis32; the Fv* family reads and writes the same C
+structures.</td></tr>
+
+<tr><td>/Q application code</td><td class="carry">recompile</td>
+<td>tpenqueue/tpdequeue with TPQCTL, TMQUEUE, TMQFORWARD, and qmadmin
+scripts carry over. Consequence: the on-disk queue store is fuxedo's
+own layout, so messages sitting in existing queue device files do not
+migrate; drain the queues (or drain through both systems in a cutover
+window) and rebuild the spaces with qmadmin.</td></tr>
+
+<tr><td>EventBroker</td><td class="carry">unchanged</td>
+<td>tppost, tpsubscribe with FML filters, tpnotify, tpbroadcast, and
+unsolicited messages; the subscription database is Oracle-compatible
+on disk.</td></tr>
+
+<tr><td>/WS workstation clients</td><td class="carry">unchanged</td>
+<td>Existing WSNADDR clients connect to WSL unmodified; the workstation
+wire protocol is compatible. Links are TLS with trust-on-first-use
+pins, the no-configuration equivalent of the platform's link-level
+encryption.</td></tr>
+
+<tr><td>Java and Jolt</td><td class="carry">unchanged for core clients</td>
+<td>Unmodified bea.jolt clients (jolt.jar) open sessions, make
+synchronous calls with typed and nested FML32, and propagate
+transactions over JSL/TLS; the service repository gates exposure the
+same way. Gap: session pools and event delivery are the next
+increments. Consequence: client code written against
+SessionPoolManager opens single sessions instead, or waits for the
+roadmap item.</td></tr>
+
+<tr><td>Domains</td><td class="carry">unchanged</td>
+<td>dmconfig loads, GWTDOMAIN links carry application traffic and
+two-phase branches across machines, dmadmin and DMTLOG administer and
+recover them.</td></tr>
+
+<tr><td>XA resources</td><td class="carry">recompile</td>
+<td>buildtms links the same resource-manager libraries (Oracle
+Database XA verified end to end); crdl/crlog manage the TLOG, and
+crash recovery replays prepared branches.</td></tr>
+
+<tr><td>Transactions</td><td class="carry">unchanged</td>
+<td>The tx API, tpbegin/tpcommit/tpabort semantics, AUTOTRAN service
+enrollment, and multi-group two-phase commit carry over, including
+distributed transactions for remote /WS and Jolt clients.</td></tr>
+
+<tr><td>Admin scripts</td><td class="carry">mostly unchanged</td>
+<td>tmadmin and qmadmin cover the daily surface (psr, psc, pq, print,
+boot, shutdown, advertise/unadvertise, suspend/resume, chgserver,
+changetrace, qopen/qcreate/qls), and runtime changes apply through
+.TMIB SET on a live domain. Consequence: scripts using the deep
+diagnostic tier (bbparms, dump-style shared memory inspection) need
+those few commands swapped; the surface is listed on the
+<a href="/status/">status page</a>.</td></tr>
+
+<tr><td>MIB monitoring</td><td class="carry">unchanged</td>
+<td>The same TM_MIB classes and attribute names, so Zabbix templates,
+tuxmon, and ad-hoc pollers written for the platform keep working;
+tpadmcall and .TMIB answer the same queries.</td></tr>
+
+<tr><td>SALT / web services</td><td class="carry">unchanged configs</td>
+<td>wsloadcf reads SALTDEPLOY XML and GWWS serves REST/JSON in both
+directions. Gap: SOAP bindings and HTTPS endpoints are the next
+increments. Consequence: SOAP services stay on the platform or
+front-end behind a translator until the binding lands.</td></tr>
+
+<tr><td>TSAM-style monitoring</td><td class="carry">different shape</td>
+<td>Metrics come from MIB polling, ULOG, changetrace, and USDT/DTrace
+probes instead of an in-process agent; the
+<a href="/tsam/">TSAM page</a> maps the feature set. Consequence:
+dashboards rebuild against the MIB, which most already poll. Call
+path tracing is the admitted gap.</td></tr>
+
+<tr><td>Multi-machine MP</td><td class="carry">gap</td>
+<td>Not implemented; demand-led. Consequence: multi-machine estates
+consolidate onto one machine (the common brownfield shape anyway) or
+stay on the platform until demand moves this up.</td></tr>
+
+<tr><td>COBOL</td><td class="carry">gap</td>
+<td>Demand-led, no committed work. Consequence: none until an estate
+with COBOL servers asks.</td></tr>
+</table>
+
+<h2>Reading this against anything else</h2>
+
+<p>Every cell above was graded with carry-over in mind, and the same
+ruler applies in both directions. When an implementation answers a
+row with a native package instead of compatibility, the honest entry
+for that row is the rewrite it implies: new client code, new config
+format, new operational runbooks. That is a legitimate choice, and
+also a different column. Keeping the columns separate is what makes a
+comparison true.</p>
+
+<footer>
+Fuxedo is released under the <a
+href="https://opensource.org/licenses/MIT">MIT license</a>. Oracle
+Tuxedo is a trademark of Oracle Corporation; Fuxedo is an independent
+implementation, not affiliated with or endorsed by Oracle.
+</footer>
+
+</div>
+</body>
+</html>

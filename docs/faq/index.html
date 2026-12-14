@@ -31,6 +31,7 @@
 <a href="/what-is-tuxedo/">What is Tuxedo</a>
 <a href="/quickstart/">Quickstart</a>
 <a href="/migration/">Migration</a>
+<a href="/compat/">Compatibility</a>
 <a href="/training/">Training</a>
 <a href="/api/">API</a>
 <a href="/jolt/">Jolt</a>
@@ -43,6 +44,21 @@
 </nav>
 
 <h2>FAQ</h2>
+
+<p><strong>How do I compare Fuxedo with other open source XATMI
+implementations?</strong> Pick the lens before the features. The
+brownfield lens asks: what carries over unchanged - code, configs,
+client libraries, wire protocols - and what does each gap cost to
+work around. The greenfield lens asks: what can the platform do once
+you adopt its native way. Fuxedo optimizes the first, and the <a
+href="/compat/">compatibility scorecard</a> is the grading ruler:
+unchanged, recompile, or a named gap with its consequence. Apply the
+same ruler anywhere else. A native replacement API is a rewrite, and
+a rewrite belongs in a different column; mixing the columns produces
+comparisons that are flattering and useless. Which lens is right
+depends only on your starting point: an existing Tuxedo estate starts
+brownfield, and every feature that requires new client code scores as
+effort there, not as a checkmark.</p>
 
 <p><strong>Which license?</strong> MIT. Use it, modify it, ship it in
 commercial products; the text is in the repository's COPYING file. No
