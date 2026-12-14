@@ -31,7 +31,9 @@ static void check_socket_options(int fd) {
     int value = 0;
     socklen_t size = sizeof(value);
     REQUIRE(getsockopt(fd, check.level, check.option, &value, &size) == 0);
-    REQUIRE(value == check.expected);
+    // some stacks answer with flag bits rather than 1 (Solaris); the
+    // portable pin is "enabled with the expected on/off sense"
+    REQUIRE((value != 0) == (check.expected != 0));
   }
 }
 
