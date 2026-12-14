@@ -155,120 +155,120 @@ bin_PROGRAMS = src/mkfldhdr32 src/mkfldhdr src/viewc32 src/viewc src/viewdis32 s
 
 src_qmadmin_SOURCES = src/toolwrapper.c
 src_qmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_qmadmin_main
-src_qmadmin_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_qmadmin_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_qmadmin_DEPENDENCIES = src/libfuxedo.la
 
 src_buildtms_SOURCES = src/toolwrapper.c
 src_buildtms_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildtms_main
-src_buildtms_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_buildtms_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_buildtms_DEPENDENCIES = src/libfuxedo.la
 src_buildserver_SOURCES = src/toolwrapper.c
 src_buildserver_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildserver_main
-src_buildserver_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_buildserver_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_buildserver_DEPENDENCIES = src/libfuxedo.la
 src_buildclient_SOURCES = src/toolwrapper.c
 src_buildclient_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_buildclient_main
-src_buildclient_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_buildclient_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_buildclient_DEPENDENCIES = src/libfuxedo.la
 
 src_tmboot_SOURCES = src/toolwrapper.c
 src_tmboot_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmboot_main
-src_tmboot_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmboot_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmboot_DEPENDENCIES = src/libfuxedo.la
 
 src_TMS_SOURCES = src/toolwrapper.c
 src_TMS_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_main
-src_TMS_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMS_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMS_DEPENDENCIES = src/libfuxedo.la
 
 src_TMS_QM_SOURCES = src/toolwrapper.c
 src_TMS_QM_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMS_QM_main
-src_TMS_QM_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMS_QM_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMS_QM_DEPENDENCIES = src/libfuxedo.la
 
 src_BBL_SOURCES = src/toolwrapper.c
 src_BBL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_BBL_main
-src_BBL_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_BBL_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_BBL_DEPENDENCIES = src/libfuxedo.la
 
 src_dmloadcf_SOURCES = src/toolwrapper.c
 src_dmloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmloadcf_main
-src_dmloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_dmloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_dmloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_dmunloadcf_SOURCES = src/toolwrapper.c
 src_dmunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmunloadcf_main
-src_dmunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_dmunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_dmunloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_dmadmin_SOURCES = src/toolwrapper.c
 src_dmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_dmadmin_main
-src_dmadmin_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_dmadmin_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_dmadmin_DEPENDENCIES = src/libfuxedo.la
 
 src_TMQUEUE_SOURCES = src/toolwrapper.c
 src_TMQUEUE_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMQUEUE_main
-src_TMQUEUE_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMQUEUE_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMQUEUE_DEPENDENCIES = src/libfuxedo.la
 
 src_TMUSREVT_SOURCES = src/toolwrapper.c
 src_TMUSREVT_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMUSREVT_main
-src_TMUSREVT_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMUSREVT_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMUSREVT_DEPENDENCIES = src/libfuxedo.la
 
 src_TMSYSEVT_SOURCES = src/toolwrapper.c
 src_TMSYSEVT_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMSYSEVT_main
-src_TMSYSEVT_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMSYSEVT_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMSYSEVT_DEPENDENCIES = src/libfuxedo.la
 
 src_TMQFORWARD_SOURCES = src/toolwrapper.c
 src_TMQFORWARD_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_TMQFORWARD_main
-src_TMQFORWARD_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_TMQFORWARD_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_TMQFORWARD_DEPENDENCIES = src/libfuxedo.la
 
 src_GWADM_SOURCES = src/toolwrapper.c
 src_GWADM_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWADM_main
-src_GWADM_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_GWADM_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_GWADM_DEPENDENCIES = src/libfuxedo.la
 
 src_GWTDOMAIN_SOURCES = src/toolwrapper.c
 src_GWTDOMAIN_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWTDOMAIN_main
-src_GWTDOMAIN_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_GWTDOMAIN_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_GWTDOMAIN_DEPENDENCIES = src/libfuxedo.la
 
 src_wsloadcf_SOURCES = src/toolwrapper.c
 src_wsloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wsloadcf_main
-src_wsloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_wsloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_wsloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_wsunloadcf_SOURCES = src/toolwrapper.c
 src_wsunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wsunloadcf_main
-src_wsunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_wsunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_wsunloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_WSL_SOURCES = src/toolwrapper.c
 src_WSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_WSL_main
-src_WSL_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_WSL_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_WSL_DEPENDENCIES = src/libfuxedo.la
 
 src_JSL_SOURCES = src/toolwrapper.c
 src_JSL_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_JSL_main
-src_JSL_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_JSL_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_JSL_DEPENDENCIES = src/libfuxedo.la
 
 src_GWWS_SOURCES = src/toolwrapper.c
 src_GWWS_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_GWWS_main
-src_GWWS_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_GWWS_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_GWWS_DEPENDENCIES = src/libfuxedo.la
 
 src_tmadmin_SOURCES = src/toolwrapper.c
 src_tmadmin_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmadmin_main
-src_tmadmin_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmadmin_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmadmin_DEPENDENCIES = src/libfuxedo.la
 
 src_tmshutdown_SOURCES = src/toolwrapper.c
 src_tmshutdown_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmshutdown_main
-src_tmshutdown_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmshutdown_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmshutdown_DEPENDENCIES = src/libfuxedo.la
 
 src_mkfldhdr32_SOURCES = src/toolwrapper.c
@@ -277,65 +277,65 @@ src_mkfldhdr_SOURCES = src/toolwrapper.c
 src_mkfldhdr_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_mkfldhdr_main
 src_viewc_SOURCES = src/toolwrapper.c
 src_viewc_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewc_main
-src_mkfldhdr32_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_mkfldhdr32_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_mkfldhdr32_DEPENDENCIES = src/libfuxedo.la
 
 src_viewc32_SOURCES = src/toolwrapper.c
 src_viewc32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewc32_main
-src_viewc32_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_viewc32_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_viewc32_DEPENDENCIES = src/libfuxedo.la
-src_viewc_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_viewc_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_viewc_DEPENDENCIES = src/libfuxedo.la
-src_mkfldhdr_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_mkfldhdr_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_mkfldhdr_DEPENDENCIES = src/libfuxedo.la
 
 src_viewdis32_SOURCES = src/toolwrapper.c
 src_viewdis32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_viewdis32_main
-src_viewdis32_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_viewdis32_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_viewdis32_DEPENDENCIES = src/libfuxedo.la
 
 src_ud32_SOURCES = src/toolwrapper.c
 src_ud32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_ud32_main
 src_ud_SOURCES = src/toolwrapper.c
 src_ud_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_ud_main
-src_ud_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_ud_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_ud_DEPENDENCIES = src/libfuxedo.la
-src_ud32_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_ud32_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_ud32_DEPENDENCIES = src/libfuxedo.la
 
 src_wud32_SOURCES = src/toolwrapper.c
 src_wud32_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_wud32_main
-src_wud32_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_wud32_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_wud32_DEPENDENCIES = src/libfuxedo.la
 
 src_crdl_SOURCES = src/toolwrapper.c
 src_crdl_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_crdl_main
-src_crdl_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_crdl_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_crdl_DEPENDENCIES = src/libfuxedo.la
 
 src_crlog_SOURCES = src/toolwrapper.c
 src_crlog_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_crlog_main
-src_crlog_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_crlog_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_crlog_DEPENDENCIES = src/libfuxedo.la
 
 src_tmloadcf_SOURCES = src/toolwrapper.c
 src_tmloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmloadcf_main
-src_tmloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_tmunloadcf_SOURCES = src/toolwrapper.c
 src_tmunloadcf_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmunloadcf_main
-src_tmunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmunloadcf_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmunloadcf_DEPENDENCIES = src/libfuxedo.la
 
 src_fux_SOURCES = src/toolwrapper.c
 src_fux_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_fux_main
-src_fux_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_fux_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_fux_DEPENDENCIES = src/libfuxedo.la
 
 src_tmipcrm_SOURCES = src/toolwrapper.c
 src_tmipcrm_CPPFLAGS = $(AM_CPPFLAGS) -DTOOL_ENTRY=_tmipcrm_main
-src_tmipcrm_LDADD = src/libfuxedo.la $(OPENSSL_LIBS) $(LIBS)
+src_tmipcrm_LDADD = src/libfuxedo.la $(OPENSSL_STATIC_LIBS) $(LIBS)
 src_tmipcrm_DEPENDENCIES = src/libfuxedo.la
 
 JOLT_DIST_FILES = \
