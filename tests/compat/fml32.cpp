@@ -2358,11 +2358,15 @@ TEST_CASE("tpexport & tpimport args", "[mem]") {
   auto ilen = olen;
 #ifdef FUXEDO_TUX_COMPAT
   // 12.x rejects a NULL target pointer with TPEINVAL, 22.x allocates the
-  // buffer instead
+  // buffer instead. The size is a growth policy, not a contract: 22.1
+  // gives 8252 for this 4095-char string (2x growth over the payload,
+  // plateau at small sizes); what holds is that the buffer exists, is
+  // tpfree-able, and carries the data (measured on 22.1.1.0.0)
   if (fux::compat::is221) {
     REQUIRE(tpimport(ostr, ilen, &tmp, &olen, 0) == 1);
     REQUIRE(tmp != nullptr);
-    REQUIRE(tptypes(tmp, nullptr, nullptr) == 4 * 1024 - 1);
+    REQUIRE(tptypes(tmp, nullptr, nullptr) >= 4 * 1024 - 1);
+    REQUIRE(memcmp(str, tmp, 4 * 1024) == 0);
     tpfree(tmp);
   } else {
     REQUIRE(tpimport(ostr, ilen, &tmp, &olen, 0) == -1);
