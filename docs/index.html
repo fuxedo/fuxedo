@@ -26,7 +26,7 @@
   "license": "https://opensource.org/licenses/MIT",
   "programmingLanguage": ["C++", "C", "Python", "Go"],
   "applicationCategory": "Transaction processing middleware",
-  "operatingSystem": ["Linux", "IBM AIX", "Oracle Solaris"],
+  "operatingSystem": ["Linux", "Oracle Solaris 11", "IBM AIX 7.2"],
   "isBasedOn": "X/Open XATMI specification"
 }
 </script>
@@ -185,6 +185,12 @@ href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> covers
 Python 3, <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a> covers
 Go, and the <a href="/jolt/">Jolt API</a> with JSL covers Java.
 COBOL remains demand-led.</p>
+
+<p><strong>Platforms.</strong> Linux x86-64 is the primary development
+and CI target. Solaris 11.4 x86-64 builds with the system toolchain
+(gcc 7.3, OpenSSL 1.0.2), passes the full unit suite, and boots real
+domains; link TLS there awaits OpenSSL 1.1+ and plaintext links work
+today. AIX 7.2 on POWER8 is in bring-up in the portability lab.</p>
 
 <p><strong>Python bindings.</strong>
 <a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> wraps the

@@ -87,6 +87,12 @@ included.</td></tr>
 Python 3; <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a> covers
 Go; the <a href="/jolt/">Jolt API</a> with JSL covers Java. COBOL
 remains demand-led.</td></tr>
+<tr><td>Platforms</td>
+<td>Linux x86-64 (primary CI). Solaris 11.4 x86-64: builds with gcc
+7.3 and system OpenSSL, the full unit suite is green, and a booted
+domain serves tpcall end to end; WSL/GWTDOMAIN link TLS needs OpenSSL
+1.1+ (1.0.2 is gated with a clear error) and plaintext links work.
+AIX 7.2 / POWER8 bring-up is in progress.</td></tr>
 </table>
 
 <h2>Done and verified</h2>
