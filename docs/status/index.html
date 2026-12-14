@@ -158,9 +158,11 @@ external URLs), FML32 and STRING buffers, keep-alive, the SALTDEPLOY
 REST configuration model. SOAP bindings and HTTPS endpoints are the
 next increments.</td></tr>
 <tr><td><a href="/monitoring/">Observability</a></td>
-<td>ULOG, changetrace, printtrans, USDT probes (provider "fuxedo") at
-the ATMI, transaction, XA, /Q, and domain-wire boundaries for tracing
-and production profiling, plus uprobe-friendly builds for bpftrace.</td></tr>
+<td>Portable on every platform: MIB polling, ULOG, changetrace,
+printtrans. Tracing: USDT probes (provider "fuxedo") at the ATMI,
+transaction, XA, /Q, and domain-wire boundaries for bpftrace on Linux;
+DTrace on Solaris and ProbeVue on AIX trace the same exported API
+entry points. Recipes on the monitoring page.</td></tr>
 <tr><td>Conversational</td>
 <td>tpconnect/tpsend/tprecv/tpdiscon with TPEV_* events, per the
 documented half-duplex protocol.</td></tr>
