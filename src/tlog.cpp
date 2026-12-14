@@ -21,7 +21,7 @@
 namespace fux::tlog {
 
 static const char *MAGIC = "FUXTLOG1";
-static constexpr size_t PAGE_SIZE = 512;
+static constexpr size_t TLOG_PAGE_SIZE = 512;
 static constexpr size_t XID_MAX = 64;
 
 struct meta {
@@ -162,7 +162,7 @@ void log::append(record_type type, const XID *xid) {
   lock.device(device_);
   uint64_t page_no = read_next();
 
-  std::vector<char> page(PAGE_SIZE, 0);
+  std::vector<char> page(TLOG_PAGE_SIZE, 0);
   {
     std::ifstream in(page_path(page_no).c_str(), std::ios::binary);
     if (in) {
@@ -214,7 +214,7 @@ static bool page_records(const std::string &path,
   if (!in) {
     return false;
   }
-  std::vector<char> page(PAGE_SIZE, 0);
+  std::vector<char> page(TLOG_PAGE_SIZE, 0);
   in.read(page.data(), page.size());
 
   size_t pos = 0;

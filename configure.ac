@@ -1,4 +1,4 @@
-AC_INIT([Fuxedo], [0.9.1], [aivars.kalvans@gmail.com])
+AC_INIT([Fuxedo], [1.0.21], [aivars.kalvans@gmail.com])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_HEADERS([src/config.h])
 

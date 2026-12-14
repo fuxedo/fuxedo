@@ -143,10 +143,12 @@ src_libfuxedo_internal_la_LDFLAGS = -lpthread
 src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS) $(LIBS)
 
 
-src/version.h: Makefile
-	printf '#define FUX_VERSION "%s"\n' '$(VERSION)' > $@
+GIT_VERSION = $(shell git describe --tags --always --dirty 2>/dev/null || echo $(VERSION))
+
+$(top_builddir)/src/version.h: Makefile
+	printf '#define FUX_VERSION "%s"\n' '$(GIT_VERSION)' > $(top_builddir)/src/version.h
 # BUILT_SOURCES ordering does not cover parallel object builds
-src/tmadmin.lo: src/version.h
+src/tmadmin.lo: $(top_builddir)/src/version.h
 
 # every program is a thin toolwrapper around libfuxedo; link them all
 # with the C++ driver so libstdc++ is always on the link line (the
@@ -426,7 +428,7 @@ AM_TESTS_ENVIRONMENT = FUXEDO_SRCDIR=$(abs_top_srcdir) \
                        VIEWDIR32=$(abs_top_builddir)/tests/compat VIEWFILES32=view32test.V \
                        VIEWDIR=$(abs_top_builddir)/tests/compat VIEWFILES=view16test.V
 
-BUILT_SOURCES = tests/compat/view32test.h tests/compat/view32test.V src/version.h \
+BUILT_SOURCES = tests/compat/view32test.h tests/compat/view32test.V $(top_builddir)/src/version.h \
                 tests/compat/view16test.h tests/compat/view16test.V
 CLEANFILES = tests/compat/view32test.h tests/compat/view32test.V \
              tests/compat/view16test.h tests/compat/view16test.V
@@ -588,8 +590,7 @@ EXTRA_DIST += $(JOLT_DIST_FILES)
 # installs: untar anywhere, export TUXDIR=<untarred dir> (or source
 # $TUXDIR/fux.env). The baked prefix only feeds the fux.env fallback
 # and the libtool rpath; the loader path from fux.env wins.
-BUNDLE_VERSION = $(shell git describe --tags --always 2>/dev/null || echo $(VERSION))
-BUNDLE = fuxedo-$(BUNDLE_VERSION)-$(host)
+BUNDLE = fuxedo-$(GIT_VERSION)-$(host)
 
 bundle: all
 	rm -rf $(BUNDLE) $(BUNDLE)-root $(BUNDLE).tgz
