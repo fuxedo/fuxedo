@@ -22,24 +22,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// OpenSSL 1.0.2's SSL_CTX_check_private_key() rejects the freshly
-// generated EC identities on Solaris (its EC comparison is incomplete);
-// EVP_PKEY_cmp() answers the same question correctly there
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-static bool fux_key_matches(X509 *cert, EVP_PKEY *key) {
-  EVP_PKEY *pub = X509_get_pubkey(cert);
-  if (pub == nullptr) {
-    return false;
-  }
-  bool ok = EVP_PKEY_cmp(pub, key) == 1;
-  EVP_PKEY_free(pub);
-  return ok;
-}
-#define FUX_CHECK_KEY(ctx, cert, key) fux_key_matches(cert, key)
-#else
-#define FUX_CHECK_KEY(ctx, cert, key) (SSL_CTX_check_private_key(ctx) == 1)
-#endif
-
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
 // OpenSSL 1.0.2 (the Solaris system library) compatibility shims for
 // the 1.1 names: the generic methods and the notBefore/After getters
@@ -68,6 +50,7 @@ static int fux_asn1_integer_set_uint64(ASN1_INTEGER *i, uint64_t v) {
 
 #include <algorithm>
 #include <cassert>
+#include <mutex>
 #include <cctype>
 #include <cstring>
 #include <fstream>
@@ -225,6 +208,15 @@ X509 *self_sign(EVP_PKEY *key, const std::string &cn) {
 
 security::security(const std::string &dir, const std::string &cn)
     : dir_(dir) {
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+  // 1.0.2 (Solaris system OpenSSL) has no automatic initialization:
+  // without this SSL_CTX_new() returns NULL on first use
+  static std::once_flag openssl_init_once;
+  std::call_once(openssl_init_once, [] {
+    SSL_library_init();
+    SSL_load_error_strings();
+  });
+#endif
   mkdir_p(dir_);
   std::string pins = dir_ + "/pins";
   mkdir_p(pins);
@@ -269,10 +261,10 @@ security::security(const std::string &dir, const std::string &cn)
   if (server_ == nullptr || client_ == nullptr ||
       SSL_CTX_use_certificate(server_, cert) <= 0 ||
       SSL_CTX_use_PrivateKey(server_, key) <= 0 ||
-      !FUX_CHECK_KEY(server_, cert, key) ||
+      SSL_CTX_check_private_key(server_) <= 0 ||
       SSL_CTX_use_certificate(client_, cert) <= 0 ||
       SSL_CTX_use_PrivateKey(client_, key) <= 0 ||
-      !FUX_CHECK_KEY(client_, cert, key)) {
+      SSL_CTX_check_private_key(client_) <= 0) {
     EVP_PKEY_free(key);
     X509_free(cert);
     throw std::runtime_error("cannot set up TLS contexts");
