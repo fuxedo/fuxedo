@@ -83,18 +83,23 @@ chapter against a live 21c XE; the same test code runs on Oracle
 builds and runs unmodified against fuxedo, demo application
 included.</td></tr>
 <tr><td>Languages</td>
-<td>C and C++ servers and clients compile against the ATMI headers as-is;
-<a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> covers
-Python 3; <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a> covers
-Go; the <a href="/jolt/">Jolt API</a> with JSL covers Java. COBOL
-remains demand-led.</td></tr>
+<td><ul>
+<li>C and C++: compile against the ATMI headers as-is.</li>
+<li>Python 3: <a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a>.</li>
+<li>Go: <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a>.</li>
+<li>Java: the <a href="/jolt/">Jolt API</a> with JSL.</li>
+<li>COBOL: demand-led.</li>
+</ul></td></tr>
 <tr><td>Platforms</td>
-<td>Linux x86-64 (primary CI). Solaris 11.4 x86-64: builds with gcc
-7.3, the full unit suite is green, and a booted domain serves tpcall
-end to end. Link TLS works against OpenSSL 1.1+ (built from source in
-the portability lab); the system 1.0.2 lacks TLS 1.x and is gated with
-a clear error, and plaintext links always work.
-AIX 7.2 / POWER8 bring-up is in progress.</td></tr>
+<td><ul>
+<li>Linux x86-64: primary CI.</li>
+<li>Solaris 11.4 x86-64: builds with gcc 7.3, the full unit suite is
+green, and a booted domain serves tpcall end to end. Link TLS works
+against OpenSSL 1.1+ (built from source in the portability lab); the
+system 1.0.2 lacks TLS 1.x and is gated with a clear error, and
+plaintext links always work.</li>
+<li>AIX 7.2 / POWER8: bring-up in progress.</li>
+</ul></td></tr>
 </table>
 
 <h2>Done and verified</h2>

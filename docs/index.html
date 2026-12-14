@@ -184,18 +184,23 @@ AIX.</p>
 
 <h2>Languages, training, monitoring</h2>
 
-<p><strong>Languages.</strong> Servers and clients are written in C or
-C++ against the same ATMI headers; <a
-href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> covers
-Python 3, <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a> covers
-Go, and the <a href="/jolt/">Jolt API</a> with JSL covers Java.
-COBOL remains demand-led.</p>
+<p><strong>Languages.</strong></p>
+<ul>
+<li>C and C++: servers and clients against the same ATMI headers.</li>
+<li>Python 3: <a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a>.</li>
+<li>Go: <a href="https://aivarsk.com/tuxedo-go/">tuxedo-go</a>.</li>
+<li>Java: the <a href="/jolt/">Jolt API</a> with JSL.</li>
+<li>COBOL: demand-led.</li>
+</ul>
 
-<p><strong>Platforms.</strong> Linux x86-64 is the primary development
-and CI target. Solaris 11.4 x86-64 builds with the system toolchain
-(gcc 7.3, OpenSSL 1.0.2), passes the full unit suite, and boots real
-domains, with link TLS against a source-built OpenSSL 1.1. AIX 7.2 on
-POWER8 is in bring-up in the portability lab.</p>
+<p><strong>Platforms.</strong></p>
+<ul>
+<li>Linux x86-64: the primary development and CI target.</li>
+<li>Solaris 11.4 x86-64: builds with the system toolchain (gcc 7.3,
+OpenSSL 1.0.2), passes the full unit suite, and boots real domains;
+link TLS works against a source-built OpenSSL 1.1.</li>
+<li>AIX 7.2 on POWER8: bring-up in the portability lab.</li>
+</ul>
 
 <p><strong>Python bindings.</strong>
 <a href="https://aivarsk.com/tuxedo-python/">tuxedo-python</a> wraps the
