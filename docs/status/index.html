@@ -129,6 +129,14 @@ data-dependent routing across
 groups incl. boot-order fallthrough for staged rollouts, boot ordering
 with SEQUENCE and DEPENDSON, parallel boot with tmboot -p, bounded
 shutdown with tmshutdown -w.</td></tr>
+<tr><td>Reliability</td>
+<td>A seeded fault-injection harness (reliability/harness.py driven by
+reliability/overnight.sh) runs a transactional queue-move workload
+while a nemesis kills BBL, the transaction managers, and application
+servers, then checks the ledger: every committed operation appears
+exactly once, nothing lost or duplicated. The first runs already
+pinned a client-timeout liveness gap and now serve as the profiling
+target for the tracing recipes.</td></tr>
 <tr><td>Transactions</td>
 <td>Multi-group two-phase commit with per-group TMS servers, folder
 TLOG with heuristic records and crash recovery, distributed
