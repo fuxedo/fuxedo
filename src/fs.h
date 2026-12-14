@@ -2,7 +2,16 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+// Pull in the configure results when building in tree; install tests
+// compile this header from a checkout without config.h, in which case
+// the compiler-macro fallbacks below pick the backend.
+#if defined(__has_include)
+#if __has_include("config.h")
 #include "config.h"
+#endif
+#else
+#include "config.h"
+#endif
 
 // One filesystem alias for the whole tree, over whichever
 // implementation the toolchain actually links:
