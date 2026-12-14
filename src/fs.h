@@ -17,6 +17,15 @@ namespace fs = std::filesystem;
 #elif defined(HAVE_CXX_FILESYSTEM_TS)
 #include <experimental/filesystem>
 namespace fs = std::experimental::filesystem;
+#elif !defined(FUX_FS_CONFIGURED) && \
+    (defined(__cpp_lib_filesystem) || \
+     (defined(__GNUC__) && __GNUC__ >= 8))
+#include <filesystem>
+namespace fs = std::filesystem;
+#elif !defined(FUX_FS_CONFIGURED) && defined(__has_include) && \
+    __has_include(<experimental/filesystem>)
+#include <experimental/filesystem>
+namespace fs = std::experimental::filesystem;
 #else
 
 #include <sys/stat.h>
