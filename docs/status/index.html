@@ -96,12 +96,17 @@ included.</td></tr>
 <tr><td>Platforms</td>
 <td><ul>
 <li>Linux x86-64: primary CI.</li>
-<li>Solaris 11.4 x86-64: builds with gcc 7.3, the full unit suite is
-green, and a booted domain serves tpcall end to end. Link TLS works
-against OpenSSL 1.1+ (built from source in the portability lab); the
-system 1.0.2 lacks TLS 1.x and is gated with a clear error, and
-plaintext links always work.</li>
-<li>AIX 7.2 / POWER8: bring-up in progress.</li>
+<li>Solaris 11.4 x86-64: builds with gcc 7.3; the full unit suite and the
+C-based install suite pass, including booted domains serving tpcall end
+to end and transactional queue runs. Link TLS works against OpenSSL 1.1+
+(built from source in the portability lab); the system 1.0.2 lacks TLS
+1.x and is gated with a clear error, and plaintext links always work.</li>
+<li>AIX 7.2 / POWER8: builds with the toolbox gcc into a shared
+libfuxedo like the other platforms, the full unit suite passes 26/26,
+and the install suite runs booted domains end to end:
+tpcall/tpacall/tpforward, MSSQ, event broker, conversations,
+transactions with XA failures, queues under kill/restart churn, and
+real ULOG process names from libperfstat.</li>
 </ul></td></tr>
 </table>
 

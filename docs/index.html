@@ -205,9 +205,13 @@ AIX.</p>
 <ul>
 <li>Linux x86-64: the primary development and CI target.</li>
 <li>Solaris 11.4 x86-64: builds with the system toolchain (gcc 7.3,
-OpenSSL 1.0.2), passes the full unit suite, and boots real domains;
-link TLS works against a source-built OpenSSL 1.1.</li>
-<li>AIX 7.2 on POWER8: bring-up in the portability lab.</li>
+OpenSSL 1.0.2), the full unit suite and the C-based install suite
+(domains, transactions, queues, workstation links) pass; link TLS works
+against a source-built OpenSSL 1.1.</li>
+<li>AIX 7.2 on POWER8: builds with the toolbox gcc into a shared
+libfuxedo like the other platforms; the full unit suite passes and
+booted domains serve tpcall end to end, including queues,
+conversations, and transactions.</li>
 </ul>
 
 <p><strong>Training.</strong> The author of the bindings and the book

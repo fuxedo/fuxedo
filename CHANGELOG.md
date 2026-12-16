@@ -5,6 +5,25 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- buildserver/buildclient carry no platform ifdefs. They link with the
+  CC/CFLAGS/LFLAGS env like the platform build tools and append the
+  per-platform consumer libraries configure records in
+  udataobj/buildlibs (shared C++ runtime, open references of a shared
+  libfuxedo). AIX setups source fux.env or export CC=g++ themselves;
+  .c inputs are pinned to C automatically when the driver is a C++
+  compiler.
+- AIX builds libfuxedo as a shared library like every other platform.
+  The final links are g++-driven so collect2 emits the -binitfini ctor
+  table (a non-C++ driver left iostream ctors unrun in the .so), an
+  ar-fuxedo wrapper widens the archiver to -X64 ahead of every
+  configure probe, and the threaded toolbox libstdc++ archive is
+  linked explicitly so libtool bakes its directory into every
+  program's blibpath (the plain libstdc++.so.6 lacks std::thread
+  exports and fails at exec otherwise). Toolchain gcc -O2 still
+  breaks cross-object exception catches, so C++ keeps the optimizer
+  stripped on AIX.
+
 ### Added
 - SALT-style web services: wsloadcf and wsunloadcf build a SALTCONFIG
   from a SALTDEPLOY XML file, and GWWS serves advertised services as
@@ -34,6 +53,11 @@ All notable changes to Fuxedo are documented here. The format follows
   conversion through the same engine as FML32.
 
 ### Fixed
+- AIX make cannot parse the `export VAR` directive and died with
+  1254-055 on the generated Makefile, so no top-level target ran; the
+  64-bit ar mode now rides inside AR itself (libtool invokes it
+  unquoted), which its configure-time probe cannot do via AR_FLAGS
+  (that probe compiles a 32-bit conftest).
 - GWWS builds on AIX: FIONBIO is a wide constant there and suseconds_t is
   32-bit, so the nonblocking-ioctl and connect-deadline timeval setup need
   explicit casts.
@@ -56,6 +80,70 @@ All notable changes to Fuxedo are documented here. The format follows
 - FML16 and FML32 reject out-of-range field numbers instead of aliasing them.
   FML16 uses the platform error numbers and rejects allocation sizes that
   overflow its 16-bit buffer header.
+- Solaris 11 gcc 7.3: a failed filesystem probe now marks the build
+  configured, so the POSIX shim is chosen instead of header-only
+  std::experimental::filesystem that cannot link.
+- buildserver/buildclient add -lstdc++ when no static C++ runtime archives
+  exist (Solaris, AIX) and embed a $TUXDIR/lib runpath so executables find
+  libfuxedo where ld.so does not search /usr/local/lib.
+- tmshutdown removes the bulletin board before tpterm; the old order used
+  the mib singleton after tpterm freed it, which Solaris heap reuse turned
+  into reads of recycled stdio buffers.
+- userlog resolves the process name with getexecname on Solaris
+  (/proc/self/comm is Linux-only, so every ULOG line said "unknown").
+- Request queues dispatch FIFO: requests shared a per-service mtype, so a
+  server drained queued calls in service-table order instead of arrival
+  order; Linux masked it behind wake-up timing, Solaris exposed it every
+  run. Service priorities remain API surface without scheduling effect.
+- AIX: the toolbox gcc -O2 runtime drops the unwind registration that C++
+  catch frames need in the static-tool link shape, so any throw whose
+  handler lives in -O2 code terminated instead of unwinding; the AIX
+  configure block now strips -O from C++ flags. transactional() no longer
+  creates a transaction context, which attaches to the bulletin board,
+  just to test for one, so dead-context flag probes stay inside the
+  exception boundary. dmlink builds and walks its fd_sets fd by fd
+  (the word-reinterpreted byte bitmaps only coincide with fd_set layout
+  on little-endian). Full unit suite 26/26 on AIX 7.2 POWER8.
+- install-tests recipes are portable: the --no-as-needed probe is exported
+  once, $(MAKE) replaces bare make, "! cmd" replaces the ksh93-pattern
+  !(cmd), grep -E/-oE uses became plain grep or sed where Solaris grep
+  lacks those flags, and blocking clients run under $(TIMEOUT), a probe
+  that falls back to mk/timeout.sh where GNU timeout(1) does not exist.
+- userlog resolves the process name on AIX from the /proc/<pid>/psinfo
+  record: the guest has no /proc/self, object/a.out is not a link on
+  every level, and the toolbox headers hide the kernel process-table
+  interface, so the record is scanned for the exec path (absolute beats
+  relative beats bare name; argument lists and the constant a.out object
+  name are rejected). The scan alone lost to binary time fields that
+  momentarily read as text (a ticking field resolved the BBL as
+  "OTHER"), so the primary source is now libperfstat's perfstat_process
+  proc_name, with the scan kept as a fallback. The library is appended
+  after the objects (one-pass AIX ld drops it otherwise) and
+  buildserver/buildclient add it to the consumer tail they compose, so
+  every suite binary links.
+- The built-in tpsvrinit/tpsvrdone/tpsvrthrinit/tpsvrthrdone defaults are
+  weak, so a server defining its own hooks overrides them and AIX ld
+  stops printing a duplicate-symbol warning on every server link.
+- AIX install-tests link the way the tools themselves link: gcc defaults
+  to 32-bit objects while the AIX libfuxedo build is 64-bit (-maix64), so
+  the suites take their arch flag from the CFLAGS env that
+  buildserver/buildclient already honor, and the one direct compile joins
+  them; both probes live in install-tests/mk/domain.mk so standalone
+  suite runs behave like the top-level check. buildserver/buildclient
+  links on AIX are driven by the C++ compiler (only the g++ driver passes
+  -binitfini with the init table the exception personality needs, and a
+  cc-driven link catches nothing), pin each .c source to C with its own
+  -x c pair - one spanning region loses symbol definitions on the toolbox
+  gcc - and append OpenSSL and libm, which a static libfuxedo references
+  directly. The unit suite compiles and links with -maix64 plus the
+  OpenSSL archives, and the resource-manager --no-as-needed wrapper is
+  GNU-ld-only. AIX C++ compiles use -pipe to skip per-TU temp files, and
+  the harness carries a ksh timeout and pgrep stand-in (GNU timeout and
+  procps do not ship with AIX), with every blocking recipe on $(TIMEOUT).
+- install-tests detect fuxedo by $(TUXDIR)/bin/fux, not by libfuxedo.so:
+  shared installs have no libfuxedo.a and the AIX build is static-only,
+  so the library probe sent conv, eventbr, and tpforward down the
+  platform branch and skipped fuxedo-only coverage.
 
 ## [1.0.21] - 2026-12-10
 
