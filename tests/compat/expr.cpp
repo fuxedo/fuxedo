@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <fml32.h>
 #include <xatmi.h>
@@ -241,7 +241,10 @@ TEST_CASE("boolean expression Ffloatev32", "[fml32]") {
 #endif
 
   auto AGE = Fldid32(DECONST("AGE"));
-  long age = 18;
+  // AGE is an FLD_SHORT field; Fchg stores the field's type width from
+  // the front of the value, so on big-endian a long's leading zero
+  // bytes would store as 0
+  short age = 18;
   REQUIRE(Fchg32(fbfr, AGE, 0, reinterpret_cast<char *>(&age), 0) == 1);
 
   REQUIRE(numev(fbfr, "AGE + 1") == 19);

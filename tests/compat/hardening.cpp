@@ -7,7 +7,7 @@
 // dangling pointers. Runs against fuxedo and Oracle Tuxedo; assertions
 // are tolerant where the platforms pin different error codes.
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <fml32.h>
 #include <tpadm.h>

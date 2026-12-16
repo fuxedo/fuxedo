@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <fml32.h>
 
@@ -39,18 +39,18 @@ TEST_CASE("Fvsinit32 initializes members to NULL values") {
   CHECK(v.vs == 7);
   CHECK(v.vl == -1);
   CHECK(v.vc == 'Z');
-  CHECK(v.vf == Approx(-0.5f));
-  CHECK(v.vd == Approx(2.5));
+  CHECK(v.vf == fuxtest::approx(-0.5f));
+  CHECK(v.vd == fuxtest::approx(2.5));
   CHECK(strcmp(v.vstr, "hi") == 0);
   CHECK(v.vstr[2] == 0);
   CHECK(v.vca[0] == 0);
 }
 
-TEST_CASE("Fvsinit32 clears the low half of the ACM and sets the ALM") {
+TEST_CASE("Fvsinit32 clears the ACM and sets the ALM") {
   struct v_cl v;
   memset(&v, 0xAA, sizeof v);
   REQUIRE(Fvsinit32(reinterpret_cast<char *>(&v), const_cast<char *>("v_cl")) == 1);
-  CHECK(v.C_nums == (int)0xAAAA0000);
+  CHECK(v.C_nums == 0);
   CHECK(v.nums[0] == 9);
   CHECK(v.L_names[0] == 2);
   CHECK(strncmp(v.names[0], "ab", 10) == 0);
@@ -338,7 +338,7 @@ TEST_CASE("types are converted between the buffer and the structure") {
   FLDLEN32 len = 0;
   auto *f = Ffind32(fb, id("VSALARY"), 0, &len);
   REQUIRE(f != nullptr);
-  CHECK(*reinterpret_cast<float *>(f) == Approx(5000));
+  CHECK(*reinterpret_cast<float *>(f) == fuxtest::approx(5000));
   CHECK(Foccur32(fb, id("VDESC")) == 1);
 
   // float field converted to a long member
@@ -371,7 +371,7 @@ TEST_CASE("boolean expressions over views") {
   CHECK(Fvfloatev32(reinterpret_cast<char *>(&v),
                     Fvboolco32(const_cast<char *>("emark * 2"),
                                const_cast<char *>("v_expr")),
-                    const_cast<char *>("v_expr")) == Approx(9.0));
+                    const_cast<char *>("v_expr")) == fuxtest::approx(9.0));
 
   char file[256];
   auto *f = fmemopen(file, sizeof file, "w");

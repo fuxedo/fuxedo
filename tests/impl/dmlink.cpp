@@ -1,11 +1,13 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include <catch.hpp>
+#include "test-runner.h"
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <thread>
@@ -210,7 +212,14 @@ TEST_CASE("stream listeners deliver raw bytes without the frame codec",
   CHECK(received == req);
 
   char buf[64] = {};
+#ifdef MSG_DONTWAIT
   ssize_t n = recv(raw, buf, sizeof(buf), MSG_DONTWAIT);
+#else
+  // platforms without a per-call nonblocking flag (AIX): flip the socket
+  int fl = fcntl(raw, F_GETFL, 0);
+  fcntl(raw, F_SETFL, fl | O_NONBLOCK);
+  ssize_t n = recv(raw, buf, sizeof(buf), 0);
+#endif
   CHECK(n == -1);  // nothing queued without an explicit send()
 
   close(raw);

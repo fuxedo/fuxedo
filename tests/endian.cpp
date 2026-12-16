@@ -8,7 +8,7 @@
 // independent of the production walker, so the tests anchor the wire
 // bytes rather than the implementation.
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <cstring>
 #include <vector>

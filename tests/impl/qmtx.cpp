@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include "qm.h"
 #include "tlog.h"

@@ -5,7 +5,7 @@
 // Tuxedo 12.2 (probe session). Field names come
 // from tests/fields (FLDTBLDIR32/FIELDTBLS32 set by the test harness).
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <cstring>
 #include <string>
@@ -57,7 +57,7 @@ TEST_CASE("tpxmltofml32 maps elements to typed fields", "[xmlfml]") {
   float salary = 0;
   REQUIRE(Fget32(f.p, Fldid32(const_cast<char *>("SALARY")), 0,
                  reinterpret_cast<char *>(&salary), nullptr) == 1);
-  REQUIRE(salary == Approx(12.5f));
+  REQUIRE(salary == fuxtest::approx(12.5f));
 }
 
 TEST_CASE("tpxmltofml32 repeated elements become occurrences", "[xmlfml]") {

@@ -2,7 +2,7 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <algorithm>
-#include <catch.hpp>
+#include "test-runner.h"
 #include <chrono>
 #include <iostream>
 #include <stdexcept>

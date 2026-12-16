@@ -5,7 +5,7 @@
 // has to provide the FML32 types (FLDID32, FBFR32) that tp* signatures
 // and application code rely on. Compile-time pin; runs on both stacks.
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <atmi.h>
 

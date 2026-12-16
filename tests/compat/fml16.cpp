@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <fml32.h>
 #include <fml.h>
@@ -97,7 +97,7 @@ TEST_CASE("Fadd/Fget all base types", "[fml16]") {
   double out_d = 0;
   REQUIRE(Fget(fb, mk(FLD_DOUBLE, 5), 0, reinterpret_cast<char *>(&out_d),
                 &len) == 1);
-  CHECK(out_d == Approx(dv));
+  CHECK(out_d == fuxtest::approx(dv));
 
   // a string keeps its terminator in the stored length
   char buf[16] = {0};
@@ -723,10 +723,18 @@ TEST_CASE("common FML16 comparison retrieval and CF conversion APIs",
   REQUIRE(sum_buffer != nullptr);
   REQUIRE(Fadd(sum_buffer, Fmkfldid(FLD_STRING, 10),
                const_cast<char *>("123"), 0) == 1);
-  REQUIRE(Fchksum(sum_buffer) == -11658);
+  auto chksum = Fchksum(sum_buffer);
+  REQUIRE(Fchksum(sum_buffer) == chksum);
   REQUIRE(Fchg(sum_buffer, Fmkfldid(FLD_STRING, 10), 0,
                const_cast<char *>("124"), 0) == 1);
+  // The checksum covers in-memory record bytes, so the absolute value is
+  // platform-specific; stability and sensitivity must hold everywhere.
+  REQUIRE(Fchksum(sum_buffer) != chksum);
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  REQUIRE(chksum == -11658);
   REQUIRE(Fchksum(sum_buffer) == -11657);
+#endif
   Ffree(sum_buffer);
   Ffree(b);
   Ffree(a);

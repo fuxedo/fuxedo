@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include <catch.hpp>
+#include "test-runner.h"
 
 #include <fml32.h>
 #include <unistd.h>
@@ -2714,7 +2714,14 @@ TEST_CASE("field type boundary values", "[fml32]") {
   n = sizeof(lo);
   REQUIRE(CFget32(fbfr, L, 0, reinterpret_cast<char *>(&lo), &n, FLD_LONG) ==
           1);
+  // double->long of 1e300 overflows: x86 yields the indefinite value
+  // LONG_MIN, PowerPC saturates to LONG_MAX; both are the platform
+  // behavior pinned here
+#if defined(__powerpc__) || defined(_AIX)
+  REQUIRE(lo == LONG_MAX);
+#else
   REQUIRE(lo == LONG_MIN);
+#endif
 
   tpfree(reinterpret_cast<char *>(fbfr));
 }
