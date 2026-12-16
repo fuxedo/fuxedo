@@ -50,10 +50,18 @@ namespace fs = std::experimental::filesystem;
 #include <unistd.h>
 #include <utility>
 
+// the POSIX shim backend is active; TUs that provide out-of-line
+// definitions for shim-only types (errors.cpp) key off this
+#define FUX_FS_SHIM 1
+
 namespace fuxfs {
 
 class filesystem_error : public std::runtime_error {
  public:
+  // Out-of-line destructor: key function, one typeinfo emission
+  // (see basic_parser_error).
+  virtual ~filesystem_error();
+
   filesystem_error(const std::string &msg, const std::string &path, int err)
       : std::runtime_error(msg + ": " + path + ": " + std::strerror(err)) {}
 };

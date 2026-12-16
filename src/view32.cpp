@@ -853,7 +853,7 @@ void selinit(char *cstruct, member &m) {
     set_null_el(cstruct, m, i);
   }
   if (m.flags & F_COUNT) {
-    *reinterpret_cast<int16_t *>(cstruct + m.acm_off) = 0;
+    set_count(cstruct, m, 0);
   }
   if (m.flags & F_LENGTH) {
     alm_null_fill(cstruct, m);

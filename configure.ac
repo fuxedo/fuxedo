@@ -1,6 +1,47 @@
 AC_INIT([Fuxedo], [1.0.21], [aivars.kalvans@gmail.com])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_HEADERS([src/config.h])
+AC_CANONICAL_HOST
+
+# AIX: the Makefile exports ARFLAGS=-X64 cr for libtool's archives
+# (the -maix64 objects need a 64-bit-mode ar), and a configure re-run
+# launched from a make recipe inherits that export. libtool's
+# archiver-interface probe compiles a 32-bit conftest which a 64-bit
+# ar refuses, so the variable must be dropped before anything expands
+# the libtool probes. Unconditional: a user-set ARFLAGS at configure
+# time would skew the same probe on any platform.
+unset ARFLAGS
+
+# AIX: libtool derives the shared-library export list by running $NM
+# over the objects, and the native nm refuses 64-bit XCOFF unless run
+# with -X64, while libtool's own configure-time probes stay 32-bit.
+# Hand it an nm that tries 64-bit mode first and falls back. (uname
+# rather than host_os: this runs before AC_CANONICAL_HOST's body.)
+# Same for ar, and worse: AM_PROG_AR's interface probe compiles its
+# conftest with $CFLAGS, so with a user-supplied -maix64 the object is
+# 64-bit while plain ar defaults to 32-bit mode (OBJECT_MODE unset).
+# The wrapper serves both shapes; the flag must be in place before
+# AC_CHECK_TOOL(AR), which honors a preset AR.
+AS_CASE([`uname -s 2>/dev/null`], [AIX], [
+  fux_real_nm=`command -v nm`
+  NM="$ac_pwd/nm-fuxedo"
+  cat > "$NM" <<FUX_NM_EOF
+#! /bin/sh
+$fux_real_nm -X64 "\$@" 2>/dev/null && exit 0
+exec $fux_real_nm "\$@"
+FUX_NM_EOF
+  chmod +x "$NM"
+  export NM
+  fux_real_ar=`command -v ar`
+  AR="$ac_pwd/ar-fuxedo"
+  cat > "$AR" <<FUX_AR_EOF
+#! /bin/sh
+$fux_real_ar -X64 "\$@" 2>/dev/null && exit 0
+exec $fux_real_ar "\$@"
+FUX_AR_EOF
+  chmod +x "$AR"
+  export AR
+])
 
 # Oracle Tuxedo generation to emulate: 12.1 (default) or 22.1. Fixed per
 # build; see src/compat.h and the compat-mode design note.
@@ -129,12 +170,14 @@ for tok in $openssl_priv; do
     -l:*.a)
       f=`echo "$tok" | sed 's/^-l://'`
       found=
-      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib /usr/lib/*-linux-gnu /usr/local/lib; do
+      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib64 /usr/lib /usr/lib/*-linux-gnu /usr/local/lib; do
         AS_IF([test -f "$d/$f"], [found=$d/$f; break])
       done
       AS_IF([test -n "$found"],
         [OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $found"],
-        [AC_MSG_ERROR([$f not found; install its -dev/-static package or set OPENSSL_STATIC_LIBDIR])])
+        [# the split -static metadata over-promises archives the distro
+         # never shipped; the link probe below arbitrates
+         AC_MSG_NOTICE([$f not found; skipping])])
       ;;
     -lpthread|-pthread|-ldl|-lm)
       OPENSSL_STATIC_LIBS="$OPENSSL_STATIC_LIBS $tok"
@@ -142,7 +185,7 @@ for tok in $openssl_priv; do
     -l*)
       name=`echo "$tok" | sed 's/^-l//'`
       found=
-      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib/*-linux-gnu; do
+      for d in $OPENSSL_STATIC_LIBDIR $openssl_libdir /usr/lib64 /usr/lib /usr/lib/*-linux-gnu /usr/local/lib; do
         AS_IF([test -f "$d/lib$name.a"], [found=$d/lib$name.a; break])
       done
       AS_IF([test -n "$found"],
@@ -168,7 +211,9 @@ AC_SUBST([OPENSSL_LIBS])
 
 # filesystem layer: std::filesystem on gcc 8+, the TS implementation
 # when it links (with or without -lstdc++fs), otherwise src/fs.h falls
-# back to its POSIX shim and neither macro is defined
+# back to its POSIX shim. FUX_FS_CONFIGURED keeps fs.h from second-
+# guessing the probe when both checks fail but the TS headers exist
+AC_DEFINE([FUX_FS_CONFIGURED], [1], [filesystem backend chosen by configure])
 AC_CACHE_CHECK([for a usable std::filesystem], [fux_cv_std_filesystem],
   [AC_LINK_IFELSE([AC_LANG_PROGRAM(
      [[#include <filesystem>]],
@@ -210,10 +255,19 @@ AC_SUBST([AM_LDFLAGS])
 # The C++ runtime is embedded where archives exist: consumers of
 # libfuxedo link like against a C library and target systems need no
 # matching libstdc++. Platforms without the archives depend on the
-# shared runtime instead.
+# shared runtime instead; buildserver/buildclient append the recorded
+# consumer link libraries from udataobj/buildlibs
 STATIC_CXX_LIBS=
 static_cxx_libs=
 static_cxx_ok=yes
+FUX_BUILD_LIBS=
+# AIX: -print-file-name=libstdc++.a answers with the default stub
+# archive whose shared member lacks the thread symbols the -pthread
+# build needs; embedding it pins that member into libfuxedo and the
+# unresolved thread references degrade to zero-address calls. Depend
+# on the shared runtime (the -pthread link selects the threaded
+# variant) instead.
+AS_CASE([$host_os], [aix*], [static_cxx_ok=no])
 for lib in libstdc++.a libgcc_eh.a libgcc.a; do
   path=`$CXX -print-file-name=$lib`
   AS_IF([test "$path" = "$lib" || test ! -f "$path"], [static_cxx_ok=no])
@@ -225,8 +279,14 @@ AS_IF([test "x$static_cxx_ok" = xyes], [
     [STATIC_CXX_LIBS="$STATIC_CXX_LIBS -Wl,--exclude-libs,ALL"])
 ], [
   AC_MSG_NOTICE([static C++ runtime archives not found for $CXX; libfuxedo will depend on the shared libstdc++])
+  # AIX is excluded: an explicit -lstdc++ binds the non-threaded
+  # variant and exception catches stop unwinding; the C++ driver links
+  # the runtime itself
+  AS_CASE([$host_os], [aix*], [:],
+    [FUX_BUILD_LIBS="$FUX_BUILD_LIBS -lstdc++"])
 ])
 AC_SUBST([STATIC_CXX_LIBS])
+AC_SUBST([FUX_BUILD_LIBS])
 
 AC_CHECK_HEADERS([sys/filio.h])
 AC_CHECK_FUNCS([flock])
@@ -249,18 +309,66 @@ AM_CONDITIONAL([HOST_AIX], [test "x$host_aix" = xyes])
 # every translation unit and every final link. The toolchain targets
 # 32-bit by default (powerpc, not powerpc64) while the ATMI pins assume
 # LP64 longs, so force the 64-bit ABI
+# -pthread is needed at compile time (_THREAD_SAFE threading headers;
+# without it std::thread is not even declared) and at link time, where
+# it selects the threaded libstdc++ variant: the default stub archive
+# lacks the thread symbols and -lpthread alone leaves them unresolved
+# (ar is mode-widened by the wrapper above, ahead of every probe)
 AS_CASE([$host_os], [aix*],
-  [FUX_CXXFLAGS="$FUX_CXXFLAGS -pthread -maix64"
-   LIBS="$LIBS -pthread -maix64"])
+  [FUX_CXXFLAGS="$FUX_CXXFLAGS -pthread -maix64 -pipe"
+   CFLAGS="$CFLAGS -maix64"
+   LIBS="$LIBS -pthread -maix64"
+   # ULOG process names: libperfstat answers the kernel-side name; the
+   # psinfo-only scan loses to binary time fields that momentarily read
+   # as text ("OTHER" beat "BBL" on the toolbox guest). Appended: the
+   # archive references it, so on one-pass AIX ld it must follow the
+   # objects, not lead them
+   AC_CHECK_LIB([perfstat], [perfstat_process],
+     [LIBS="$LIBS -lperfstat"
+      AC_DEFINE([HAVE_PERFSTAT], [1], [libperfstat process names])])
+   # consumer links pick these up from udataobj/buildlibs: OpenSSL is
+   # linked shared into libfuxedo and the loader wants the dependents
+   # on the executable link line
+   FUX_BUILD_LIBS="$FUX_BUILD_LIBS -lssl -lcrypto -lm"
+   AS_CASE([$ac_cv_lib_perfstat_perfstat_process],
+     [yes*], [FUX_BUILD_LIBS="$FUX_BUILD_LIBS -lperfstat"])
+   # the toolbox gcc -O2 runtime drops the unwind registration that C++
+   # catch frames need in this link shape: every throw whose handler
+   # lives in -O2 code terminates instead of unwinding
+   # (probed: -O0 test objects against an -O2 archive catch fine, so
+   # the loss is in the -O2 objects themselves; -fPIC -DPIC for all C++
+   # objects still terminates, e.g. qmadmin on a std::runtime_error
+   # thrown across objects, so stripping the optimizer is the fix)
+   CXXFLAGS=$(echo "$CXXFLAGS" | sed -e 's/-Ofast//g' -e 's/-O@<:@0-9s@:>@*//g')
+   # shared tools: the final link must be driven by g++ (own tools
+   # link via $(CXX), buildclient/buildserver pass CC=g++) so
+   # collect2 emits the -binitfini ctor table; a non-C++ driver left
+   # the iostream ctors in libfuxedo.so unrun and code jumped through
+   # zeroed slots
+   # runtime: gcc keeps the threaded libstdc++ in a private pthread
+   # dir reachable only through -print-file-name; linking the archive
+   # itself (a thin container of libstdc++.so.6) makes libtool
+   # hardcode that dir into every program's baked -blibpath, so the
+   # loader binds the threaded .so.6 instead of gcc's plain one whose
+   # missing std::thread exports fail at exec
+   fux_pthr_stdcxx=`$CXX -pthread -print-file-name=libstdc++.a 2>/dev/null`
+   fux_plain_stdcxx=`$CXX -print-file-name=libstdc++.a 2>/dev/null`
+   AS_IF([test -f "$fux_pthr_stdcxx" && test "$fux_pthr_stdcxx" != "$fux_plain_stdcxx"], [
+     LIBS="$LIBS $fux_pthr_stdcxx"])])
 # libtool appends its own dynamic -lstdc++/-lgcc_s after our static
 # archives and reorders any flag meant to stop it; strip the two from
 # its postdeps instead so the embedded runtime stays the only one
 AC_CONFIG_COMMANDS([libtool-postdeps], [
-  sed -i -e '/BEGIN LIBTOOL TAG CONFIG: CXX/,/END LIBTOOL TAG CONFIG: CXX/{
-    /^postdeps=/s/ *-lstdc++//g
-    /^postdeps=/s/ *-lgcc_s//g
-  }' libtool
+  # static AIX tools link through libtool and need its -lstdc++ postdeps;
+  # elsewhere the embedded runtime replaces them
+  AS_CASE([$host_os], [aix*], [:], [
+    # AIX sed has no -i: edit via a temp file
+    sed -e '/BEGIN LIBTOOL TAG CONFIG: CXX/,/END LIBTOOL TAG CONFIG: CXX/{
+      /^postdeps=/s/ *-lstdc++//g
+      /^postdeps=/s/ *-lgcc_s//g
+    }' libtool > libtool.tmp && mv libtool.tmp libtool
+  ])
 ])
 
-AC_CONFIG_FILES([Makefile])
+AC_CONFIG_FILES([Makefile udataobj/buildlibs])
 AC_OUTPUT

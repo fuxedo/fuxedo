@@ -3,7 +3,15 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <map>
+#ifdef _AIX
+// AIX toolbox libstdc++ builds shared_timed_mutex as a
+// condition-variable fallback whose construction goes through a
+// function-pointer slot the shared-library loader leaves zeroed
+// (SIGILL at startup); a plain mutex avoids the fallback entirely
+#include <mutex>
+#else
 #include <shared_mutex>
+#endif
 
 #include <fml32.h>
 #include "extreader.h"
@@ -27,7 +35,11 @@ void reset_Ferror32();
 }  // namespace fux
 
 struct Fbfr32fields {
+#ifdef _AIX
+  std::mutex mutex;
+#else
   std::shared_timed_mutex mutex;
+#endif
   std::map<long, std::string> id_to_name;
   std::map<std::string, FLDID32, std::less<>> name_to_id;
   std::atomic<bool> id_to_name_loaded;
@@ -62,7 +74,11 @@ struct Fbfr32fields {
     if (!id_to_name_loaded) {
       load_fieldtbls32();
     }
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
     std::shared_lock<std::shared_timed_mutex> lock(mutex);
+#endif
     // names resolve by field number: the type bits of the id are
     // ignored, so a re-typed field (e.g. a double stored under a
     // string-typed number) still names correctly (pinned against
@@ -79,7 +95,11 @@ struct Fbfr32fields {
     if (!name_to_id_loaded) {
       load_fieldtbls32();
     }
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
     std::shared_lock<std::shared_timed_mutex> lock(mutex);
+#endif
     auto it = name_to_id.find(name);
     if (it != name_to_id.end()) {
       return it->second;
@@ -89,13 +109,21 @@ struct Fbfr32fields {
   }
 
   void idnm_unload() {
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
     std::unique_lock<std::shared_timed_mutex> lock(mutex);
+#endif
     id_to_name.clear();
     id_to_name_loaded = false;
   }
 
   void nmid_unload() {
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
     std::unique_lock<std::shared_timed_mutex> lock(mutex);
+#endif
     name_to_id.clear();
     name_to_id_loaded = false;
   }
@@ -137,7 +165,15 @@ struct Fbfr32fields {
     auto files = fux::split(fieldtbls32, ",");
     auto dirs = fux::split(fldtbldir32, ":");
 
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
+#ifdef _AIX
+    std::lock_guard<std::mutex> lock(mutex);
+#else
     std::unique_lock<std::shared_timed_mutex> lock(mutex);
+#endif
+#endif
 
     id_to_name.clear();
     name_to_id.clear();

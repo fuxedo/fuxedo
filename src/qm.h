@@ -23,6 +23,10 @@ constexpr const char *LOCK_FILE = ".lock";
 constexpr const char *TMP_PREFIX = ".tmp-";
 
 struct qm_error : std::runtime_error {
+  // Out-of-line destructor: key function, one typeinfo emission
+  // (see basic_parser_error).
+  virtual ~qm_error();
+
   long diagnostic;
   qm_error(long diag, const std::string &msg)
       : std::runtime_error(msg), diagnostic(diag) {}

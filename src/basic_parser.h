@@ -12,6 +12,10 @@
 
 class basic_parser_error : public std::runtime_error {
  public:
+  // Out-of-line destructor: the key function keeps typeinfo and vtable in
+  // exactly one object; AIX ld drops the duplicate inline emissions.
+  virtual ~basic_parser_error();
+
   basic_parser_error(const char *what, int row, std::string extra)
       : std::runtime_error(what), row(row), col(-1), extra(std::move(extra)) {}
 

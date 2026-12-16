@@ -28,6 +28,10 @@ bool apply_envfile(const std::string &path,
 
 class fml32buf_error : public std::exception {
  public:
+  // Out-of-line destructor: key function, one typeinfo emission
+  // (see basic_parser_error).
+  virtual ~fml32buf_error();
+
   fml32buf_error() : code_(Ferror32) {}
   virtual const char *what() const noexcept override {
     return Fstrerror32(code_);
@@ -39,6 +43,10 @@ class fml32buf_error : public std::exception {
 
 class xatmi_error : public std::exception {
  public:
+  // Out-of-line destructor: key function, one typeinfo emission
+  // (see basic_parser_error).
+  virtual ~xatmi_error();
+
   xatmi_error() : code_(tperrno) {}
   virtual const char *what() const noexcept override {
     return tpstrerror(code_);

@@ -333,11 +333,13 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       }
     }
 
-    tpterm();
+    // the bulletin board goes before tpterm: tpterm resets the cached
+    // mib singleton, and remove() must not touch the freed reference
     if (!no && !any_failed && srvid == -1 && grpname.empty() &&
         tmsgrpname.empty() && srvname.empty()) {
       m.remove();
     }
+    tpterm();
     return any_failed ? 1 : 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << std::endl;

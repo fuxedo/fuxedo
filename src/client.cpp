@@ -343,7 +343,7 @@ int client::tpacall_queue(queue_entry target, const char *svc, char *data,
 
   rq.set_data(data, len);
   fux::callinfo::stash(rq, data);
-  rq->mtype = target.mtype;
+  rq->mtype = fux::ipc::request_mtype();
   rq->caller = getpid();
   checked_copy(svc, rq->servicename);
   if (flags & TPNOREPLY) {
@@ -677,7 +677,7 @@ int client::tpconnect(const char *svc, char *data, long len, long flags) {
     convs_.emplace(cd, st);
 
     fux::ipc::msg m;
-    m->mtype = target.mtype;
+    m->mtype = fux::ipc::request_mtype();
     m->cat = fux::ipc::application;
     m->caller = getpid();
     m->flags = TPCONV;

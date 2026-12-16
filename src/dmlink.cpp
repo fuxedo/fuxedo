@@ -764,78 +764,66 @@ void engine::do_write(int fd) {
 
 void engine::poll(struct timeval *timeout) {
   assert(maxfd_ < capacity_);
-  // glibc's fortified select() caps user sets at sizeof(fd_set); the
-  // gateway's fd counts stay far below FD_SETSIZE, so poll through real
-  // fd_sets copied from the engine bitsets (the word-walk below still
-  // uses the rlimit-sized arrays).
+  // The engine bitsets are plain byte bitmaps (bit N of byte N/8);
+  // fd_set lays bits out per its own word size and endianness, so the
+  // sets must be built fd by fd (fd counts stay far below FD_SETSIZE)
   fd_set rset, wset;
   FD_ZERO(&rset);
   FD_ZERO(&wset);
-  size_t bytes = std::min(nbits_ / 8, sizeof(fd_set));
-  memcpy(&rset, master_, bytes);
-  memcpy(&wset, wantwr_, bytes);
+  for (int fd = 0; fd <= maxfd_; fd++) {
+    if (master_[fd / 8] & (1u << (fd % 8))) FD_SET(fd, &rset);
+    if (wantwr_[fd / 8] & (1u << (fd % 8))) FD_SET(fd, &wset);
+  }
   int nready = select(maxfd_ + 1, &rset, &wset, nullptr, timeout);
   if (nready <= 0) return;
-  memcpy(ready_, &rset, bytes);
-  memcpy(wrout_, &wset, bytes);
+  memset(ready_, 0, nbits_ / 8);
+  memset(wrout_, 0, nbits_ / 8);
+  for (int fd = 0; fd <= maxfd_; fd++) {
+    if (FD_ISSET(fd, &rset)) ready_[fd / 8] |= (1u << (fd % 8));
+    if (FD_ISSET(fd, &wset)) wrout_[fd / 8] |= (1u << (fd % 8));
+  }
+  // the ready bitmaps are byte arrays (bit N of byte N/8); walk fds
+  // directly, which reads the same on either endianness
   int done = 0;
-  auto *rwords = reinterpret_cast<unsigned long *>(ready_);
-  for (unsigned i = 0;
-       done < nready && i * kWordBits <= static_cast<unsigned>(maxfd_);
-       i++) {
-    unsigned long bits = rwords[i];
-    if (bits == 0) continue;
-    for (unsigned j = 0; done < nready && j < kWordBits; j++) {
-      if (!(bits & (1ul << j))) continue;
-      int fd = static_cast<int>(i * kWordBits + j);
-      if (fd > maxfd_) break;
-      done++;
-      auto l = std::find_if(listeners_.begin(), listeners_.end(),
-                            [&](auto &p) { return p.first == fd; });
-      if (l != listeners_.end()) {
-        do_accept(fd);
-      } else {
-        auto &c = conns_[fd];
-        if (c.connecting) {
-          int err = 0;
-          socklen_t l = sizeof(err);
-          getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &l);
-          c.connecting = false;
-          if (err != 0) {
-            drop(fd);
+  for (int fd = 0; done < nready && fd <= maxfd_; fd++) {
+    if (!(ready_[fd / 8] & (1u << (fd % 8)))) continue;
+    done++;
+    auto l = std::find_if(listeners_.begin(), listeners_.end(),
+                          [&](auto &p) { return p.first == fd; });
+    if (l != listeners_.end()) {
+      do_accept(fd);
+    } else {
+      auto &c = conns_[fd];
+      if (c.connecting) {
+        int err = 0;
+        socklen_t l = sizeof(err);
+        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &l);
+        c.connecting = false;
+        if (err != 0) {
+          drop(fd);
+          continue;
+        }
+        if (c.ssl != nullptr) {
+          if (!pump_handshake(fd)) {
             continue;
           }
-          if (c.ssl != nullptr) {
-            if (!pump_handshake(fd)) {
-              continue;
-            }
-          } else if (on_accept) {
-            on_accept(fd);
-          }
+        } else if (on_accept) {
+          on_accept(fd);
         }
-        if (master_[fd / 8] & (1u << (fd % 8))) do_read(fd);
-        if (master_[fd / 8] & (1u << (fd % 8)) &&
-            (wrout_[fd / 8] & (1u << (fd % 8)))) {
-          do_write(fd);
-        }
+      }
+      if (master_[fd / 8] & (1u << (fd % 8))) do_read(fd);
+      if (master_[fd / 8] & (1u << (fd % 8)) &&
+          (wrout_[fd / 8] & (1u << (fd % 8)))) {
+        do_write(fd);
       }
     }
   }
   // fds writable but not readable never appear in the read walk
-  auto *wwords = reinterpret_cast<unsigned long *>(wrout_);
-  for (unsigned i = 0;
-       done < nready && i * kWordBits <= static_cast<unsigned>(maxfd_);
-       i++) {
-    unsigned long bits = wwords[i];
-    if (bits == 0) continue;
-    for (unsigned j = 0; done < nready && j < kWordBits; j++) {
-      if (!(bits & (1ul << j))) continue;
-      int fd = static_cast<int>(i * kWordBits + j);
-      if (fd > maxfd_) break;
-      if (ready_[fd / 8] & (1u << (fd % 8))) continue;  // already handled
-      done++;
-      if (master_[fd / 8] & (1u << (fd % 8))) do_write(fd);
-    }
+  for (int fd = 0; done < nready && fd <= maxfd_; fd++) {
+    if (!(wrout_[fd / 8] & (1u << (fd % 8)))) continue;
+    if (ready_[fd / 8] & (1u << (fd % 8))) continue;  // already handled
+    done++;
+    if (master_[fd / 8] & (1u << (fd % 8))) do_write(fd);
   }
 }
 

@@ -145,6 +145,10 @@ constexpr int conv_base = 100000;
 inline long conv_mtype(int cd) { return (1L << 30) + cd; }
 // reply-path receives take everything at or below this magnitude
 constexpr long reply_limit = conv_base - 1;
+// requests share one mtype: the platform dispatches a request queue
+// FIFO and service priorities are API surface without scheduling effect
+// (pinned against Oracle 12.2.2), so there is nothing to prioritize by
+inline long request_mtype() { return 1; }
 
 int qcreate();
 bool qsend(int msqid, msg &data, long timeout, enum flags flags);

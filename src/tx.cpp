@@ -673,7 +673,13 @@ bool own_begin() { return getctxt().own_begin; }
 void clear_own_begin() { getctxt().own_begin = false; }
 bool autotran_begin() { return getctxt().autotran_begin; }
 void set_autotran_begin(bool v) { getctxt().autotran_begin = v; }
-bool transactional() { return !(getctxt().info.xid.formatID == -1); }
+// A pure predicate: never creates the transaction context or attaches to
+// a domain (a dead-context tpcall(TPTRAN) probe would otherwise pull the
+// bulletin board in just to ask whether a transaction exists, and the
+// attach failure escapes every exception boundary on the call path)
+bool transactional() {
+  return txctxt.get() != nullptr && txctxt->info.xid.formatID != -1;
+}
 // Lazy variant: does not create a transaction context (and does not require
 // an attached domain) when the thread has not touched transactions at all.
 XID current_xid() { return getctxt().info.xid; }

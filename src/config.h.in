@@ -3,6 +3,9 @@
 /* Oracle Tuxedo generation emulated by this build: 121 or 221 */
 #undef FUXEDO_TUX_COMPAT
 
+/* filesystem backend chosen by configure */
+#undef FUX_FS_CONFIGURED
+
 /* define if the compiler supports basic C++17 syntax */
 #undef HAVE_CXX17
 
@@ -32,6 +35,9 @@
 
 /* Define to 1 if you have the <openssl/ssl.h> header file. */
 #undef HAVE_OPENSSL_SSL_H
+
+/* libperfstat process names */
+#undef HAVE_PERFSTAT
 
 /* Define to 1 if you have the <stdint.h> header file. */
 #undef HAVE_STDINT_H

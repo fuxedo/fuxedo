@@ -11,8 +11,11 @@
 class extreader : public basic_parser {
  public:
   // thrown for a field name the tables do not know; the caller maps it
-  // to FBADNAME like the platform does
-  struct unknown_field {};
+  // to FBADNAME like the platform does. Out-of-line destructor: key
+  // function, one typeinfo emission (see basic_parser_error).
+  struct unknown_field {
+    virtual ~unknown_field();
+  };
   extreader(std::istream &f) : basic_parser(f) {}
   extreader(FILE *f) : basic_parser(f) {}
 

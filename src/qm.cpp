@@ -334,8 +334,16 @@ void fsync_dir(const fs::path &dir) {
     throw std::system_error(errno, std::system_category(), "open dir");
   }
   if (fsync(fd) == -1) {
+    int err = errno;
     close(fd);
-    throw std::system_error(errno, std::system_category(), "fsync dir");
+    // AIX rejects fsync on read-only fds (EISDIR blocks O_RDWR opens), so
+    // directory entry durability is best-effort there; queue files are
+    // fsync'd separately after every write.
+    if (err == EBADF || err == EINVAL || err == EACCES || err == EPERM ||
+        err == ENOTSUP) {
+      return;
+    }
+    throw std::system_error(err, std::system_category(), "fsync dir");
   }
   close(fd);
 }

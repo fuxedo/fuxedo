@@ -6,26 +6,28 @@ gcov_ldflags = -fprofile-arcs -ftest-coverage -lgcov
 endif
 
 # AIX toolbox gcc corrupts libstdc++ includes made from a system-header
-# context (clara.hpp as -isystem pulls <cassert> and the next C++
-# header lands in extern "C"), so clara goes in as a plain -I there
+# context (-isystem pulls a C header and the next C++ header lands in
+# extern "C"), so the vendored headers go in as plain -I there
 if HOST_AIX
 clara_system = -I $(top_srcdir)/third_party/clara
 fux_rpath =
+# -bexpall keeps globals visible for dlopen'd resource managers
+fux_aix_ldflags = -Wl,-bexpall
 else
 clara_system = -isystem $(top_srcdir)/third_party/clara
 fux_rpath = -Wl,-rpath,'$$ORIGIN/../lib'
+fux_aix_ldflags =
 endif
 
 AM_CXXFLAGS = -g -Wall -Wextra -Werror $(gcov_flags) $(FUX_CXXFLAGS) \
               -I$(top_srcdir)/include \
-              -isystem $(top_srcdir)/third_party/catch \
               $(clara_system) \
               -I$(top_srcdir)/tests \
               -I$(top_srcdir)/src -I$(top_builddir)/src
 
 # AIX ld knows no -rpath; build-tree runs use libtool paths and an
 # installed tree is located with LIBPATH like every other AIX tool
-AM_LDFLAGS = $(gcov_ldflags) $(fux_rpath)
+AM_LDFLAGS = $(gcov_ldflags) $(fux_rpath) $(fux_aix_ldflags)
 
 include_HEADERS = include/atmi.h include/xatmi.h \
                   include/Usysflds.h \
@@ -69,6 +71,7 @@ fuxedo_sources = \
 	src/dmadmin.cpp \
 	src/dmcfg.cpp \
 	src/dmlink.cpp \
+	src/errors.cpp \
 	src/dmloadcf.cpp \
 	src/dmunloadcf.cpp \
 	src/events.cpp \
@@ -411,6 +414,7 @@ endif
 
 udataobjdir = $(prefix)/udataobj
 udataobj_DATA = RM include/tpadm udataobj/Usysfl32 udataobj/Usysflds
+nodist_udataobj_DATA = udataobj/buildlibs
 
 fux.env: $(srcdir)/fux.env.in
 	sed 's,[@]prefix[@],$(prefix),g' $(srcdir)/fux.env.in > $@

@@ -48,27 +48,30 @@ extern struct xa_switch_t tmnull_switch;
 
 static void dispatch();
 
-int tprminit(char *, void *) { return 0; }
-int tpsvrinit(int, char **) {
+// The built-in defaults are weak: a server that defines its own
+// tpsvrinit/tpsvrdone (or the thread pair) overrides them, and AIX ld
+// does not print a duplicate-symbol warning for every server link
+__attribute__((weak)) int tprminit(char *, void *) { return 0; }
+__attribute__((weak)) int tpsvrinit(int, char **) {
   if (tpopen() == -1) {
     userlog("tpopen() failed: %s", tpstrerror(tperrno));
     return -1;
   }
   return 0;
 }
-void tpsvrdone() {
+__attribute__((weak)) void tpsvrdone() {
   if (tpclose() == -1) {
     userlog("tpclose() failed: %s", tpstrerror(tperrno));
   }
 }
-int tpsvrthrinit(int, char **) {
+__attribute__((weak)) int tpsvrthrinit(int, char **) {
   if (tpopen() == -1) {
     userlog("tpopen() failed: %s", tpstrerror(tperrno));
     return -1;
   }
   return 0;
 }
-void tpsvrthrdone() {
+__attribute__((weak)) void tpsvrthrdone() {
   if (tpclose() == -1) {
     userlog("tpclose() failed: %s", tpstrerror(tperrno));
   }
