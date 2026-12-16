@@ -17,8 +17,10 @@ check: tmsxaf worker client tuxconfig tlog
 # register the scripted RM for the build (append; the DESTDIR install
 # is disposable). The same switch is plain XA and can be registered on
 # an Oracle home for a cross-platform run.
+# CC is the C++ driver where the domain exports one; -x c keeps this
+# source C regardless of the driver
 xafail.o: xafail.c
-	$(CC) -c -o $@ $< -I$(TUXDIR)/include
+	$(CC) -x c -c -o $@ $< $(CFLAGS) -I$(TUXDIR)/include
 
 rmline: xafail.o
 	grep -q '^XAFAIL:' $(TUXDIR)/udataobj/RM || \
@@ -31,11 +33,12 @@ tlog:
 	crdl -o 0 -s 100 tlog
 
 worker: server.c
-	buildserver -o $@ -f $< -s WORK -r XAFAIL -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s WORK -r XAFAIL -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmshutdown -y 2>/dev/null
 	-rm -rf ubbconfig tuxconfig tlog TMSXAF worker client ULOG.* stdout stderr access.* || true
+

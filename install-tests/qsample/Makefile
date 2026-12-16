@@ -13,20 +13,21 @@ check: qsvc client TMS_QM tuxconfig
 	./client
 	tmshutdown -y
 	-tmshutdown -y -k KILL
-	grep -E -q '[!:]qsvc\..*: TEST: tpsvrinit called' ULOG.*
-	grep -E -q '[!:]qsvc\..*: QSAMPLE: STRING got hello queue' ULOG.*
+	grep -q '[!:]qsvc\..*: TEST: tpsvrinit called' ULOG.*
+	grep -q '[!:]qsvc\..*: QSAMPLE: STRING got hello queue' ULOG.*
 
 TMS_QM:
 	buildtms -o $@ -r TUXEDO/QM -v
 
 qsvc: server.c
-	buildserver -o $@ -f $< -s STRING -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s STRING -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y 2>/dev/null
 	-sleep 1
 	-rm -rf ubbconfig tuxconfig qsvc client TMS_QM QUE ULOG.* stdout stderr access.* core || true
+

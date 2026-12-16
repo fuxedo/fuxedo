@@ -8,8 +8,9 @@ check: bin/appdirsrv client tuxconfig
 	sleep 3
 	./client
 	pid=`pgrep -x appdirsrv | head -1`; \
+	cwdof() { if [ "`uname -s`" = SunOS ]; then pfiles $$1 | sed -n 's/^ *\(\/.*\/stdout\)$$/\1/p' | sed 's,/stdout$$,,'; elif [ "`uname -s`" = AIX ]; then ls -l /proc/$$1/cwd 2>/dev/null | sed 's/.*-> //'; else readlink /proc/$$1/cwd; fi; }; \
 	test -n "$$pid"; \
-	test "`readlink /proc/$$pid/cwd`" = "$(CURDIR)/work"; \
+	test "`cwdof $$pid`" = "$(CURDIR)/work"; \
 	kill -9 $$pid; \
 	i=0; newpid=; \
 	while [ $$i -lt 60 ]; do \
@@ -18,7 +19,8 @@ check: bin/appdirsrv client tuxconfig
 		i=$$((i+1)); sleep 1; \
 	done; \
 	test -n "$$newpid"; \
-	test "`readlink /proc/$$newpid/cwd`" = "$(CURDIR)/work"
+	test "`cwdof $$newpid`" = "$(CURDIR)/work"; \
+	grep -q appdirsrv work/ULOG.* 2>/dev/null
 	./client
 	tmshutdown -y
 	-tmipcrm -y
@@ -30,12 +32,13 @@ work:
 
 bin/appdirsrv: server.c
 	mkdir -p bin
-	buildserver -o $@ -f $< -s PING -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s PING -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y 2>/dev/null
 	-rm -rf *.o ubbconfig tuxconfig bin client work ULOG.* stdout stderr access.* core
+

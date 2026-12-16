@@ -31,7 +31,7 @@ expected_servers() {
   # count bootable servers from the loaded config
   tmunloadcf 2>/dev/null |
     awk '/^\*SERVERS/{f=1;next} /^\*[A-Z]/{f=0} f' |
-    grep -vE "^\*|^$" | wc -l
+    grep -v "^\*|^$" | wc -l
 }
 
 domain_ready() {

@@ -12,12 +12,13 @@ check: cloptsrv client tuxconfig
 	-tmshutdown -y -k KILL
 
 cloptsrv: server.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y
 	-rm -f *.o ubbconfig tuxconfig cloptsrv client ULOG.* stdout stderr access.* admin.out
+

@@ -102,17 +102,17 @@ orasvr_gen.c: server.pc orarm.h
 	  -I$(CURDIR) -I$(TUXDIR)/include server.pc -o server.flat.c
 	$(ORACLE_HOME)/bin/proc iname=server.flat.c oname=$@ \
 	  code=ansi_c mode=ansi select_error=no > server.proclog 2>&1
-	@grep -qE "Syntax error|PCC-" server.proclog && \
+	@egrep "Syntax error|PCC-" server.proclog >/dev/null && \
 	  { tail -5 server.proclog; exit 1; } || true
 
 orasvr: orasvr_gen.c
 	buildserver -o $@ -r Oracle_XA -f $< -s INSERT -s INSERTFAIL \
 	  -s INSERTOWN -s SUBMIT -s JOBS \
-	  -v -f "-DSQLCODE=sqlca.sqlcode" -f "-Wl,--no-as-needed"
+	  -v -f "-DSQLCODE=sqlca.sqlcode" -f "$(FUX_NOASNEEDED)"
 
 client: client.c orarm.h
 	buildclient -o $@ -f $< -f "-I$(ORACLE_HOME)/sdk/include" \
-	  -v -f "-Wl,--no-as-needed"
+	  -v -f "$(FUX_NOASNEEDED)"
 
 TMS_ORACLE:
 	CFLAGS=-no-pie buildtms -o $@ -r Oracle_XA -v
@@ -130,3 +130,4 @@ clean:
 	rm -rf TLOG QUE
 
 .PHONY: check verify crlog clean ubbconfig scrub db-setup qsetup
+

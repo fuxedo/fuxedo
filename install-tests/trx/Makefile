@@ -40,18 +40,19 @@ oraxa:
 	buildtms -v -o $@ -r Oracle_XA
 
 server: server.c
-	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE_COMMIT -s SERVICE_ABORT -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE_COMMIT -s SERVICE_ABORT -v -f "$(FUX_NOASNEEDED)"
 
 server1: server1.c
-	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE1 -v -f "-I$(ORACLE_HOME)/precomp/public -Wl,--no-as-needed"
+	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE1 -v -f "-I$(ORACLE_HOME)/precomp/public $(FUX_NOASNEEDED)"
 
 server2: server2.c
-	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE2 -v -f "-I$(ORACLE_HOME)/precomp/public -Wl,--no-as-needed"
+	buildserver -o $@ -r Oracle_XA -f $< -s SERVICE2 -v -f "-I$(ORACLE_HOME)/precomp/public $(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmipcrm -y
 	killall server server1 server2 client BBL oraxa
 	-rm -f *.o ubbconfig tuxconfig client server server1 server2 oraxa ULOG.* stdout stderr access.* server1.c server2.c *.lis
+

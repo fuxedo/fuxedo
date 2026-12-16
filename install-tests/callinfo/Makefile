@@ -20,13 +20,14 @@ check: client callinfo_srv callinfo_srv2 tuxconfig
 	grep -q 'TEST: SVC_B msgtag=fwd-tag' ULOG.*
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 callinfo_srv: server.c
-	buildserver -o $@ -f $< -s SVC_A -s SVC_FWD -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SVC_A -s SVC_FWD -v -f "$(FUX_NOASNEEDED)"
 
 callinfo_srv2: server2.c
-	buildserver -o $@ -f $< -s SVC_B -s SVC_C -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SVC_B -s SVC_C -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client callinfo_srv callinfo_srv2 ULOG.* stdout stderr access.*
+

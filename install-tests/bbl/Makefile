@@ -19,7 +19,8 @@ check: server  tuxconfig
 	-tmshutdown -y -k KILL
 
 server: server.c
-	buildserver -o $@ -f $< -s SERVICE -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICE -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig server ULOG.* stdout stderr access.*
+

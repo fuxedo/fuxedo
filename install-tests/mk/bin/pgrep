@@ -1,0 +1,23 @@
+#!/bin/ksh
+# pgrep stand-in for platforms without procps (AIX): -x matches the
+# command name exactly, -f matches the pattern anywhere in the argument
+# vector. Exit status is 0 when anything matched, 1 otherwise.
+full=0
+while getopts xf opt 2>/dev/null; do
+  case $opt in
+    f) full=1 ;;
+  esac
+done
+shift $((OPTIND - 1))
+pat=$1
+found=1
+while read -r pid comm rest; do
+  if [ "$full" -eq 1 ]; then
+    case $rest in *"$pat"*) print -r -- "$pid"; found=0 ;; esac
+  else
+    case $comm in "$pat") print -r -- "$pid"; found=0 ;; esac
+  fi
+done <<EOF
+$(ps -e -o pid,comm,args | awk 'NR>1')
+EOF
+exit $found

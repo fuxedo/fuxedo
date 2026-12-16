@@ -108,7 +108,7 @@ static int selftest() {
 // broadcast listener: joins with an optional cltname, waits for one
 // unsolicited message, records what arrived in the outfile
 static int blisten(const char *cltname, const char *outfile) {
-  if (cltname != nullptr && strcmp(cltname, "-") != 0) {
+  if (cltname != NULL && strcmp(cltname, "-") != 0) {
     TPINIT init = {};
     snprintf(init.cltname, sizeof(init.cltname), "%s", cltname);
     if (tpinit(&init) == -1) {

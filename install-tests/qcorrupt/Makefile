@@ -30,12 +30,13 @@ check: server client tuxconfig
 	-tmshutdown -y -k KILL
 
 server: server.c
-	buildserver -o $@ -f $< -s PING -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s PING -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y 2>/dev/null
 	-rm -rf *.o ubbconfig tuxconfig client server ULOG.* stdout stderr QUE
+

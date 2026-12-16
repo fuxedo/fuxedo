@@ -14,10 +14,11 @@ check: server client tuxconfig
 	grep -q ':TEST: PRIO call=3 prio_in_svc=60' ULOG.*
 
 server: server.c
-	buildserver -o $@ -f $< -s PRIO -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s PRIO -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f ubbconfig tuxconfig client server ULOG.* stdout stderr
+

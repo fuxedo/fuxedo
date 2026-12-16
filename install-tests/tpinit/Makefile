@@ -10,10 +10,11 @@ check: server client tuxconfig
 	grep -q ':TEST: SERVICE called' ULOG.*
 
 server: server.c
-	buildserver -o $@ -f $< -s SERVICE -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICE -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr access.*
+

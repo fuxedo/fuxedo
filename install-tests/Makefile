@@ -1,39 +1,39 @@
 default:
-	make clean
-	make check
-	make clean
+	$(MAKE) clean
+	$(MAKE) check
+	$(MAKE) clean
 
 check:
 	mkdir -p tmp
-	make -C unit
-	make -C view 
-	make -C build
-	make -C server
-	make -C tmshutdown
-	make -C bootorder
-	make -C tpinit
-	make -C tpcall
-	make -C tpacall
-	make -C tpadvertise
-	make -C clopt
-	make -C tpforward
-	make -C mssq
-	make -C blocktime
-	make -C eventbr
-	make -C conv
-	make -C txnull
-	make -C qmtx
-	make -C restart
-	make -C appdir
-	make -C qsample
-	make -C bbl
-	make -C flags
-	make -C xafail
-	make -C callinfo
-	make -C tstack
-	make -C routing
-	make -C thrinit
-	make -C qcorrupt
+	$(MAKE) -C unit
+	$(MAKE) -C view 
+	$(MAKE) -C build
+	$(MAKE) -C server
+	$(MAKE) -C tmshutdown
+	$(MAKE) -C bootorder
+	$(MAKE) -C tpinit
+	$(MAKE) -C tpcall
+	$(MAKE) -C tpacall
+	$(MAKE) -C tpadvertise
+	$(MAKE) -C clopt
+	$(MAKE) -C tpforward
+	$(MAKE) -C mssq
+	$(MAKE) -C blocktime
+	$(MAKE) -C eventbr
+	$(MAKE) -C conv
+	$(MAKE) -C txnull
+	$(MAKE) -C qmtx
+	$(MAKE) -C restart
+	$(MAKE) -C appdir
+	$(MAKE) -C qsample
+	$(MAKE) -C bbl
+	$(MAKE) -C flags
+	$(MAKE) -C xafail
+	$(MAKE) -C callinfo
+	$(MAKE) -C tstack
+	$(MAKE) -C routing
+	$(MAKE) -C thrinit
+	$(MAKE) -C qcorrupt
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx
@@ -73,34 +73,37 @@ check-compat-221:
 
 clean:
 	mkdir -p tmp
-	make -C unit clean
-	make -C view clean
-	make -C build clean
-	make -C server clean
-	make -C tmshutdown clean
-	make -C bootorder clean
-	make -C tpinit clean
-	make -C tpcall clean
-	make -C tpacall clean
-	make -C tpadvertise clean
-	make -C clopt clean
-	make -C tpforward clean
-	make -C mssq clean
-	make -C blocktime clean
-	make -C eventbr clean
-	make -C conv clean
-	make -C txnull clean
-	make -C qmtx clean
-	make -C restart clean
-	make -C appdir clean
-	make -C qsample clean
-	make -C bbl clean
-	make -C flags clean
-	make -C xafail clean
-	make -C callinfo clean
-	make -C tstack clean
-	make -C routing clean
-	make -C thrinit clean
-	make -C qcorrupt clean
+	$(MAKE) -C unit clean
+	$(MAKE) -C view clean
+	$(MAKE) -C build clean
+	$(MAKE) -C server clean
+	$(MAKE) -C tmshutdown clean
+	$(MAKE) -C bootorder clean
+	$(MAKE) -C tpinit clean
+	$(MAKE) -C tpcall clean
+	$(MAKE) -C tpacall clean
+	$(MAKE) -C tpadvertise clean
+	$(MAKE) -C clopt clean
+	$(MAKE) -C tpforward clean
+	$(MAKE) -C mssq clean
+	$(MAKE) -C blocktime clean
+	$(MAKE) -C eventbr clean
+	$(MAKE) -C conv clean
+	$(MAKE) -C txnull clean
+	$(MAKE) -C qmtx clean
+	$(MAKE) -C restart clean
+	$(MAKE) -C appdir clean
+	$(MAKE) -C qsample clean
+	$(MAKE) -C bbl clean
+	$(MAKE) -C flags clean
+	$(MAKE) -C xafail clean
+	$(MAKE) -C callinfo clean
+	$(MAKE) -C tstack clean
+	$(MAKE) -C routing clean
+	$(MAKE) -C thrinit clean
+	$(MAKE) -C qcorrupt clean
 
 
+
+# GNU ld keeps as-needed DSOs referenced only via dlopen; empty elsewhere
+FUX_NOASNEEDED ?= -Wl,--no-as-needed

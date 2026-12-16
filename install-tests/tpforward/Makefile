@@ -7,7 +7,7 @@ include ../mk/domain.mk
 # fuxedo runs the transactional cases with its built-in null resource
 # manager; Oracle here covers the no-TMS semantics (TPESVCERR on failed
 # forward, TPNOREPLY release, tpbegin/tpcommit/tpabort returning 1)
-ifneq ($(wildcard $(TUXDIR)/lib/libfuxedo.so),)
+ifneq ($(wildcard $(TUXDIR)/bin/fux),)
 FUXEDO = yes
 TLOGDEV = TLOGDEVICE="$(CURDIR)/tlog" TLOGNAME=tlog
 GROUPLINE = GROUP1 LMID=tuxapp GRPNO=1 TMSNAME=TMSNULL
@@ -45,13 +45,13 @@ ifdef FUXEDO
 endif
 
 servera: servera.c
-	buildserver -o $@ -f $< -s SERVICEA -s FAILSERVICE -s LOCALSERVICE -s TXFWDFAIL -s FWDTX -s FWDNOTRAN -s FWDNOREPLY -s FWDNOSLOW -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICEA -s FAILSERVICE -s LOCALSERVICE -s TXFWDFAIL -s FWDTX -s FWDNOTRAN -s FWDNOREPLY -s FWDNOSLOW -v -f "$(FUX_NOASNEEDED)"
 
 serverb: serverb.c
-	buildserver -o $@ -f $< -s SERVICEB -s TXSVC -s SLOWSVC -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICEB -s TXSVC -s SLOWSVC -v -f "$(FUX_NOASNEEDED)"
 
 serverc: serverc.c
-	buildserver -o $@ -f $< -s NOTXSSVC -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s NOTXSSVC -v -f "$(FUX_NOASNEEDED)"
 
 # fuxedo: null RM ships in the box (a group needs a TMS for services to
 # join transactions). Oracle runs this fixture without a TMS.
@@ -61,16 +61,17 @@ ifdef FUXEDO
 endif
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 txprop: txprop.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 # behavior probe: prints observed outcomes instead of asserting, used to
 # pin Oracle's semantics (run manually against an Oracle home)
 probe: probe.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client txprop probe servera serverb serverc TMSNULL ULOG.* stdout stderr access.*
 	-rm -rf tlog
+

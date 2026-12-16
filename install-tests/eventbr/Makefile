@@ -4,7 +4,7 @@ include ../mk/domain.mk
 export FLDTBLDIR32:=$(TUXDIR)/udataobj
 export FIELDTBLS32:=tpadm
 
-ifneq ($(wildcard $(TUXDIR)/lib/libfuxedo.so),)
+ifneq ($(wildcard $(TUXDIR)/bin/fux),)
 FUXEDO = yes
 else
 FUXEDO =
@@ -52,7 +52,8 @@ endif
 	grep -q ':TEST: tpabort_flags rc=-1 tperrno=4' ULOG.*
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-g -Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "-g $(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f ubbconfig tuxconfig client ULOG.* stdout stderr hold.out hold.pid bcast.* esub.out pe.out tmusrevt.dat
+

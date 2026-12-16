@@ -5,7 +5,7 @@ check: server client tuxconfig
 	-tmipcrm -y
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
-	timeout 120 ./client
+	$(TIMEOUT) 120 ./client
 	-tmshutdown -y
 	-tmshutdown -y -k KILL
 	grep -q ':TEST: SERVICE_INPUTS called' ULOG.*
@@ -16,10 +16,11 @@ check: server client tuxconfig
 	grep -q ':TEST: SERVICE_INV called' ULOG.*
 
 server: server.c
-	buildserver -o $@ -f $< -s SERVICE_INV -s SERVICE_TX -s SERVICE_INPUTS -s SERVICE_COMMIT -s SERVICE_ABORT -s SERVICE_SUSPEND -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICE_INV -s SERVICE_TX -s SERVICE_INPUTS -s SERVICE_COMMIT -s SERVICE_ABORT -s SERVICE_SUSPEND -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr access.*
+

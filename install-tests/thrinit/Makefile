@@ -12,15 +12,16 @@ check: server client tuxconfig
 	sleep 3 # 22.1 returns before the bulletin board is ready
 	test -n "$$(pgrep -f 'server -g 1 -i 10')"
 	./client
-	timeout 60 tmshutdown -y
+	$(TIMEOUT) 60 tmshutdown -y
 	-tmshutdown -y -k KILL
 	grep -q 'tpsvrthrinit returning -1' ULOG.*
 
 server: server.c
-	buildserver -o $@ -t -f $< -s SVC -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -t -f $< -s SVC -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr
+

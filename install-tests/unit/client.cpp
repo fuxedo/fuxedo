@@ -1,5 +1,5 @@
 #include <xatmi.h>
-#include <catch.hpp>
+#include "test-runner.h"
 #include <stdexcept>
 
 TEST_CASE("blocktime seconds", "[xatmi]") {

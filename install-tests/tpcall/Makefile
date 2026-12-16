@@ -11,10 +11,11 @@ check: server client tuxconfig
 	grep -q ':TEST: SERVICE_TPFAIL called' ULOG.*
 
 server: server.c
-	buildserver -o $@ -f $< -s SERVICE_TPSUCCESS -s SERVICE_TPFAIL -s LENCHECK -s NULLSVC -s SWITCHSVC -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s SERVICE_TPSUCCESS -s SERVICE_TPFAIL -s LENCHECK -s NULLSVC -s SWITCHSVC -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig client server ULOG.* stdout stderr access.*
+

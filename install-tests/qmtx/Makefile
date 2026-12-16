@@ -18,10 +18,10 @@ tlog:
 	crdl -o 0 -s 100 tlog
 
 pump: pump.c
-	buildserver -o $@ -f $< -s PUMP -r TUXEDO/QM -v -f "-Wl,--no-as-needed"
+	buildserver -o $@ -f $< -s PUMP -r TUXEDO/QM -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c
-	buildclient -o $@ -f $< -v -f "-Wl,--no-as-needed"
+	buildclient -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
 
 tmsqm:
 	CC="$(CC)" buildtms -o TMSQM -r TUXEDO/QM -v
@@ -31,3 +31,4 @@ clean:
 	-tmshutdown -y 2>/dev/null
 	-sleep 1
 	-rm -rf ubbconfig tuxconfig tlog queues pump client TMSQM ULOG.* stdout stderr access.* core || true
+

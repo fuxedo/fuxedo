@@ -18,6 +18,32 @@ endif
 export PATH := $(TUXDIR)/bin:$(PATH)
 export LD_LIBRARY_PATH := $(TUXDIR)/lib
 export TUXCONFIG := $(CURDIR)/tuxconfig
+
+# long-blocking clients and boots run under a deadline; GNU timeout(1)
+# is missing on some platforms, so fall back to the local script there
+ifeq ($(shell command -v timeout 2>/dev/null),)
+export TIMEOUT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/timeout.sh)
+else
+export TIMEOUT := timeout
+endif
+
+# pgrep(1) is missing on AIX; suites that kill or count booted servers
+# use it, so put the local stand-in on PATH there
+ifeq ($(shell command -v pgrep 2>/dev/null),)
+export PATH := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))bin):$(PATH)
+endif
+
+# --no-as-needed is a GNU ld option; probe once so standalone suite runs
+# get the same answer as the top-level check (empty on AIX and Solaris)
+export FUX_NOASNEEDED := $(shell printf 'int main(){return 0;}' | $(CC) -xc - -Wl,--no-as-needed -o /dev/null >/dev/null 2>&1 && echo -Wl,--no-as-needed)
+
+# gcc on AIX defaults to 32-bit objects while an AIX libfuxedo build is
+# 64-bit. buildserver/buildclient read their settings from the CC and
+# CFLAGS env, so give every suite the C++ driver and the arch flag
+ifeq ($(shell uname -s),AIX)
+export CC = g++
+export CFLAGS += -g -pthread -maix64
+endif
 unexport LD_PRELOAD
 unexport LIBRARY_PATH
 unexport CPATH
