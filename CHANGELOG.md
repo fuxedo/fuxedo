@@ -53,6 +53,10 @@ All notable changes to Fuxedo are documented here. The format follows
   conversion through the same engine as FML32.
 
 ### Fixed
+- tmshutdown removes a stopped server's service advertisements before it
+  reports success; they used to linger until the BBL's next watchdog
+  pass, so a call routed to the just-shut-down group sat in a dead
+  queue until BLOCKTIME instead of failing with TPESYSTEM.
 - AIX make cannot parse the `export VAR` directive and died with
   1254-055 on the generated Makefile, so no top-level target ran; the
   64-bit ar mode now rides inside AR itself (libtool invokes it

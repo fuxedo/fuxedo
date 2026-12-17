@@ -206,6 +206,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       if (!alive(server.pid)) {
         // stale entry from a crashed domain: no one would answer .stop
         server.pid = 0;
+        m.cleanup_server_advertisements(oi);
         continue;
       }
       // a live but not-yet-ACTive server is still booting: the .stop
@@ -248,6 +249,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           report << ":  shutdown failed (?)" << std::endl;
         } else {
           server.pid = 0;
+          m.cleanup_server_advertisements(oi);
           report << ":  " << ksig << std::endl;
         }
         continue;
@@ -282,6 +284,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           return server.is_inactive() || !alive(server.pid);
         };
         if (deadline(wdelay)) {
+          m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
         } else {
           report << ":  timeout" << std::endl;
@@ -300,6 +303,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           } else {
             report << ":  SIGTERM ... SIGKILL" << std::endl;
             server.pid = 0;
+            m.cleanup_server_advertisements(oi);
           }
           any_failed = true;
         }
@@ -321,6 +325,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
                  << std::endl;
           any_failed = true;
         } else if (server.is_inactive() || !alive(server.pid)) {
+          m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
         } else {
           report << ":  shutdown failed (?)" << std::endl;
