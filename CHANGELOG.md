@@ -57,6 +57,11 @@ All notable changes to Fuxedo are documented here. The format follows
   reports success; they used to linger until the BBL's next watchdog
   pass, so a call routed to the just-shut-down group sat in a dead
   queue until BLOCKTIME instead of failing with TPESYSTEM.
+- AIX install-suite builds stay 64-bit when a suite overrides CFLAGS:
+  the unit suite appends its includes to the exported flags instead of
+  replacing them, and the domain scaffolding exports CXXFLAGS with the
+  arch flag alongside CFLAGS (a 32-bit object silently binds nothing
+  from the 64-bit archive member on AIX ld).
 - AIX make cannot parse the `export VAR` directive and died with
   1254-055 on the generated Makefile, so no top-level target ran; the
   64-bit ar mode now rides inside AR itself (libtool invokes it

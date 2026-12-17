@@ -12,7 +12,8 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
 	./test-atmiheader -r console
 
-CFLAGS=-I../../tests -I$(TUXDIR)/include
+# += keeps the arch flags the domain exports for AIX
+CFLAGS += -I../../tests -I$(TUXDIR)/include
 
 fml32.o: ../../tests/compat/fml32.cpp view32test.h
 	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) -I.

@@ -38,11 +38,14 @@ endif
 export FUX_NOASNEEDED := $(shell printf 'int main(){return 0;}' | $(CC) -xc - -Wl,--no-as-needed -o /dev/null >/dev/null 2>&1 && echo -Wl,--no-as-needed)
 
 # gcc on AIX defaults to 32-bit objects while an AIX libfuxedo build is
-# 64-bit. buildserver/buildclient read their settings from the CC and
-# CFLAGS env, so give every suite the C++ driver and the arch flag
+# 64-bit, and a 32-bit object silently binds nothing from the 64-bit
+# archive member. buildserver/buildclient read their settings from the
+# CC/CFLAGS/LFLAGS env, so give every suite the C++ driver and the arch
+# flag on both C and C++ paths
 ifeq ($(shell uname -s),AIX)
 export CC = g++
 export CFLAGS += -g -pthread -maix64
+export CXXFLAGS += -g -pthread -maix64
 endif
 unexport LD_PRELOAD
 unexport LIBRARY_PATH
