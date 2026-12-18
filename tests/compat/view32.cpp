@@ -48,11 +48,11 @@ TEST_CASE("Fvsinit32 initializes members to NULL values") {
   CHECK(v.vca[0] == 0);
 }
 
-TEST_CASE("Fvsinit32 clears the ACM and sets the ALM") {
+TEST_CASE("Fvsinit32 clears the low half of the ACM and sets the ALM") {
   struct v_cl v;
   memset(&v, 0xAA, sizeof v);
   REQUIRE(Fvsinit32(reinterpret_cast<char *>(&v), const_cast<char *>("v_cl")) == 1);
-  CHECK(v.C_nums == 0);
+  CHECK(v.C_nums == (int)0xAAAA0000);
   CHECK(v.nums[0] == 9);
   CHECK(v.L_names[0] == 2);
   CHECK(strncmp(v.names[0], "ab", 10) == 0);

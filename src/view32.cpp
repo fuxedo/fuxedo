@@ -814,12 +814,24 @@ void sinit(char *cstruct, viewdef &view) {
   }
 }
 
+// the ACM is a 16-bit signed value; for 32-bit views the platform
+// keeps it in the low bits of the wider member and leaves the client
+// bytes above untouched (pinned on 12.2.2/22.1: sinit leaves
+// 0xAAAA0000 after a memset 0xAA). extract the low value bits so the
+// semantics hold on big-endian targets too
 static int32_t get_count(char *cstruct, const member &m) {
-  return m.flavor16 ? *reinterpret_cast<int16_t *>(cstruct + m.acm_off)
-                    : *reinterpret_cast<int32_t *>(cstruct + m.acm_off);
+  if (m.flavor16) {
+    return *reinterpret_cast<int16_t *>(cstruct + m.acm_off);
+  }
+  auto raw = *reinterpret_cast<uint32_t *>(cstruct + m.acm_off);
+  return static_cast<int16_t>(static_cast<uint16_t>(raw));
 }
 
 static void set_count(char *cstruct, const member &m, int32_t value) {
+  // the transfer directions are asymmetric on the platform: Fvftos
+  // stores the full width of the generated member (an exact
+  // v.C_nums == -1 is observable on an uninitialized struct), while
+  // sinit pokes only the low 16 bits and Fvstof reads the low 16
   if (m.flavor16) {
     *reinterpret_cast<int16_t *>(cstruct + m.acm_off) = value;
   } else {
@@ -828,9 +840,11 @@ static void set_count(char *cstruct, const member &m, int32_t value) {
 }
 
 static uint32_t get_length(char *cstruct, const member &m, int32_t index) {
-  return m.flavor16
-             ? reinterpret_cast<uint16_t *>(cstruct + m.alm_off)[index]
-             : reinterpret_cast<uint32_t *>(cstruct + m.alm_off)[index];
+  if (m.flavor16) {
+    return reinterpret_cast<uint16_t *>(cstruct + m.alm_off)[index];
+  }
+  return static_cast<uint16_t>(
+      reinterpret_cast<uint32_t *>(cstruct + m.alm_off)[index]);
 }
 
 static void set_length(char *cstruct, const member &m, int32_t index,
@@ -854,7 +868,16 @@ void selinit(char *cstruct, member &m) {
     set_null_el(cstruct, m, i);
   }
   if (m.flags & F_COUNT) {
-    set_count(cstruct, m, 0);
+    // pinned on 12.2.2/22.1: sinit zeroes only the low 16 bits of the
+    // count value; client bytes above stay untouched (0xAAAA0000 after
+    // a memset 0xAA). mask the value rather than poke bytes so the pin
+    // holds on big-endian targets too
+    if (m.flavor16) {
+      *reinterpret_cast<int16_t *>(cstruct + m.acm_off) = 0;
+    } else {
+      auto *p = reinterpret_cast<uint32_t *>(cstruct + m.acm_off);
+      *p &= 0xFFFF0000u;
+    }
   }
   if (m.flags & F_LENGTH) {
     alm_null_fill(cstruct, m);
