@@ -2,6 +2,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "fuxstr.h"
 #include <cctype>
 #include <cstdarg>
 #include <cstddef>
@@ -54,6 +55,24 @@ static char zeros[] {
   0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
   0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0
 };
+
+// FVIEWFLD descriptors live in fielded-buffer storage at 4-byte
+// alignment; SPARC traps the raw 8-byte data-pointer access
+inline char *fview_data(const FVIEWFLD *v) {
+  char *p;
+  memcpy(&p, &v->data, sizeof(p));
+  return p;
+}
+inline void fview_set_data(FVIEWFLD *v, char *p) {
+  memcpy(&v->data, &p, sizeof(p));
+}
+
+// Header bytes reserved in front of an embedded FVIEWFLD: the field
+// data is 4-aligned and the descriptor (plus the view data after it)
+// must be 8-aligned for the public dereference on SPARC. The pad is
+// keyed to the field offset so it survives Fcpy/Fextread/endian
+// swaps; relink_views only rewrites the data pointer.
+static constexpr size_t fview_reserve = 4;
 
 struct fieldhead {
   FLDID32 fieldid;
@@ -368,13 +387,19 @@ struct Fbfr32 {
         fbfr->buflen_ = fbfr->len_;
       } else if (type == FLD_VIEW32) {
         auto source = reinterpret_cast<FVIEWFLD *>(value);
-        auto dest = reinterpret_cast<FVIEWFLD *>(f->data);
+        auto pad = fview_pad(field);
+        auto dest = reinterpret_cast<FVIEWFLD *>(f->data + pad);
+        memset(f->data, 0, pad);
         dest->vflags = source->vflags;
         memcpy(dest->vname, source->vname, sizeof(dest->vname));
-        dest->data = f->data + sizeof(FVIEWFLD);
-        if (flen > sizeof(FVIEWFLD)) {
-          memcpy(dest->data, source->data, flen - sizeof(FVIEWFLD));
+        fview_set_data(dest, reinterpret_cast<char *>(dest) + sizeof(FVIEWFLD));
+        auto vsize = flen - fview_reserve - sizeof(FVIEWFLD);
+        if (vsize > 0) {
+          memcpy(fview_data(dest), source->data, vsize);
         }
+        // zero the slack so copies and checksums stay deterministic
+        auto used = pad + sizeof(FVIEWFLD) + vsize;
+        memset(f->data + used, 0, flen - used);
       }
     } else {
       __builtin_unreachable();  // LCOV_EXCL_LINE
@@ -548,7 +573,7 @@ struct Fbfr32 {
             auto dest = reinterpret_cast<FVIEWFLD *>(value);
             dest->vflags = source->vflags;
             memcpy(dest->vname, source->vname, sizeof(dest->vname));
-            if (flen > 0) memcpy(dest->data, source->data, flen);
+            if (flen > 0) memcpy(fview_data(dest), fview_data(source), flen);
           } else {
             std::copy_n(fvalue(it), flen, value);
           }
@@ -608,8 +633,7 @@ struct Fbfr32 {
         fputc('\n', iop);
         fbfr->fprint(iop, indent + 1);
       } else if (type == FLD_VIEW32) {
-        auto field = reinterpret_cast<fieldn *>(it);
-        auto embedded = reinterpret_cast<FVIEWFLD *>(field->data);
+        auto embedded = reinterpret_cast<FVIEWFLD *>(fvalue(it));
         auto view = fux::view::get(embedded->vname);
         fprintf(iop, "%s", embedded->vname);
         fputc('\n', iop);
@@ -618,7 +642,7 @@ struct Fbfr32 {
             for (int32_t i = 0; i < m.count; i++) {
               for (int j = 0; j < indent + 1; j++) fputc('\t', iop);
               fprintf(iop, "%s\t", m.cname.c_str());
-              auto el = embedded->data + m.off + i * m.elsize;
+              auto el = fview_data(embedded) + m.off + i * m.elsize;
               switch (m.type) {
                 case FLD_SHORT: {
                   short v;
@@ -648,7 +672,7 @@ struct Fbfr32 {
                   break;
                 }
                 case FLD_STRING:
-                  print_bytes(iop, el, strnlen(el, m.elsize));
+                  print_bytes(iop, el, fux::strnlen(el, m.elsize));
                   break;
                 case FLD_CARRAY:
                   print_bytes(iop, el, m.elsize);
@@ -725,7 +749,7 @@ struct Fbfr32 {
         auto dest = reinterpret_cast<FVIEWFLD *>(loc);
         dest->vflags = source->vflags;
         memcpy(dest->vname, source->vname, sizeof(dest->vname));
-        if (len > 0) memcpy(dest->data, source->data, len);
+        if (len > 0) memcpy(fview_data(dest), fview_data(source), len);
       } else if (type != FLD_FML32) {
         memcpy(loc, fvalue(field), len);
       } else {
@@ -885,8 +909,8 @@ struct Fbfr32 {
       auto dest = reinterpret_cast<FVIEWFLD *>(loc);
       dest->vflags = source->vflags;
       memcpy(dest->vname, source->vname, sizeof(dest->vname));
-      dest->data = loc + sizeof(FVIEWFLD);
-      if (len > 0) memcpy(dest->data, source->data, len);
+      fview_set_data(dest, loc + sizeof(FVIEWFLD));
+      if (len > 0) memcpy(fview_data(dest), fview_data(source), len);
     } else {
       memcpy(loc, fvalue(field), len);
     }
@@ -897,9 +921,8 @@ struct Fbfr32 {
   void relink_views() {
     for (auto it = begin_(); it != nullptr; it = next_(it)) {
       if (fux_fldtype32(it->fieldid) == FLD_VIEW32) {
-        auto field = reinterpret_cast<fieldn *>(it);
-        auto view = reinterpret_cast<FVIEWFLD *>(field->data);
-        view->data = field->data + sizeof(FVIEWFLD);
+        auto view = reinterpret_cast<FVIEWFLD *>(fvalue(it));
+        fview_set_data(view, reinterpret_cast<char *>(view) + sizeof(FVIEWFLD));
       }
     }
   }
@@ -955,14 +978,14 @@ struct Fbfr32 {
         return Fused32(reinterpret_cast<FBFR32 *>(data));
       case FLD_VIEW32: {
         auto view = reinterpret_cast<FVIEWFLD *>(data);
-        if (view->data == nullptr || view->vname[0] == '\0') {
-          return sizeof(FVIEWFLD);
+        if (fview_data(view) == nullptr || view->vname[0] == '\0') {
+          return fview_reserve + sizeof(FVIEWFLD);
         }
         auto def = fux::view::get(view->vname);
         if (def == nullptr) {
           throw std::runtime_error("embedded view not found");
         }
-        return sizeof(FVIEWFLD) + def->vsize;
+        return fview_reserve + sizeof(FVIEWFLD) + def->vsize;
       }
       default:
         throw std::runtime_error("unsupported field type");
@@ -1008,7 +1031,9 @@ struct Fbfr32 {
         return reinterpret_cast<fieldn *>(field)->flen;
       case FLD_VIEW32: {
         auto len = reinterpret_cast<fieldn *>(field)->flen;
-        return len > sizeof(FVIEWFLD) ? len - sizeof(FVIEWFLD) : 0;
+        return len > fview_reserve + sizeof(FVIEWFLD)
+                   ? len - fview_reserve - sizeof(FVIEWFLD)
+                   : 0;
       }
       default:
         throw std::runtime_error("unsupported field type");
@@ -1022,10 +1047,22 @@ struct Fbfr32 {
     } else if (klass == FIELD16) {
       return reinterpret_cast<field16b *>(field)->data;
     } else if (klass == FIELDN) {
+      if (fux_fldtype32(field->fieldid) == FLD_VIEW32) {
+        return reinterpret_cast<fieldn *>(field)->data + fview_pad(field);
+      }
       return reinterpret_cast<fieldn *>(field)->data;
     }
     __builtin_unreachable();  // LCOV_EXCL_LINE
   }
+  // pad before an embedded descriptor so it lands 8-aligned in an
+  // 8-aligned buffer; keyed to the field offset so it stays put across
+  // raw copies (Fcpy32/Fextread/endian swap)
+  size_t fview_pad(fieldhead *field) {
+    auto off =
+        reinterpret_cast<char *>(field) - reinterpret_cast<char *>(this);
+    return (8 - ((off + sizeof(fieldn)) & 7)) & 7;
+  }
+
 
   // The buffer is one array sorted by fieldid (the type code in the
   // high bits keeps groups ordered), so a single walk finds both the

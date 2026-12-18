@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "config.h"
 #include "errors.h"
 #include "fbfr32.h"
 #include "fbfr32fld.h"
@@ -373,7 +374,7 @@ int compare_values32(FLDID32 fieldid, const char *av, const char *bv,
       auto names = strcmp(a->vname, b->vname);
       if (names != 0) return names;
       auto common = std::min(alen, blen);
-      auto cmp = memcmp(a->data, b->data, common);
+      auto cmp = memcmp(fview_data(a), fview_data(b), common);
       if (cmp != 0) return cmp;
       return alen < blen ? -1 : alen > blen ? 1 : 0;
     }
@@ -511,12 +512,29 @@ int Fsprint32(FBFR32 *fbfr, char *s) {
         // no bounds checking, like the platform: the caller sizes s
         char *stage = nullptr;
         size_t stage_len = 0;
+#ifdef HAVE_OPEN_MEMSTREAM
         FILE *mem = open_memstream(&stage, &stage_len);
+#else
+        // Solaris 10 has no open_memstream; stage through a scratch file
+        FILE *mem = tmpfile();
+#endif
         if (mem == nullptr) {
           FERROR(FNOSPACE, "");
           return -1;
         }
         int rc = fbfr->fprint(mem);
+#ifndef HAVE_OPEN_MEMSTREAM
+        stage_len = static_cast<size_t>(ftell(mem));
+        rewind(mem);
+        stage = static_cast<char *>(malloc(stage_len + 1));
+        if (stage == nullptr) {
+          fclose(mem);
+          FERROR(FNOSPACE, "");
+          return -1;
+        }
+        stage_len = fread(stage, 1, stage_len, mem);
+        stage[stage_len] = 0;
+#endif
         fclose(mem);
         if (rc != -1) {
           memcpy(s, stage, stage_len + 1);
@@ -704,6 +722,15 @@ static std::string numtostr(T v) {
   return std::to_string(v);
 }
 
+// Ftypcvt32() reads land on a fielded-buffer pointer at an alignment the
+// platform does not guarantee (SPARC traps misaligned loads)
+template <typename T>
+static T load_fld(const char *p) {
+  T v;
+  std::memcpy(&v, p, sizeof(v));
+  return v;
+}
+
 char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
                 FLDLEN32 fromlen) {
   if (fux::fml32::ftypcvt_toval == nullptr) {
@@ -776,7 +803,7 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
   return fux::fml32::exception_boundary(
       [&]() -> char * {
         if (fromtype == FLD_SHORT) {
-          TYPCVT(*reinterpret_cast<short *>(fromval));
+          TYPCVT(load_fld<short>(fromval));
         } else if (fromtype == FLD_CHAR) {
           if (totype == FLD_STRING) {
             toval.resize(1);
@@ -787,14 +814,14 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
             toval[0] = *fromval;
             *tolen = 1;
           } else {
-            TYPCVT(*reinterpret_cast<char *>(fromval));
+            TYPCVT(load_fld<char>(fromval));
           }
         } else if (fromtype == FLD_FLOAT) {
-          TYPCVT(*reinterpret_cast<float *>(fromval));
+          TYPCVT(load_fld<float>(fromval));
         } else if (fromtype == FLD_LONG) {
-          TYPCVT(*reinterpret_cast<long *>(fromval));
+          TYPCVT(load_fld<long>(fromval));
         } else if (fromtype == FLD_DOUBLE) {
-          TYPCVT(*reinterpret_cast<double *>(fromval));
+          TYPCVT(load_fld<double>(fromval));
         } else if (fromtype == FLD_STRING) {
           auto from = std::string(fromval);
           TYPCVTS;

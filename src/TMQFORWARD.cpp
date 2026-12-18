@@ -18,6 +18,7 @@
 // the message header (surviving restarts); this implementation counts
 // in memory, which only changes behavior across a TMQFORWARD restart.
 
+#include "fuxstr.h"
 #include <xa.h>
 
 #include <atmi.h>
@@ -187,7 +188,7 @@ static void forward_loop(std::string queue) {
       continue;
     }
 
-    std::string msgid(ctl.msgid, strnlen(ctl.msgid, TMMSGIDLEN));
+    std::string msgid(ctl.msgid, fux::strnlen(ctl.msgid, TMMSGIDLEN));
     int fret = ::tpcall(const_cast<char *>(queue.c_str()), data, len,
                         reinterpret_cast<char **>(&data), &len,
                         g_notran ? TPNOTRAN : 0);

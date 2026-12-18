@@ -56,9 +56,9 @@ qsetup:
 	rm -rf QUE
 ifeq ($(wildcard $(TUXDIR)/lib/libfuxedo.so),)
 	# Oracle qmadmin wants the prompts fed; fuxedo accepts the flat form
-	printf 'crdl %s 0 400\nqspacecreate\nQSPACE\n46001\n100\n6\n4\n9\n3\nERRQ\ny\n16\nqopen QSPACE\nqcreate JOBS fifo none 10 2 100%% 0%%\nqcreate RAWQ fifo none 0 0 100%% 0%%\nq\n' "$$(pwd)/QUE" | QMCONFIG=$$(pwd)/QUE qmadmin
+	printf 'crdl %s 0 400\nqspacecreate\nQSPACE\n46001\n100\n6\n4\n9\n3\nERRQ\ny\n16\nqopen QSPACE\nqcreate JOBS fifo none 10 2 100%% 0%%\nqcreate RAWQ fifo none 0 0 100%% 0%%\nq\n' "$$(pwd)/QUE" | QMCONFIG=`pwd`/QUE qmadmin
 else
-	printf 'crdl %s 0 400\nqspacecreate -n 100B\nQSPACE\n46001\n100\n6\n4\n9\n3\nERRQ\nn\n16\nqopen QSPACE\nqcreate JOBS fifo none 10 2 100%% 0%% -\nqcreate RAWQ fifo none 0 0 100%% 0%% -\n' "$$(pwd)/QUE" | qmadmin "$$(pwd)/QUE"
+	printf 'crdl %s 0 400\nqspacecreate -n 100B\nQSPACE\n46001\n100\n6\n4\n9\n3\nERRQ\nn\n16\nqopen QSPACE\nqcreate JOBS fifo none 10 2 100%% 0%% -\nqcreate RAWQ fifo none 0 0 100%% 0%% -\n' "$$(pwd)/QUE" | qmadmin "`pwd`/QUE"
 endif
 
 TMS_QM_ORARM:
@@ -75,9 +75,9 @@ scrub:
 	-pkill -x TMS_ORACLE 2>/dev/null
 	-pkill -x orasvr 2>/dev/null
 	-pkill -x BBL 2>/dev/null
-	-for id in $$(ipcs -q | awk 'NR>3{print $$2}'); do ipcrm -q $$id 2>/dev/null; done
-	-for id in $$(ipcs -s | awk 'NR>3{print $$2}'); do ipcrm -s $$id 2>/dev/null; done
-	-for id in $$(ipcs -m | awk 'NR>3{print $$2}'); do ipcrm -m $$id 2>/dev/null; done
+	-for id in `ipcs -q | awk 'NR>3{print $$2}'`; do ipcrm -q $$id 2>/dev/null; done
+	-for id in `ipcs -s | awk 'NR>3{print $$2}'`; do ipcrm -s $$id 2>/dev/null; done
+	-for id in `ipcs -m | awk 'NR>3{print $$2}'`; do ipcrm -m $$id 2>/dev/null; done
 	@true
 
 # row visibility, asserted from outside the application

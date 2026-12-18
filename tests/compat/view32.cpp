@@ -373,12 +373,9 @@ TEST_CASE("boolean expressions over views") {
                                const_cast<char *>("v_expr")),
                     const_cast<char *>("v_expr")) == fuxtest::approx(9.0));
 
-  char file[256];
-  auto *f = fmemopen(file, sizeof file, "w");
-  REQUIRE(f != nullptr);
-  REQUIRE(Fvboolpr32(tree, f, const_cast<char *>("v_expr")) == 0);
-  fclose(f);
-  CHECK(strstr(file, "eage") != nullptr);
+  fuxtest::memfile mf;
+  REQUIRE(Fvboolpr32(tree, mf.f, const_cast<char *>("v_expr")) == 0);
+  CHECK(mf.str().find("eage") != std::string::npos);
 
   CHECK(Fvboolco32(const_cast<char *>("nosuch > 1"),
                    const_cast<char *>("v_expr")) == nullptr);

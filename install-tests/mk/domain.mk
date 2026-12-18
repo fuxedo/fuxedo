@@ -33,9 +33,19 @@ ifeq ($(shell command -v pgrep 2>/dev/null),)
 export PATH := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))bin):$(PATH)
 endif
 
+# some suites use grep -q; /usr/bin/grep on Solaris 10 predates POSIX.
+# when the system grep lacks it, park the forwarding stand-in on PATH
+ifeq ($(shell printf 'x\n' | grep -q x 2>/dev/null && echo yes),)
+export PATH := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))bin):$(PATH)
+endif
+
 # --no-as-needed is a GNU ld option; probe once so standalone suite runs
 # get the same answer as the top-level check (empty on AIX and Solaris)
 export FUX_NOASNEEDED := $(shell printf 'int main(){return 0;}' | $(CC) -xc - -Wl,--no-as-needed -o /dev/null >/dev/null 2>&1 && echo -Wl,--no-as-needed)
+
+# generated server stubs call nanosleep, which lives in librt where it
+# is not folded into libc (Solaris); AIX has no librt at all
+export FUX_RT_LIB := $(shell printf 'int main(){return 0;}' | $(CC) -xc - -lrt -o /dev/null >/dev/null 2>&1 && echo -lrt)
 
 # gcc on AIX defaults to 32-bit objects while an AIX libfuxedo build is
 # 64-bit, and a 32-bit object silently binds nothing from the 64-bit
@@ -60,6 +70,11 @@ ubbconfig: ubbconfig.in
 	  | sed s:@CURDIR@:$(CURDIR):g $(UBB_EXTRA_SED) > $@
 
 tuxconfig: ubbconfig
+	# interrupted runs leave orphan domain processes and their bulletin
+	# board behind; reap both (the dead board is removed as stale by
+	# tmloadcf once nobody holds it)
+	-for p in `pgrep -x BBL 2>/dev/null`; do kill -9 $$p 2>/dev/null; done
+	-tmipcrm -y
 	tmloadcf -y $<
 
 # this file is included above the test's own targets; an empty

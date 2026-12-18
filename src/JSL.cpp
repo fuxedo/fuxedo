@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2026 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "fuxstr.h"
 #include <arpa/inet.h>
 #include <atmi.h>
 #include <fml32.h>
@@ -378,7 +379,7 @@ void make_output(fux::jolt::reply &reply, char *buffer, long length,
   field.occurrence = 0;
   if (service.output_buffer == "STRING" || service.output_buffer == "XML") {
     field.type = fux::jolt::string_value;
-    field.data.assign(buffer, buffer + strnlen(buffer, static_cast<size_t>(length)));
+    field.data.assign(buffer, buffer + fux::strnlen(buffer, static_cast<size_t>(length)));
   } else if (service.output_buffer == "CARRAY" ||
              service.output_buffer == "X_OCTET") {
     field.type = fux::jolt::bytes_value;

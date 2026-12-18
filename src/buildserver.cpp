@@ -228,13 +228,6 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
     cmd.push_back(lflags);
   }
   cmd.push_back(std::string("-L") + tuxdir + "/lib");
-#if defined(__sun)
-  // Solaris ld.so searches neither the -L path nor /usr/local/lib at
-  // runtime: record the library dir in the executable
-  cmd.push_back(std::string("-Wl,-R") + tuxdir + "/lib");
-#elif defined(__linux__)
-  cmd.push_back(std::string("-Wl,-rpath,") + tuxdir + "/lib");
-#endif
   cmd.push_back("-lfuxedo");
   cmd.push_back("-lpthread");
   // consumer link libraries configure recorded for this platform (the

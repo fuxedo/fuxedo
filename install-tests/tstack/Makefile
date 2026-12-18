@@ -17,7 +17,7 @@ check: tssrv tsdef tscli txclamp tuxconfig
 	# initial one, the OS default when unset
 	if [ "`uname -s`" != AIX ]; then \
 		grep -q '^4194304$$' sized.out; \
-		! grep -q '^4194304$$' def.out; \
+		grep -q '^4194304$$' def.out; test $$? -ne 0; \
 	fi
 	# MAXTRANTIME=5 caps tpbegin timeouts (0 = uncapped default)
 	TT=100 ./txclamp | grep -q '^5$$'
@@ -26,16 +26,16 @@ check: tssrv tsdef tscli txclamp tuxconfig
 	-tmshutdown -y -k KILL
 
 tssrv: tssrv.c
-	buildserver -t -o $@ -f $< -s STACKQRY -v
+	buildserver -t -o $@ -f $< -s STACKQRY -v -f "$(FUX_RT_LIB)"
 
 tsdef: tssrv.c
-	buildserver -t -o $@ -f $< -s DEFQRY:STACKQRY -v
+	buildserver -t -o $@ -f $< -s DEFQRY:STACKQRY -v -f "$(FUX_RT_LIB)"
 
 tscli: tscli.c
-	buildclient -o $@ -f $< -v
+	buildclient -o $@ -f $< -v -f "$(FUX_RT_LIB)"
 
 txclamp: txclamp.c
-	buildclient -o $@ -f $< -v
+	buildclient -o $@ -f $< -v -f "$(FUX_RT_LIB)"
 
 clean:
 	-rm -f *.o ubbconfig tuxconfig tssrv tsdef tscli txclamp ULOG.* sized.out def.out stdout stderr access.*

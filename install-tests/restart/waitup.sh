@@ -6,7 +6,7 @@ while [ $i -lt 60 ]; do
     sleep 1
     exit 0
   fi
-  i=$((i+1))
+  i=`expr $i + 1`
   sleep 1
 done
 echo "restartme did not come back" >&2

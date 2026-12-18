@@ -777,16 +777,24 @@ int Fvboolpr(char *tree, FILE *iop, char *viewname) {
 // few engine-specific corners differ and are listed in the compat
 // notes (POSIX [[:classes:]] and \< \> anchors are not supported by
 // the platform engine).
+// Solaris 10 has no locale_t; there the match runs in the process
+// locale, same as the platform engine on that OS
+#ifdef HAVE_NEWLOCALE
 static locale_t pattern_locale() {
   static locale_t loc = newlocale(LC_ALL_MASK, "C", (locale_t)0);
   return loc;
 }
+#endif
 
 static bool pattern_ok(const char *pattern) {
   regex_t re;
+#ifdef HAVE_NEWLOCALE
   locale_t prev = uselocale(pattern_locale());
+#endif
   int rc = regcomp(&re, pattern, REG_EXTENDED);
+#ifdef HAVE_NEWLOCALE
   uselocale(prev);
+#endif
   if (rc == 0) {
     regfree(&re);
   }
@@ -795,7 +803,9 @@ static bool pattern_ok(const char *pattern) {
 
 static bool pattern_full_match(const char *pattern, const char *value) {
   regex_t re;
+#ifdef HAVE_NEWLOCALE
   locale_t prev = uselocale(pattern_locale());
+#endif
   int rc = regcomp(&re, pattern, REG_EXTENDED);
   bool full = false;
   if (rc == 0) {
@@ -806,7 +816,9 @@ static bool pattern_full_match(const char *pattern, const char *value) {
     }
     regfree(&re);
   }
+#ifdef HAVE_NEWLOCALE
   uselocale(prev);
+#endif
   return full;
 }
 

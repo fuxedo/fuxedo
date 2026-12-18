@@ -1,0 +1,37 @@
+#!/bin/sh
+# grep stand-in for platforms whose grep predates POSIX -q (Solaris 10
+# /usr/bin): mk/bin joins PATH only when that probe fails. Consume a
+# leading -q and discard the output; everything else forwards to the
+# real grep, found with this directory removed from PATH.
+self=`dirname "$0"`
+self=`cd "$self" && pwd`
+rest=
+first=1
+oldifs=$IFS
+IFS=:
+for d in $PATH; do
+  [ "$d" = "$self" ] && continue
+  if [ $first -eq 1 ]; then
+    rest=$d
+    first=0
+  else
+    rest=$rest:$d
+  fi
+done
+IFS=$oldifs
+PATH=$rest
+export PATH
+quiet=0
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-q" ]; then
+    quiet=1
+    shift
+  else
+    break
+  fi
+done
+if [ $quiet -eq 1 ]; then
+  grep "$@" >/dev/null
+  exit $?
+fi
+exec grep "$@"

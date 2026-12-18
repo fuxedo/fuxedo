@@ -32,7 +32,7 @@ tmsxaf: xafail.o rmline
 tlog:
 	crdl -o 0 -s 100 tlog
 
-worker: server.c
+worker: server.c rmline
 	buildserver -o $@ -f $< -s WORK -r XAFAIL -v -f "$(FUX_NOASNEEDED)"
 
 client: client.c

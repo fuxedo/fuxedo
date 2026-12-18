@@ -16,7 +16,7 @@ check: bin/appdirsrv client tuxconfig
 	while [ $$i -lt 60 ]; do \
 		newpid=`pgrep -x appdirsrv | grep -v "^$$pid$$" | head -1`; \
 		test -n "$$newpid" && break; \
-		i=$$((i+1)); sleep 1; \
+		i=`expr $$i + 1`; sleep 1; \
 	done; \
 	test -n "$$newpid"; \
 	test "`cwdof $$newpid`" = "$(CURDIR)/work"; \

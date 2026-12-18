@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "fuxstr.h"
 #include "view32.h"
 
 #include "tpmem.h"
@@ -915,7 +916,7 @@ static char *to_field(const member &m, const char *el, FLDLEN32 *flen,
   int ftype = Fldtype32(m.fldid);
   if (ftype == m.type) {
     if (m.type == FLD_STRING) {
-      size_t n = strnlen(el, m.elsize);
+      size_t n = fux::strnlen(el, m.elsize);
       if (n < static_cast<size_t>(m.elsize)) {
         n++;
       }
@@ -932,7 +933,7 @@ static char *to_field(const member &m, const char *el, FLDLEN32 *flen,
   }
   FLDLEN32 fromlen = m.elsize;
   if (m.type == FLD_STRING) {
-    fromlen = strnlen(el, m.elsize) + 1;
+    fromlen = fux::strnlen(el, m.elsize) + 1;
   }
   return Ftypcvt32(flen, ftype, const_cast<char *>(el), m.type, fromlen);
 }

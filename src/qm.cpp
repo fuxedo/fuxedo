@@ -1,3 +1,4 @@
+#include "fuxstr.h"
 #include <userlog.h>
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
@@ -6,6 +7,11 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+// Solaris 10 names no O_DIRECTORY; callers pass real queue dirs
+#ifndef O_DIRECTORY
+#define O_DIRECTORY 0
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -299,11 +305,11 @@ bool visible(const std::string &qspace, const fs::path &qdir,
   auto m = read_msg(qdir / id, true);
   if (ctl != nullptr) {
     if ((ctl->flags & TPQGETBYMSGID) != 0 &&
-        id != std::string(ctl->msgid, strnlen(ctl->msgid, TMMSGIDLEN))) {
+        id != std::string(ctl->msgid, fux::strnlen(ctl->msgid, TMMSGIDLEN))) {
       return false;
     }
     if ((ctl->flags & TPQGETBYCORRID) != 0) {
-      std::string want(ctl->corrid, strnlen(ctl->corrid, TMCORRIDLEN));
+      std::string want(ctl->corrid, fux::strnlen(ctl->corrid, TMCORRIDLEN));
       if (m.corrid != want) {
         return false;
       }
@@ -527,7 +533,7 @@ std::string enqueue(const std::string &qspace, const std::string &qname,
       priority = 0;
     }
     if ((ctl->flags & TPQCORRID) != 0) {
-      m.corrid.assign(ctl->corrid, strnlen(ctl->corrid, TMCORRIDLEN));
+      m.corrid.assign(ctl->corrid, fux::strnlen(ctl->corrid, TMCORRIDLEN));
     }
     if ((ctl->flags & TPQREPLYQ) != 0) {
       m.replyq = ctl->replyqueue;
@@ -611,7 +617,7 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
       priority = 0;
     }
     if ((ctl->flags & TPQCORRID) != 0) {
-      m.corrid.assign(ctl->corrid, strnlen(ctl->corrid, TMCORRIDLEN));
+      m.corrid.assign(ctl->corrid, fux::strnlen(ctl->corrid, TMCORRIDLEN));
     }
     if ((ctl->flags & TPQREPLYQ) != 0) {
       m.replyq = ctl->replyqueue;

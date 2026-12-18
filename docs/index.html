@@ -27,7 +27,7 @@ tracing Solaris, Tuxedo REST, web services gateway, GWWS">
   "license": "https://opensource.org/licenses/MIT",
   "programmingLanguage": ["C++", "C", "Python", "Go"],
   "applicationCategory": "Transaction processing middleware",
-  "operatingSystem": ["Linux", "Oracle Solaris 11", "IBM AIX 7.2"],
+  "operatingSystem": ["Linux", "Oracle Solaris 11", "Oracle Solaris 10", "IBM AIX 7.2"],
   "isBasedOn": "X/Open XATMI specification"
 }
 </script>
@@ -212,6 +212,10 @@ against a source-built OpenSSL 1.1.</li>
 libfuxedo like the other platforms; the full unit suite passes and
 booted domains serve tpcall end to end, including queues,
 conversations, and transactions.</li>
+<li>Solaris 10 on SPARC: builds 64-bit (sparcv9) with a source-built
+gcc 7.5 and OpenSSL 1.1.1; the full unit suite passes, with fielded
+buffers keeping every public structure dereferenceable on
+alignment-trapping hardware.</li>
 </ul>
 
 <p><strong>Training.</strong> The author of the bindings and the book

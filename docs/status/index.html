@@ -107,6 +107,12 @@ and the install suite runs booted domains end to end:
 tpcall/tpacall/tpforward, MSSQ, event broker, conversations,
 transactions with XA failures, queues under kill/restart churn, and
 real ULOG process names from libperfstat.</li>
+<li>Solaris 10 SPARC (sun4u): builds 64-bit (sparcv9) with a
+source-built gcc 7.5 and OpenSSL 1.1.1, and the full unit suite passes
+26/26. Fielded buffers stay dereferenceable on alignment-trapping
+hardware: Ftypcvt32 reads through memcpy, and embedded VIEW32
+descriptors carry a reserved pad so descriptor and view data land
+8-aligned with only the data pointer rewritten on relink.</li>
 </ul></td></tr>
 </table>
 

@@ -10,7 +10,7 @@ check: server client tuxconfig
 	-rm -f ULOG.* stdout stderr
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
-	test -n "$$(pgrep -f 'server -g 1 -i 10')"
+	test -n "`pgrep -f 'server -g 1 -i 10'`"
 	./client
 	$(TIMEOUT) 60 tmshutdown -y
 	-tmshutdown -y -k KILL

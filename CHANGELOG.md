@@ -25,6 +25,18 @@ All notable changes to Fuxedo are documented here. The format follows
   stripped on AIX.
 
 ### Added
+- Solaris 10 on SPARC (sun4u) builds 64-bit (sparcv9) with a
+  source-built gcc 7.5 and OpenSSL 1.1.1, and the full unit suite
+  passes 26/26. configure probes newlocale/open_memstream and links
+  -lrt/-lsocket/-lnsl, the static C++ runtime probe honors the -m64
+  multilib selection, and strnlen callers route through fux::strnlen
+  (the OS has none). Buffers stay dereferenceable on
+  alignment-trapping hardware: Ftypcvt32 loads through memcpy, and
+  embedded VIEW32 descriptors reserve up to 4 pad bytes so the
+  descriptor and its view data land 8-aligned; the pad is keyed to
+  the field offset so raw copies (Fcpy32/Fextread/endian swap) stay
+  consistent, and only the data pointer is rewritten on relink.
+  The double-to-long overflow pin accepts the SPARC saturation value.
 - SALT-style web services: wsloadcf and wsunloadcf build a SALTCONFIG
   from a SALTDEPLOY XML file, and GWWS serves advertised services as
   REST/JSON endpoints over HTTP/1.1 as well as calls out to REST

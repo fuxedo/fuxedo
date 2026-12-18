@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "fuxstr.h"
 #include <userlog.h>
 #include <xa.h>
 #include <xatmi.h>
@@ -163,7 +164,7 @@ int client::routed_group(const char *svc, char *data) {
             break;
           case FLD_STRING:
           case FLD_CHAR:
-            value.assign(raw, strnlen(raw, flen));
+            value.assign(raw, fux::strnlen(raw, flen));
             break;
           default:
             TPERROR(TPESYSTEM, "Routing field %s has unsupported type",
@@ -201,7 +202,7 @@ int client::routed_group(const char *svc, char *data) {
           TPERROR(TPESYSTEM, "Routing field %s null", e.field);
           return -2;
         }
-        value.assign(buf, strnlen(buf, sizeof(buf)));
+        value.assign(buf, fux::strnlen(buf, sizeof(buf)));
       } else {
         TPERROR(TPESYSTEM, "Routing field %s has unsupported type", e.field);
         return -2;

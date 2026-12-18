@@ -21,7 +21,7 @@ namespace {
 
 void worker(int id, int iterations, std::atomic<long> *failures) {
   char fill = static_cast<char>('A' + id % 26);
-  FLDID32 fid = Fldid32("FLONG");
+  FLDID32 fid = Fldid32(const_cast<char *>("FLONG"));
   for (int i = 0; i < iterations; i++) {
     long size = 64 + (i * 37 + id * 11) % 4096;
     char *p = tpalloc((char *)"STRING", nullptr, size);

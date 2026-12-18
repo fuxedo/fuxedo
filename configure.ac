@@ -269,7 +269,9 @@ FUX_BUILD_LIBS=
 # variant) instead.
 AS_CASE([$host_os], [aix*], [static_cxx_ok=no])
 for lib in libstdc++.a libgcc_eh.a libgcc.a; do
-  path=`$CXX -print-file-name=$lib`
+  # CXXFLAGS carries the arch selection (-m64); without it
+  # -print-file-name answers with the default multilib member
+  path=`$CXX $CXXFLAGS -print-file-name=$lib`
   AS_IF([test "$path" = "$lib" || test ! -f "$path"], [static_cxx_ok=no])
   test "x$static_cxx_ok" = xyes && static_cxx_libs="$static_cxx_libs $path"
 done
@@ -285,11 +287,21 @@ AS_IF([test "x$static_cxx_ok" = xyes], [
   AS_CASE([$host_os], [aix*], [:],
     [FUX_BUILD_LIBS="$FUX_BUILD_LIBS -lstdc++"])
 ])
+
+# consumer programs are C++ links too; bake the runtime search path so
+# they exec without LD_LIBRARY_PATH (libtool does it for the in-tree
+# binaries on every platform; AIX records blibpath the same way)
+AS_CASE([$host_os], [solaris*], [
+  cxx_so=`$CXX $CXXFLAGS -print-file-name=libstdc++.so`
+  AS_IF([test -f "$cxx_so"], [
+    FUX_BUILD_LIBS="$FUX_BUILD_LIBS -Wl,-R`dirname $cxx_so`"
+  ])
+])
 AC_SUBST([STATIC_CXX_LIBS])
 AC_SUBST([FUX_BUILD_LIBS])
 
 AC_CHECK_HEADERS([sys/filio.h])
-AC_CHECK_FUNCS([flock])
+AC_CHECK_FUNCS([flock newlocale open_memstream])
 AC_SEARCH_LIBS([dlopen], [dl])
 AC_SEARCH_LIBS([socket], [socket])
 AC_SEARCH_LIBS([getaddrinfo], [nsl])

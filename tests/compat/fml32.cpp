@@ -2449,12 +2449,9 @@ TEST_CASE("Ffprint32 prints doubles in %g form") {
   double v = 666.5;
   auto NAME = Fmkfldid32(FLD_DOUBLE, 200);
   REQUIRE(Fadd32(fb, NAME, reinterpret_cast<char *>(&v), sizeof(v)) == 1);
-  char buf[256] = {};
-  FILE *f = fmemopen(buf, sizeof(buf), "w");
-  REQUIRE(f != nullptr);
-  REQUIRE(Ffprint32(fb, f) == 1);
-  fclose(f);
-  CHECK(std::string(buf).find("\t666.5") != std::string::npos);
+  fuxtest::memfile mf;
+  REQUIRE(Ffprint32(fb, mf.f) == 1);
+  CHECK(mf.str().find("\t666.5") != std::string::npos);
   Ffree32(fb);
 }
 
@@ -2548,28 +2545,29 @@ TEST_CASE("Fextread32 error conventions", "[fml32]") {
   // FBADNAME, and malformed input is FSYNTAX
   auto fbfr = (FBFR32 *)tpalloc(DECONST("FML32"), DECONST("*"), 1024);
 
-  FILE *f = fmemopen(const_cast<char *>("NAME\tx\n\n"), 8, "r");
-  REQUIRE(Fextread32(fbfr, f) == 1);
+  fuxtest::memfile mf(std::string("NAME\tx\n\n", 8));
+  REQUIRE(Fextread32(fbfr, mf.f) == 1);
   errno = 0;
   Ferror32 = 0;
-  REQUIRE(Fextread32(fbfr, f) == -1);
+  REQUIRE(Fextread32(fbfr, mf.f) == -1);
   REQUIRE(Ferror32 == FEUNIX);
   REQUIRE(errno == 0);
-  fclose(f);
 
   const char *bad = "NOSUCHFIELDXX\tvalue\n\n";
-  f = fmemopen(const_cast<char *>(bad), strlen(bad), "r");
-  Ferror32 = 0;
-  REQUIRE(Fextread32(fbfr, f) == -1);
-  REQUIRE(Ferror32 == FBADNAME);
-  fclose(f);
+  {
+    fuxtest::memfile badf{std::string(bad)};
+    Ferror32 = 0;
+    REQUIRE(Fextread32(fbfr, badf.f) == -1);
+    REQUIRE(Ferror32 == FBADNAME);
+  }
 
   const char *malformed = "NAME";
-  f = fmemopen(const_cast<char *>(malformed), strlen(malformed), "r");
-  Ferror32 = 0;
-  REQUIRE(Fextread32(fbfr, f) == -1);
-  REQUIRE(Ferror32 == FSYNTAX);
-  fclose(f);
+  {
+    fuxtest::memfile badf{std::string(malformed)};
+    Ferror32 = 0;
+    REQUIRE(Fextread32(fbfr, badf.f) == -1);
+    REQUIRE(Ferror32 == FSYNTAX);
+  }
 
   tpfree(reinterpret_cast<char *>(fbfr));
 }
@@ -2717,7 +2715,7 @@ TEST_CASE("field type boundary values", "[fml32]") {
   // double->long of 1e300 overflows: x86 yields the indefinite value
   // LONG_MIN, PowerPC saturates to LONG_MAX; both are the platform
   // behavior pinned here
-#if defined(__powerpc__) || defined(_AIX)
+#if defined(__powerpc__) || defined(_AIX) || defined(__sparc__)
   REQUIRE(lo == LONG_MAX);
 #else
   REQUIRE(lo == LONG_MIN);

@@ -37,6 +37,12 @@
 #include <memory>
 #include <string>
 
+// Solaris names no MSG_NOSIGNAL; SO_NOSIGPIPE is a BSD-only
+// alternative, so the flag degrades to 0 elsewhere
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 #include "client.h"
 #include "dmlink.h"
 #include "fux.h"

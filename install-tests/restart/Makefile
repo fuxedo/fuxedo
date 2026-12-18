@@ -13,7 +13,7 @@ check: restartme client tuxconfig
 	# daemons never hold the booting terminal as stdin, respawns included
 	# (AIX procfs exposes neither fd links nor a readlink command; the
 	# pinned behavior is exercised on the Linux and Solaris CI legs)
-	@p=$$(pgrep -x restartme | head -1); \
+	@p=`pgrep -x restartme | head -1`; \
 	if [ "`uname -s`" = SunOS ]; then \
 	  dev=`ls -lL /dev/null | awk '{print $$5$$6}'`; \
 	  pfiles $$p | grep " 0: S_IFCHR.*rdev:$$dev" >/dev/null; \
@@ -27,7 +27,7 @@ check: restartme client tuxconfig
 	# MAXGEN=2 spent within GRACE: the third death is final
 	kill -9 `pgrep -x restartme | head -1`
 	sleep 5
-	! ./client 2>/dev/null
+	./client 2>/dev/null; test $$? -ne 0
 	# fuxedo ULOG assertions (own wording; Oracle wording differs)
 	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 2' ULOG.*
 	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 3' ULOG.*
@@ -35,7 +35,7 @@ check: restartme client tuxconfig
 	tmshutdown -y
 	-tmshutdown -y -k KILL
 	# a clean shutdown must not trigger a restart
-	! grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 4' ULOG.*
+	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 4' ULOG.*; test $$? -ne 0
 	# stage matrix (pinned live): an external SIGTERM (not
 	# tmshutdown's) is a death the BBL must restart; dying DURING
 	# tmshutdown must not produce a restart either. Fresh BB for this
@@ -53,7 +53,7 @@ check: restartme client tuxconfig
 	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 2' ULOG.*
 	marks=`grep -c 'Restarting restartme' ULOG.*`; \
 	tmshutdown -y 2>/dev/null & sd=$$!; sleep 1; kill -9 `pgrep -x restartme | head -1` 2>/dev/null; wait $$sd; \
-	! pgrep -x restartme > /dev/null; \
+	pgrep -x restartme > /dev/null; \
 	test `grep -c 'Restarting restartme' ULOG.*` -eq $$marks
 	tmshutdown -y 2>/dev/null || true
 	# double-start arbitration (fresh BB): a manual start next to the
@@ -64,7 +64,7 @@ check: restartme client tuxconfig
 	tmloadcf -y ubbconfig
 	tmboot -y
 	sleep 3
-	! ./restartme -g 1 -i 1 -A 2>/dev/null
+	./restartme -g 1 -i 1 -A 2>/dev/null; test $$? -ne 0
 	kill -9 `pgrep -x restartme | head -1`
 	tmboot -y >/dev/null 2>&1 & sleep 3; wait
 	test `pgrep -x restartme | wc -l` -eq 1

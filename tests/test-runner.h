@@ -10,6 +10,7 @@
 // use and emits the same ":test-result:" lines make check parses.
 
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <sstream>
 #include <string>
@@ -95,6 +96,15 @@ struct approx {
   friend bool operator!=(const approx &lhs, double rhs) { return !(rhs == lhs); }
 };
 
+// fmemopen is missing on Solaris 10; tests stage through a scratch file
+struct memfile {
+  FILE *f;
+  memfile();
+  explicit memfile(const std::string &data);
+  ~memfile();
+  std::string str();
+};
+
 }  // namespace fuxtest
 
 #define FUXTEST_CONCAT_(a, b) a##b
@@ -149,6 +159,27 @@ struct approx {
 
 #define REQUIRE_FALSE(expr) REQUIRE(!(expr))
 #define CHECK_FALSE(expr) CHECK(!(expr))
+
+namespace fuxtest {
+inline memfile::memfile() : f(std::tmpfile()) { REQUIRE(f != nullptr); }
+inline memfile::memfile(const std::string &data) : f(std::tmpfile()) {
+  REQUIRE(f != nullptr);
+  if (!data.empty()) {
+    std::fwrite(data.data(), 1, data.size(), f);
+  }
+  rewind(f);
+}
+inline memfile::~memfile() { std::fclose(f); }
+inline std::string memfile::str() {
+  long n = std::ftell(f);
+  rewind(f);
+  std::string out(n > 0 ? static_cast<size_t>(n) : 0, '\0');
+  if (n > 0) {
+    out.resize(std::fread(&out[0], 1, out.size(), f));
+  }
+  return out;
+}
+}  // namespace fuxtest
 
 #define FAIL(msg)                                                         \
   do {                                                                    \

@@ -37,9 +37,9 @@ expected_servers() {
 domain_ready() {
   # every configured server ACTive in psc
   local want have
-  want=$(expected_servers)
+  want=`expected_servers`
   [ "$want" -eq 0 ] && return 1
-  have=$(echo "psc" | tmadmin 2>/dev/null | grep -c "ACT")
+  have=`echo "psc" | tmadmin 2>/dev/null | grep -c "ACT"`
   [ "$have" -ge "$want" ]
 }
 
