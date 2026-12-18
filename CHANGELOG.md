@@ -242,9 +242,9 @@ All notable changes to Fuxedo are documented here. The format follows
   is a colon-separated search list (the platform idiom:
   APPDIR="$HOME/domain:$ROOT/bin:$ROOT/lib"): exec still searches
   every component, and the process working directory is the FIRST
-  component, not the literal colon string. A customer suite suite that
-  boots Python servers from such an APPDIR saw every exec fail with
-  no ULOG line before this.
+  component, not the literal colon string. A Python-server suite that
+  boots from such an APPDIR saw every exec fail with no ULOG line
+  before this.
 - qmadmin tokenization keeps quoted empty arguments (qspacecreate
   ... "" 'y' 16): the empty string is a real argument, so the
   positional answers no longer shift and the "Blocking factor" prompt
