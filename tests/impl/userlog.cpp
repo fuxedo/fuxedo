@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 #include <userlog.h>
-#include "test-runner.h"
+#include <catch.hpp>
 
 TEST_CASE("test", "[userlog]") { userlog("Hello %s", "world"); }
 TEST_CASE("test millisec", "[userlog]") {

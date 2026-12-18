@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include "test-runner.h"
+#include "catch.hpp"
 
 #include <fml32.h>
 #include <unistd.h>
@@ -2684,7 +2684,7 @@ TEST_CASE("field type boundary values", "[fml32]") {
   REQUIRE(dof == -DBL_MAX);
 
   // conversion edges: narrowing wraps, double->long truncates, and an
-  // out-of-range double yields LONG_MIN (the platform's conversion)
+  // out-of-range double yields the platform's conversion result
   l = 32768;
   REQUIRE(CFchg32(fbfr, S, 0, reinterpret_cast<char *>(&l), 0, FLD_LONG) ==
           1);

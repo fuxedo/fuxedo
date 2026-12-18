@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-#include "test-runner.h"
+#include "catch.hpp"
 
 namespace {
 

@@ -5,7 +5,9 @@
 #include <cstdio>
 #include <cstring>
 
-#include "test-runner.h"
+#include "catch.hpp"
+
+#include "misc.h"
 
 #include <fml32.h>
 
@@ -39,8 +41,8 @@ TEST_CASE("Fvsinit32 initializes members to NULL values") {
   CHECK(v.vs == 7);
   CHECK(v.vl == -1);
   CHECK(v.vc == 'Z');
-  CHECK(v.vf == fuxtest::approx(-0.5f));
-  CHECK(v.vd == fuxtest::approx(2.5));
+  CHECK(v.vf == Catch::Detail::Approx(-0.5f));
+  CHECK(v.vd == Catch::Detail::Approx(2.5));
   CHECK(strcmp(v.vstr, "hi") == 0);
   CHECK(v.vstr[2] == 0);
   CHECK(v.vca[0] == 0);
@@ -338,7 +340,7 @@ TEST_CASE("types are converted between the buffer and the structure") {
   FLDLEN32 len = 0;
   auto *f = Ffind32(fb, id("VSALARY"), 0, &len);
   REQUIRE(f != nullptr);
-  CHECK(*reinterpret_cast<float *>(f) == fuxtest::approx(5000));
+  CHECK(*reinterpret_cast<float *>(f) == Catch::Detail::Approx(5000));
   CHECK(Foccur32(fb, id("VDESC")) == 1);
 
   // float field converted to a long member
@@ -371,7 +373,7 @@ TEST_CASE("boolean expressions over views") {
   CHECK(Fvfloatev32(reinterpret_cast<char *>(&v),
                     Fvboolco32(const_cast<char *>("emark * 2"),
                                const_cast<char *>("v_expr")),
-                    const_cast<char *>("v_expr")) == fuxtest::approx(9.0));
+                    const_cast<char *>("v_expr")) == Catch::Detail::Approx(9.0));
 
   fuxtest::memfile mf;
   REQUIRE(Fvboolpr32(tree, mf.f, const_cast<char *>("v_expr")) == 0);

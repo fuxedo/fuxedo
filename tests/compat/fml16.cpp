@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include "test-runner.h"
+#include <catch.hpp>
 
 #include <fml32.h>
 #include <fml.h>
@@ -97,7 +97,7 @@ TEST_CASE("Fadd/Fget all base types", "[fml16]") {
   double out_d = 0;
   REQUIRE(Fget(fb, mk(FLD_DOUBLE, 5), 0, reinterpret_cast<char *>(&out_d),
                 &len) == 1);
-  CHECK(out_d == fuxtest::approx(dv));
+  CHECK(out_d == Approx(dv));
 
   // a string keeps its terminator in the stored length
   char buf[16] = {0};

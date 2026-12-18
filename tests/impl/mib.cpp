@@ -1,7 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
-#include "test-runner.h"
+#include <catch.hpp>
 #include <cerrno>
 #include <sstream>
 #include <stdexcept>

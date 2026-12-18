@@ -10,7 +10,7 @@
 // platforms order flag validation against context checks differently
 // depending on bulletin board state (probed, notes/flags-investigation).
 
-#include "test-runner.h"
+#include <catch.hpp>
 
 #include <xatmi.h>
 #include <cstring>

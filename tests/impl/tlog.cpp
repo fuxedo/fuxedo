@@ -8,7 +8,7 @@
 
 #include <string>
 
-#include "test-runner.h"
+#include <catch.hpp>
 
 #include "tlog.h"
 
