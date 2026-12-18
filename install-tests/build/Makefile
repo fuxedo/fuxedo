@@ -21,5 +21,90 @@ check:
 	./server -zinvalid_option; test $$? -ne 0
 
 clean:
-	-rm -f *.o client server ULOG.* stdout stderr access.*
+	-rm -f *.o client server ULOG.* stdout stderr access.* \
+	  spy++ spy-*.log spy-*.norm spy-*.oracle.log spy-*.oracle.norm \
+	  spy-client spy-server spy-serverxx spy-tms
 
+
+# Command-line guard: run the build tools with a fake compiler that
+# records its argv, then compare the produced line against the pinned
+# golden. Any future platform #if that tampers with flags, ordering, or
+# the stub language pin shows up here. With ORACLE_TUXDIR set, the same
+# procedure runs against Oracle and the two normalized lines must
+# match.
+SPY := $(abspath spy-cc.sh)
+SPYXX := $(abspath spy++)
+
+SPY_TOOL_client = buildclient -o spy-client -f client.c -v -f "-spy-userflag"
+SPY_CC_client = $(SPY)
+SPY_TOOL_server = buildserver -o spy-server -f server.c -s SPY:SERVICE -r NONE -v -f "-spy-userflag"
+SPY_CC_server = $(SPY)
+SPY_TOOL_serverxx = buildserver -o spy-serverxx -f server.c -s SPY:SERVICE -r NONE -v -f "-spy-userflag"
+SPY_CC_serverxx = $(SPYXX)
+SPY_TOOL_tms = buildtms -o spy-tms -r NONE -v
+SPY_CC_tms = $(SPY)
+
+check: check-spy
+
+check-spy: spy++ spy-client.norm spy-server.norm spy-serverxx.norm spy-tms.norm
+	@for t in client server serverxx tms; do \
+	  if ! cmp -s spy-$$t.norm spy-$$t.golden; then \
+	    echo "spy: $$t command line drifted from the pinned golden:"; \
+	    diff spy-$$t.golden spy-$$t.norm || true; \
+	    exit 1; \
+	  fi; \
+	done
+	@echo "spy: build-tool command lines match the pinned golden"
+ifdef ORACLE_TUXDIR
+	@for t in client server serverxx tms; do \
+	  $(MAKE) --no-print-directory -s spy-$$t.oracle.norm SPY_TUXDIR=$(ORACLE_TUXDIR) || exit 1; \
+	done
+	@for t in client server serverxx tms; do \
+	  if ! cmp -s spy-$$t.norm spy-$$t.oracle.norm; then \
+	    echo "spy: oracle $$t command line differs:"; \
+	    diff spy-$$t.norm spy-$$t.oracle.norm || true; \
+	    exit 1; \
+	  fi; \
+	done
+	@echo "spy: oracle command lines match"
+endif
+
+spy++: spy-cc.sh
+	cp spy-cc.sh spy++
+	chmod +x spy++
+
+# one capture environment per tool; the spy++ driver name exercises the
+# .c-to-C language pin a C++ driver gets
+spy-%.log: spy-cc.sh spy++
+	@rm -f $@
+	@env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" \
+	    TUXDIR="$(TUXDIR)" \
+	    SPY_LOG=$(abspath $@) \
+	    CC="$(SPY_CC_$*)" CXX="$(SPY)" \
+	    CFLAGS="-spy-cflags" CXXFLAGS="-spy-cxxflags" LFLAGS="-spy-lflags" \
+	    $(SPY_TOOL_$*)
+
+# normalization pins the variable parts (install root, generated stub
+# name, buildlibs platform tokens) so one golden serves every platform
+SPY_SED = -e "s|$$(pwd)/||g" \
+	  -e "s|$(TUXDIR)|@TUXDIR@|g" \
+	  -e 's|fuxedo-[A-Za-z0-9]*\.c|stub.c|g' \
+	  -e 's|[A-Za-z][A-Za-z0-9-]*[0-9][A-Za-z0-9-]*\.c|stub.c|g' \
+	  -e 's|-Wl,-R[^ ]*||g' \
+	  -e 's|-Wl,--exclude-libs,ALL||g' \
+	  -e 's|-lperfstat||g' \
+	  -e 's|^spy ||' \
+	  -e 's|  *| |g' -e 's|> <|>\|<|g'
+
+spy-%.norm: spy-%.log
+	@sed $(SPY_SED) $< > $@
+
+spy-%.oracle.norm: spy-cc.sh spy++
+	@rm -f spy-$*.oracle.log
+	@env -i PATH="$(SPY_TUXDIR)/bin:/bin:/usr/bin" \
+	    TUXDIR="$(SPY_TUXDIR)" \
+	    SPY_LOG=$(abspath spy-$*.oracle.log) \
+	    CC="$(SPY_CC_$*)" CXX="$(SPY)" \
+	    CFLAGS="-spy-cflags" CXXFLAGS="-spy-cxxflags" LFLAGS="-spy-lflags" \
+	    $(SPY_TOOL_$*)
+	@sed $(SPY_SED) -e "s|$(SPY_TUXDIR)|@TUXDIR@|g" spy-$*.oracle.log > $@

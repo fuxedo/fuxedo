@@ -1,0 +1,1 @@
+<-spy-cflags>|<-I@TUXDIR@/include>|<stub.c>|<server.c>|<-spy-userflag>|<-spy-lflags>|<-L@TUXDIR@/lib>|<-lfuxedo>|<-lpthread>|<-o>|<spy-server>|<-Wl,--no-as-needed>|<-Wl,--as-needed>

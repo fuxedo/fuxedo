@@ -1,0 +1,13 @@
+# spy guard artifacts: the fake compiler copies, captured logs, and
+# normalized outputs regenerate on every run; only the spy script and
+# the pinned goldens are source
+spy++
+spyxx
+spy-*.log
+spy-*.norm
+spy-*.oracle.log
+spy-*.oracle.norm
+spy-client
+spy-server
+spy-serverxx
+spy-tms
