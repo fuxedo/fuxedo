@@ -3,8 +3,11 @@
 
 #include <catch.hpp>
 
-#include <xatmi.h>
+#include <Uunix.h>
+#include <cerrno>
 #include <cstring>
+#include <unistd.h>
+#include <xatmi.h>
 #define DECONST(x) const_cast<char *>(x)
 
 TEST_CASE("tpstrerror", "[xatmi]") {
@@ -191,4 +194,104 @@ TEST_CASE("tprealloc inputs", "[tp-memory]") {
       }
     }
   }
+}
+
+TEST_CASE("tperrno is reset by the buffer family and stale elsewhere",
+          "[xatmi]") {
+  // the pattern this pins: applications save tperrno after a failed
+  // call before any cleanup because the next tp* call may clear it
+  // (probed on 12.2.2: tpalloc/tpstrerror/the FML family leave it
+  // stale; tpfree/tprealloc reset it on success)
+  char *sndbuf = tpalloc(const_cast<char *>("STRING"), nullptr, 16);
+  REQUIRE(sndbuf != nullptr);
+  strcpy(sndbuf, "hi");
+  char *rcvbuf = tpalloc(const_cast<char *>("STRING"), nullptr, 16);
+  REQUIRE(rcvbuf != nullptr);
+
+  // no session: fuxedo surfaces the context failure as TPESYSTEM
+  // through the exception boundary, Oracle leaves tperrno untouched
+  // (both pinned in flags.cpp); either answer seeds the matrix
+  long rlen = 16;
+  REQUIRE(tpcall(const_cast<char *>("no_such_service_x"), sndbuf, 0, &rcvbuf,
+                 &rlen, 0) == -1);
+  const int call_err = tperrno;
+  REQUIRE((call_err == TPESYSTEM || call_err == 0));
+
+  // tpalloc succeeds and leaves the stale error in place
+  char *extra = tpalloc(const_cast<char *>("STRING"), nullptr, 8);
+  REQUIRE(extra != nullptr);
+  REQUIRE(tperrno == call_err);
+
+  // the FML32 family does not touch tperrno either
+  auto *fb = Falloc32(8, 512);
+  REQUIRE(fb != nullptr);
+  long v = 1;
+  REQUIRE(Fadd32(fb, Fmkfldid32(FLD_LONG, 160),
+                 reinterpret_cast<char *>(&v), 0) == 1);
+  REQUIRE(tperrno == call_err);
+
+  // tprealloc resets it on success
+  char *grown = tprealloc(sndbuf, 32);
+  REQUIRE(grown != nullptr);
+  REQUIRE(tperrno == 0);
+
+  // ...and a fresh error survives until the next buffer call
+  REQUIRE(tpcall(const_cast<char *>("no_such_service_x"), grown, 0, &rcvbuf,
+                 &rlen, 0) == -1);
+  REQUIRE(tperrno == call_err);
+  // saving before tpfree is the only way to keep it
+  int saved = tperrno;
+  tpfree(grown);
+  REQUIRE(saved == call_err);
+  REQUIRE(tperrno == 0);
+
+  tpfree(rcvbuf);
+  tpfree(extra);
+  Ffree32(fb);
+}
+
+TEST_CASE("tuxenv family round trips", "[xatmi]") {
+  // tuxputenv/tuxgetenv: the platform's env API used by servers that
+  // must not touch the process environment directly
+  REQUIRE(tuxputenv(const_cast<char *>("FUX_TUXENV_PIN=roundtrip")) == 0);
+  auto *val = tuxgetenv("FUX_TUXENV_PIN");
+  REQUIRE(val != nullptr);
+  REQUIRE(std::string(val) == "roundtrip");
+
+  // malformed assignments are rejected
+  REQUIRE(tuxputenv(const_cast<char *>("NO_EQUALS_SIGN")) == -1);
+  REQUIRE(tuxputenv(const_cast<char *>("=EMPTYNAME")) == -1);
+
+  // tuxreadenv loads NAME=VALUE lines, skipping comments and junk,
+  // with an optional name prefix
+  char path[] = "/tmp/tuxenv-XXXXXX";
+  int fd = mkstemp(path);
+  REQUIRE(fd != -1);
+  const char *lines = "# a comment\n"
+                      "\n"
+                      "noequalsign\n"
+                      "PIN_A=one\n"
+                      "PIN_B=two\n";
+  REQUIRE(write(fd, lines, strlen(lines)) == (ssize_t)strlen(lines));
+  close(fd);
+  REQUIRE(tuxreadenv(path, "FUX_") == 0);
+  unlink(path);
+  val = tuxgetenv("FUX_PIN_A");
+  REQUIRE(val != nullptr);
+  REQUIRE(std::string(val) == "one");
+  REQUIRE(tuxgetenv("PIN_A") == nullptr);  // the prefix applied
+
+  // a missing file fails
+  REQUIRE(tuxreadenv("/tmp/no-such-env-file", nullptr) == -1);
+
+  // Uunix_err records the current error for the caller, Ustrerror
+  // renders it
+  errno = ENOENT;
+  Uunix_err(const_cast<char *>("probe"));
+  REQUIRE(Uunixerr == ENOENT);
+  REQUIRE(std::string(Ustrerror(ENOENT)).find("No such file") !=
+          std::string::npos);
+  unsetenv("FUX_TUXENV_PIN");
+  unsetenv("FUX_PIN_A");
+  unsetenv("FUX_PIN_B");
 }

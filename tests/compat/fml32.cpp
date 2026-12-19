@@ -2878,3 +2878,310 @@ TEST_CASE_METHOD(FieldFixture, "embedded VIEW32 storage and retrieval",
   Ffree32(copy);
   Ffree32(outer);
 }
+
+TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport keep boundary values exact",
+                 "[fml32]") {
+  // tpexport takes a typed (tpalloc'd) buffer; an Falloc32 image has
+  // no bookkeeping header (hardening.cpp pins the clean failure)
+  auto fbfr = reinterpret_cast<FBFR32 *>(tpalloc(DECONST("FML32"), nullptr, 2048));
+  REQUIRE(fbfr != nullptr);
+  set_fields(fbfr);
+
+  // every scalar type at the edges: round trips must be value-exact.
+  // FML32's wire form carries 32-bit longs, so the exact pins stay in
+  // the 32-bit range; the out-of-range narrowing behavior is version
+  // specific and pinned separately below (like the FML16 matrix)
+  struct {
+    FLDID32 id;
+    long lval;
+    short sval;
+    char cval;
+    float fval;
+    double dval;
+    const char *sval_str;
+  } cases[] = {
+      {Fmkfldid32(FLD_LONG, 110), -2147483647L - 1, 0, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_LONG, 111), 2147483647L, 0, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_LONG, 112), 0, 0, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_LONG, 113), -1, 0, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_SHORT, 114), 0, SHRT_MIN, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_SHORT, 115), 0, SHRT_MAX, 0, 0, 0, nullptr},
+      {Fmkfldid32(FLD_CHAR, 116), 0, 0, CHAR_MIN, 0, 0, nullptr},
+      {Fmkfldid32(FLD_CHAR, 117), 0, 0, CHAR_MAX, 0, 0, nullptr},
+      {Fmkfldid32(FLD_FLOAT, 118), 0, 0, 0, FLT_MAX, 0, nullptr},
+      {Fmkfldid32(FLD_FLOAT, 119), 0, 0, 0, -FLT_MAX, 0, nullptr},
+      {Fmkfldid32(FLD_DOUBLE, 120), 0, 0, 0, 0, DBL_MAX, nullptr},
+      {Fmkfldid32(FLD_DOUBLE, 121), 0, 0, 0, 0, -DBL_MAX, nullptr},
+      {Fmkfldid32(FLD_STRING, 122), 0, 0, 0, 0, 0, ""},
+      {Fmkfldid32(FLD_STRING, 123), 0, 0, 0, 0, 0,
+       "a much longer string that certainly crosses any reasonable "
+       "inline encoding limit and still must come back byte for byte"},
+  };
+  for (auto &c : cases) {
+    switch (Fldtype32(c.id)) {
+      case FLD_LONG:
+        REQUIRE(Fchg32(fbfr, c.id, 0, reinterpret_cast<char *>(&c.lval), 0) ==
+                1);
+        break;
+      case FLD_SHORT:
+        REQUIRE(Fchg32(fbfr, c.id, 0, reinterpret_cast<char *>(&c.sval), 0) ==
+                1);
+        break;
+      case FLD_CHAR:
+        REQUIRE(Fchg32(fbfr, c.id, 0, reinterpret_cast<char *>(&c.cval), 0) ==
+                1);
+        break;
+      case FLD_FLOAT:
+        REQUIRE(Fchg32(fbfr, c.id, 0, reinterpret_cast<char *>(&c.fval), 0) ==
+                1);
+        break;
+      case FLD_DOUBLE:
+        REQUIRE(Fchg32(fbfr, c.id, 0, reinterpret_cast<char *>(&c.dval), 0) ==
+                1);
+        break;
+      case FLD_STRING:
+        REQUIRE(Fchg32(fbfr, c.id, 0, DECONST(c.sval_str), 0) == 1);
+        break;
+    }
+  }
+  // empty carray: a zero-length value must survive the wire form
+  auto fld_empty = Fmkfldid32(FLD_CARRAY, 124);
+  REQUIRE(Fchg32(fbfr, fld_empty, 0, DECONST(""), 0) != -1);
+
+  // negative longs follow the platform generation on the wire: 12.x
+  // sign-extends the narrowed 32-bit field, 22.x zero-extends it
+  // (one mode per build, selected by configure; detected at runtime
+  // like the FML16 narrowing pin)
+  bool zero_extend = false;
+  {
+    auto *probe = reinterpret_cast<FBFR32 *>(
+        tpalloc(DECONST("FML32"), nullptr, 512));
+    REQUIRE(probe != nullptr);
+    long minus_one = -1;
+    REQUIRE(Fchg32(probe, Fmkfldid32(FLD_LONG, 126), 0,
+                   reinterpret_cast<char *>(&minus_one), 0) == 1);
+    char pwire[512];
+    long polen = sizeof(pwire);
+    REQUIRE(tpexport(reinterpret_cast<char *>(probe), 0, pwire, &polen,
+                     0) == 1);
+    auto *pback = reinterpret_cast<FBFR32 *>(
+        tpalloc(DECONST("FML32"), nullptr, 512));
+    long pilen = 0;
+    REQUIRE(tpimport(pwire, polen, reinterpret_cast<char **>(&pback),
+                     &pilen, 0) != -1);
+    long pv = 0;
+    REQUIRE(Fget32(pback, Fmkfldid32(FLD_LONG, 126), 0,
+                   reinterpret_cast<char *>(&pv), nullptr) == 1);
+    zero_extend = pv == 4294967295L;
+    tpfree(reinterpret_cast<char *>(pback));
+    tpfree(reinterpret_cast<char *>(probe));
+  }
+
+  for (int string_form = 0; string_form <= 1; string_form++) {
+    long flags = string_form ? TPEX_STRING : 0;
+    std::vector<char> wire(16 * 1024);
+    long olen = wire.size();
+    REQUIRE(tpexport(reinterpret_cast<char *>(fbfr), 0, wire.data(), &olen,
+                     flags) == 1);
+    auto *copy = reinterpret_cast<FBFR32 *>(
+        tpalloc(DECONST("FML32"), nullptr, 2048));
+    REQUIRE(copy != nullptr);
+    long ilen = 0;
+    REQUIRE(tpimport(wire.data(), olen, reinterpret_cast<char **>(&copy),
+                     &ilen, flags) != -1);
+
+    get_fields(copy);
+    for (auto &c : cases) {
+      FLDLEN32 len = 0;
+      switch (Fldtype32(c.id)) {
+        case FLD_LONG: {
+          long v = 0;
+          REQUIRE(Fget32(copy, c.id, 0, reinterpret_cast<char *>(&v), &len) ==
+                  1);
+          auto expect = c.lval;
+          if (zero_extend && c.lval < 0) {
+            expect = static_cast<long>(static_cast<uint32_t>(c.lval));
+          }
+          REQUIRE(v == expect);
+          break;
+        }
+        case FLD_SHORT: {
+          short v = 0;
+          REQUIRE(Fget32(copy, c.id, 0, reinterpret_cast<char *>(&v), &len) ==
+                  1);
+          REQUIRE(v == c.sval);
+          break;
+        }
+        case FLD_CHAR: {
+          char v = 0;
+          REQUIRE(Fget32(copy, c.id, 0, &v, &len) == 1);
+          REQUIRE(v == c.cval);
+          break;
+        }
+        case FLD_FLOAT: {
+          float v = 0;
+          REQUIRE(Fget32(copy, c.id, 0, reinterpret_cast<char *>(&v), &len) ==
+                  1);
+          REQUIRE(v == c.fval);
+          break;
+        }
+        case FLD_DOUBLE: {
+          double v = 0;
+          REQUIRE(Fget32(copy, c.id, 0, reinterpret_cast<char *>(&v), &len) ==
+                  1);
+          REQUIRE(v == c.dval);
+          break;
+        }
+        case FLD_STRING: {
+          char buf[512] = {};
+          len = sizeof(buf);
+          REQUIRE(Fget32(copy, c.id, 0, buf, &len) == 1);
+          REQUIRE(std::string(buf) == c.sval_str);
+          break;
+        }
+      }
+    }
+    FLDLEN32 len = 0;
+    auto *empty =
+        Ffind32(copy, fld_empty, 0, &len);
+    REQUIRE(empty != nullptr);
+    REQUIRE(len == 0);
+    tpfree(reinterpret_cast<char *>(copy));
+  }
+
+  // out-of-range longs: 12.x fails the export with TPESYSTEM, 22.x
+  // narrows to the low 32 bits (the FML16 matrix pins the same split;
+  // detected at runtime like there)
+  long probe = 2147483648L;  // 2^31
+  auto fld_wide = Fmkfldid32(FLD_LONG, 125);
+  REQUIRE(Fchg32(fbfr, fld_wide, 0, reinterpret_cast<char *>(&probe), 0) ==
+          1);
+  char wire[4096];
+  long olen = sizeof(wire);
+  if (tpexport(reinterpret_cast<char *>(fbfr), 0, wire, &olen, 0) == -1) {
+    // 12.x
+    REQUIRE(tperrno == TPESYSTEM);
+  } else {
+    // 22.x: truncated to the low 32 bits, then extended per the
+    // generation (zero-extended on 221)
+    auto *copy = reinterpret_cast<FBFR32 *>(
+        tpalloc(DECONST("FML32"), nullptr, 2048));
+    long ilen = 0;
+    REQUIRE(tpimport(wire, olen, reinterpret_cast<char **>(&copy), &ilen,
+                     0) != -1);
+    long v = 0;
+    FLDLEN32 len = 0;
+    REQUIRE(Fget32(copy, fld_wide, 0, reinterpret_cast<char *>(&v), &len) ==
+            1);
+    REQUIRE(v == (zero_extend ? 2147483648L : -2147483648L));
+    tpfree(reinterpret_cast<char *>(copy));
+  }
+  tpfree(reinterpret_cast<char *>(fbfr));
+}
+
+TEST_CASE("duplicate occurrences survive conversion round trips",
+          "[fml32]") {
+  auto *fb = reinterpret_cast<FBFR32 *>(
+      tpalloc(DECONST("FML32"), nullptr, 2048));
+  REQUIRE(fb != nullptr);
+  // the view v_cl maps VNAMES: occurrences of the field the view
+  // actually knows exercise the conversion, not just the container
+  auto fld = Fldid32(DECONST("VNAMES"));
+  auto other = Fmkfldid32(FLD_LONG, 131);
+  long marker = 7;
+  REQUIRE(Fadd32(fb, other, reinterpret_cast<char *>(&marker), 0) == 1);
+  const char *words[] = {"first", "second", "third"};
+  for (auto w : words) {
+    REQUIRE(Fadd32(fb, fld, DECONST(w), 0) == 1);
+  }
+
+  // occurrences through the exported wire form, both shapes
+  const long shapes[] = {0, TPEX_STRING};
+  for (long flags : shapes) {
+    std::vector<char> wire(4096);
+    long olen = wire.size();
+    REQUIRE(tpexport(reinterpret_cast<char *>(fb), 0, wire.data(), &olen,
+                     flags) == 1);
+    auto *copy = reinterpret_cast<FBFR32 *>(
+        tpalloc(DECONST("FML32"), nullptr, 2048));
+    long ilen = 0;
+    REQUIRE(tpimport(wire.data(), olen, reinterpret_cast<char **>(&copy),
+                     &ilen, flags) != -1);
+    REQUIRE(Foccur32(copy, fld) == 3);
+    for (int i = 0; i < 3; i++) {
+      REQUIRE(std::string(Ffinds32(copy, fld, i)) == words[i]);
+    }
+    tpfree(reinterpret_cast<char *>(copy));
+  }
+
+  // occurrences through a view struct: Fvftos32 packs the buffer
+  // into the struct and reports the overflow in the ACM (three
+  // occurrences into a 2-slot member), keeping the first two in
+  // order
+  struct v_cl v = {};
+  REQUIRE(Fvftos32(fb, reinterpret_cast<char *>(&v),
+                   const_cast<char *>("v_cl")) == 1);
+  REQUIRE(v.C_names == -1);
+  REQUIRE(std::string(v.names[0]) == "first");
+  REQUIRE(std::string(v.names[1]) == "second");
+
+  // the caller caps the count (the usual app pattern) and the
+  // struct round-trips through Fvstof32 in order
+  v.C_names = 2;
+  auto *back = Falloc32(16, 2048);
+  REQUIRE(Fvstof32(back, reinterpret_cast<char *>(&v), FUPDATE,
+                   const_cast<char *>("v_cl")) == 1);
+  // the field with no view member does not leak through the struct
+  REQUIRE(Foccur32(back, other) == 0);
+  // occurrences come back in struct order
+  REQUIRE(Foccur32(back, fld) == 2);
+  REQUIRE(std::string(Ffinds32(back, fld, 0)) == "first");
+  REQUIRE(std::string(Ffinds32(back, fld, 1)) == "second");
+  Ffree32(back);
+  tpfree(reinterpret_cast<char *>(fb));
+}
+
+TEST_CASE("Fnum32 counts field occurrences", "[fml32]") {
+  auto *fb = Falloc32(8, 1024);
+  REQUIRE(fb != nullptr);
+  REQUIRE(Fnum32(fb) == 0);
+  long v = 1;
+  REQUIRE(Fadd32(fb, Fmkfldid32(FLD_LONG, 140), reinterpret_cast<char *>(&v),
+                 0) == 1);
+  REQUIRE(Fadd32(fb, Fmkfldid32(FLD_STRING, 141), DECONST("x"), 0) == 1);
+  REQUIRE(Fnum32(fb) == 2);
+  // a second occurrence of an existing id counts as another field
+  // (same semantics as the Fnum pin in fml16.cpp)
+  REQUIRE(Fadd32(fb, Fmkfldid32(FLD_LONG, 140), reinterpret_cast<char *>(&v),
+                 0) == 1);
+  REQUIRE(Fnum32(fb) == 3);
+  REQUIRE(Fdelall32(fb, Fmkfldid32(FLD_LONG, 140)) == 1);
+  REQUIRE(Fnum32(fb) == 1);
+  Ffree32(fb);
+}
+
+TEST_CASE_METHOD(FieldFixture, "Fsprint32 and Ffprint32 render the buffer",
+                 "[fml32]") {
+  auto fbfr = Falloc32(16, 1024);
+  set_fields(fbfr);
+
+  // the exact column layout is platform-specific; the pins that hold
+  // everywhere are the rc and that each value appears in the rendering
+  char text[4096] = {};
+  REQUIRE(Fsprint32(fbfr, text) == 1);
+  REQUIRE(std::string(text).find("13") != std::string::npos);
+
+  char path[] = "/tmp/fprint32-XXXXXX";
+  int fd = mkstemp(path);
+  REQUIRE(fd != -1);
+  FILE *f = fdopen(fd, "w+");
+  REQUIRE(f != nullptr);
+  REQUIRE(Ffprint32(fbfr, f) == 1);
+  rewind(f);
+  char filetext[4096] = {};
+  REQUIRE(fread(filetext, 1, sizeof(filetext) - 1, f) > 0);
+  REQUIRE(std::string(filetext).find("13") != std::string::npos);
+  fclose(f);
+  unlink(path);
+  Ffree32(fbfr);
+}

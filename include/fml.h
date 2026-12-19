@@ -80,7 +80,6 @@ extern long Fvall(FBFR *fb, FLDID fieldid, FLDOCC occ);
 extern long Fsizeof(FBFR *fb);
 extern int Fielded(FBFR *fb);
 extern long Fused(FBFR *fb);
-extern FLDOCC Fcount(FBFR *fb, FLDID fieldid);
 extern FLDOCC Foccur(FBFR *fb, FLDID fieldid);
 extern int Finit(FBFR *fb, FLDLEN buflen);
 extern int Findex(FBFR *fb, FLDOCC intvl);

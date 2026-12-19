@@ -429,3 +429,71 @@ TEST_CASE("a missing VIEWFILES32 means the view can not be found") {
   CHECK(Fvneeded32(const_cast<char *>("nosuchview")) == -1);
   CHECK(Ferror32 == FBADVIEW);
 }
+
+TEST_CASE("Fvstof32 FJOIN and FOJOIN compose like Fjoin32/Fojoin32") {
+  // the mode is the buffer-level operation between the transferred
+  // view and the receiving buffer (pinned on 12.2.2 for the buffers
+  // in fml32.cpp): FJOIN keeps the shared fields with the struct's
+  // values, FOJOIN keeps the union
+  struct v_cl v;
+  REQUIRE(Fvsinit32(reinterpret_cast<char *>(&v), const_cast<char *>("v_cl")) ==
+          1);
+  v.nums[0] = 5;
+  v.C_nums = 1;
+
+  short seed = 7;
+  auto check = [&](int mode, int expect_occur, short expect_first) {
+    auto *fb = alloc();
+    REQUIRE(Fchg32(fb, Fldid32(const_cast<char *>("VNUMS")), 0,
+                   reinterpret_cast<char *>(&seed), 0) == 1);
+    REQUIRE(Fvstof32(fb, reinterpret_cast<char *>(&v), mode,
+                     const_cast<char *>("v_cl")) == 1);
+    auto vnums = Fldid32(const_cast<char *>("VNUMS"));
+    REQUIRE(Foccur32(fb, vnums) == expect_occur);
+    short got = 0;
+    FLDLEN32 len = sizeof(got);
+    REQUIRE(Fget32(fb, vnums, 0, reinterpret_cast<char *>(&got), &len) == 1);
+    REQUIRE(got == expect_first);
+    Ffree32(fb);
+  };
+
+  // FJOIN: only VNUMS is shared; the buffer's 7 is replaced by the
+  // struct's 5, nothing else joins
+  {
+    auto *fb = alloc();
+    REQUIRE(Fchg32(fb, Fldid32(const_cast<char *>("VNUMS")), 0,
+                   reinterpret_cast<char *>(&seed), 0) == 1);
+    REQUIRE(Fvstof32(fb, reinterpret_cast<char *>(&v), FJOIN,
+                     const_cast<char *>("v_cl")) == 1);
+    REQUIRE(Foccur32(fb, Fldid32(const_cast<char *>("VNUMS"))) == 1);
+    short got = 0;
+    FLDLEN32 len = sizeof(got);
+    REQUIRE(Fget32(fb, Fldid32(const_cast<char *>("VNUMS")), 0,
+                   reinterpret_cast<char *>(&got), &len) == 1);
+    REQUIRE(got == 5);
+    // the struct's names/items are not in the buffer: dropped
+    REQUIRE(Foccur32(fb, Fldid32(const_cast<char *>("VNAMES"))) == 0);
+    Ffree32(fb);
+  }
+
+  // FOJOIN: the buffer keeps its own occurrence count; shared
+  // occurrences take the struct's values, struct-only fields are not
+  // added (the Fojoin32 pin in fml32.cpp: 3 dest occurrences in, 3
+  // out, src values in place)
+  {
+    auto *fb = alloc();
+    REQUIRE(Fchg32(fb, Fldid32(const_cast<char *>("VNUMS")), 0,
+                   reinterpret_cast<char *>(&seed), 0) == 1);
+    REQUIRE(Fvstof32(fb, reinterpret_cast<char *>(&v), FOJOIN,
+                     const_cast<char *>("v_cl")) == 1);
+    REQUIRE(Foccur32(fb, Fldid32(const_cast<char *>("VNUMS"))) == 1);
+    short got = 0;
+    FLDLEN32 len = sizeof(got);
+    REQUIRE(Fget32(fb, Fldid32(const_cast<char *>("VNUMS")), 0,
+                   reinterpret_cast<char *>(&got), &len) == 1);
+    REQUIRE(got == 5);  // the struct's value overwrote the buffer's
+    REQUIRE(Foccur32(fb, Fldid32(const_cast<char *>("VNAMES"))) == 0);
+    Ffree32(fb);
+  }
+  (void)check;
+}

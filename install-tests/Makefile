@@ -34,6 +34,9 @@ check:
 	$(MAKE) -C routing
 	$(MAKE) -C thrinit
 	$(MAKE) -C qcorrupt
+	$(MAKE) -C urcode
+	$(MAKE) -C tmadmin
+	$(MAKE) -C tools
 
 # The subset that also passes against real Oracle Tuxedo installations
 # (run by CI with TUXDIR pointing at an Oracle home). build and qmtx
@@ -47,7 +50,7 @@ check:
 # note. Verified against Oracle 12.2.2.
 ORACLE_DIRS = unit view server tmshutdown tpinit tpcall tpacall \
               tpadvertise clopt tpforward mssq blocktime bbl eventbr flags \
-              callinfo routing thrinit appdir
+              callinfo routing thrinit appdir tmadmin
 
 # 22.1 narrows to the compile-and-API suites: its tmipcrm refuses to
 # run without an attached bulletin board, which wedges the boot-oriented

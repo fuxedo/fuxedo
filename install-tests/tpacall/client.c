@@ -56,6 +56,16 @@ int main(int argc, char *argv[]) {
   assert(tpcancel(666) == -1);
   assert(tperrno == TPEBADDESC);
 
+  // TPNOBLOCK with nothing pending: TPEBLOCK and the call stays live
+  int cd_noblk = tpacall("SERVICE", sndbuf, 0, 0);
+  assert(cd_noblk != -1);
+  rc = tpgetrply(&cd_noblk, &rcvbuf, &rcvlen, TPNOBLOCK);
+  assert(rc == -1);
+  assert(tperrno == TPEBLOCK);
+  rc = tpgetrply(&cd_noblk, &rcvbuf, &rcvlen, 0);
+  assert(rc != -1);
+  assert(strcmp(rcvbuf, "0000X") == 0);
+
   int cd = tpacall("SERVICE", sndbuf, 0, 0);
   assert(cd != -1);
   assert(tpcancel(cd) != -1);

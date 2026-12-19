@@ -275,6 +275,10 @@ def test_two_domains_roundtrip():
         finally:
             run(["tmshutdown", "-y"], env=env1, cwd=dir1, expect=None)
             run(["tmshutdown", "-y"], env=env2, cwd=dir2, expect=None)
+        # the pair is down: unload one BDMCONFIG and check the text
+        # view names the remote domain
+        proc = run(["dmunloadcf"], env=env1, cwd=dir1)
+        assert "DOM2" in proc.stdout
 
 
 def test_two_domains_queue():

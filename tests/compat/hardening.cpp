@@ -308,6 +308,16 @@ TEST_CASE("XATMI argument validation", "[hardening]") {
   REQUIRE(tpexport(nullptr, 0, nullptr, &olen, 0) == -1);
   REQUIRE(tpimport(nullptr, 0, nullptr, &olen, 0) == -1);
 
+  // a raw Falloc32 image is not a typed buffer: no bookkeeping header
+  // behind the pointer, so the export must refuse cleanly (a wild
+  // read crashed here before the validation)
+  auto *raw = Falloc32(8, 256);
+  REQUIRE(raw != nullptr);
+  char wire[256];
+  long wlen = sizeof(wire);
+  REQUIRE(tpexport(reinterpret_cast<char *>(raw), 0, wire, &wlen, 0) == -1);
+  Ffree32(raw);
+
   // never crash; the exact code depends on the platform state (fuxedo
   // without a domain answers -1), so only the failure itself is pinned
   char *call_buf = tpalloc(DECONST("STRING"), nullptr, 100);

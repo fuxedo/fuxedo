@@ -888,3 +888,32 @@ TEST_CASE("system fields are loaded from udataobj", "[fml16]") {
     setenv("TUXDIR", old, 1);
   }
 }
+
+TEST_CASE("buffer introspection and index family", "[fml16]") {
+  auto *fb = Falloc(50, 2048);
+  REQUIRE(fb != nullptr);
+
+  REQUIRE(Fielded(fb) == 1);
+  long not_buf = 0;
+  REQUIRE(Fielded(reinterpret_cast<FBFR *>(&not_buf)) == 0);
+
+  auto lid = Fmkfldid(FLD_LONG, 150);
+  auto sid = Fmkfldid(FLD_STRING, 151);
+  long v = 1;
+  REQUIRE(Fadd(fb, lid, reinterpret_cast<char *>(&v), 0) == 1);
+  REQUIRE(Fadd(fb, lid, reinterpret_cast<char *>(&v), 0) == 1);
+  REQUIRE(Fadd(fb, sid, const_cast<char *>("x"), 0) == 1);
+
+  // the index family mirrors the FML32 pins in fml32.cpp; Fidxused is
+  // the space the index occupies, still zero with nothing indexed
+  REQUIRE(Fidxused(fb) == 0);
+  REQUIRE(Findex(fb, 16) == 1);
+  REQUIRE(Fidxused(fb) == 0);
+  REQUIRE(Funindex(fb) == 0);
+  REQUIRE(Fidxused(fb) == 0);
+  REQUIRE(Frstrindex(fb, 16) == 1);
+
+  // Fprint renders to stdout: the rc is the portable pin
+  REQUIRE(Fprint(fb) == 1);
+  Ffree(fb);
+}

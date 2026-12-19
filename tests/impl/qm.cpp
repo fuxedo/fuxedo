@@ -273,3 +273,102 @@ TEST_CASE("rollback retries are delayed and exhausted messages use ERRORQ",
   REQUIRE(error.m.retrycnt == 3);
   REQUIRE(dequeue_msg("ERRQ") == "retry");
 }
+
+TEST_CASE("queue boundary conditions", "[qm]") {
+  qm_test_dir qm;
+
+  // a zero-length message is a real message: empty STRING and a
+  // zero-length CARRAY both round trip with their length
+  {
+    TPQCTL ctl = {};
+    auto data = tpalloc(const_cast<char *>("STRING"), nullptr, 1);
+    strcpy(data, "");
+    REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("EDGE"),
+                      &ctl, data, 0, TPNOFLAGS) == 0);
+    tpfree(data);
+  }
+  {
+    TPQCTL ctl = {};
+    auto data = tpalloc(const_cast<char *>("CARRAY"), nullptr, 4);
+    REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("EDGE"),
+                      &ctl, data, 0, TPNOFLAGS) == 0);
+    tpfree(data);
+  }
+  {
+    TPQCTL ctl = {};
+    long len = 0;
+    auto out = tpalloc(const_cast<char *>("STRING"), nullptr, 10);
+    REQUIRE(tpdequeue(const_cast<char *>("QS1"), const_cast<char *>("EDGE"),
+                      &ctl, &out, &len, TPNOFLAGS) == 0);
+    // the payload is the empty string; len reports the typed buffer
+    // size, not the payload length
+    REQUIRE(std::string(out).empty());
+    tpfree(out);
+  }
+  {
+    TPQCTL ctl = {};
+    long len = 0;
+    auto out = tpalloc(const_cast<char *>("CARRAY"), nullptr, 4);
+    REQUIRE(tpdequeue(const_cast<char *>("QS1"), const_cast<char *>("EDGE"),
+                      &ctl, &out, &len, TPNOFLAGS) == 0);
+    tpfree(out);
+  }
+
+  // a zero-length carray payload carries no bytes; the queue is empty
+  {
+    TPQCTL ctl = {};
+    long len = 0;
+    auto out = tpalloc(const_cast<char *>("STRING"), nullptr, 10);
+    REQUIRE(tpdequeue(const_cast<char *>("QS1"), const_cast<char *>("EDGE"),
+                      &ctl, &out, &len, TPNOFLAGS) == -1);
+    REQUIRE(tperrno == TPEDIAGNOSTIC);
+    REQUIRE(ctl.diagnostic == QMENOMSG);
+    tpfree(out);
+  }
+
+  // duplicate corrid: selection returns the oldest match, the rest
+  // stay queued
+  for (auto text : {"dup-a", "dup-b"}) {
+    TPQCTL enq = {};
+    enq.flags = TPQCORRID;
+    strcpy(enq.corrid, "shared");
+    auto data = tpalloc(const_cast<char *>("STRING"), nullptr, 8);
+    strcpy(data, text);
+    REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("DUPS"),
+                      &enq, data, 0, TPNOFLAGS) == 0);
+    tpfree(data);
+  }
+  {
+    TPQCTL get = {};
+    get.flags = TPQGETBYCORRID;
+    strcpy(get.corrid, "shared");
+    REQUIRE(dequeue_msg("DUPS", &get) == "dup-a");
+    REQUIRE(dequeue_msg("DUPS", &get) == "dup-b");
+  }
+
+  // equal priorities dequeue FIFO
+  for (auto text : {"tie-1", "tie-2", "tie-3"}) {
+    enqueue_msg("TIES", text, TPQPRIORITY, 50);
+  }
+  REQUIRE(dequeue_msg("TIES") == "tie-1");
+  REQUIRE(dequeue_msg("TIES") == "tie-2");
+  REQUIRE(dequeue_msg("TIES") == "tie-3");
+
+  // an expiration already in the past never becomes visible
+  TPQCTL exp = {};
+  exp.flags = TPQEXPTIME_ABS;
+  exp.exp_time = 1;  // epoch + 1 second, long gone
+  auto data = tpalloc(const_cast<char *>("STRING"), nullptr, 16);
+  strcpy(data, "too late");
+  REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("STALE"),
+                    &exp, data, 0, TPNOFLAGS) == 0);
+  tpfree(data);
+  TPQCTL get = {};
+  long len = 0;
+  auto out = tpalloc(const_cast<char *>("STRING"), nullptr, 16);
+  REQUIRE(tpdequeue(const_cast<char *>("QS1"), const_cast<char *>("STALE"),
+                    &get, &out, &len, TPNOFLAGS) == -1);
+  REQUIRE(tperrno == TPEDIAGNOSTIC);
+  REQUIRE(get.diagnostic == QMENOMSG);
+  tpfree(out);
+}

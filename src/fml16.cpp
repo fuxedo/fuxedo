@@ -39,6 +39,10 @@
 static thread_local int f16_error = 0;
 int Ferror;  // ABI-visible; the TLS copy is authoritative
 
+// internal occurrence counter behind Foccur; not part of the public
+// contract (the platform's fml.h declares no Fcount)
+static FLDOCC fml16_count(FBFR *fb, FLDID fieldid);
+
 // ABI aliases for code compiled against the platform's fml.h
 extern "C" int *_Fget_Ferror_addr(void) { return &f16_error; }
 extern "C" void setFerror(int err) {
@@ -224,11 +228,11 @@ int put(FBFR *fb, FLDID id, FLDOCC occ, char *value, FLDLEN vlen, bool add) {
       memmove(at, at + sz, static_cast<size_t>(endp(fb) - (at + sz)));
       h->len = static_cast<unsigned short>(h->len - sz);
       ins = at;
-    } else if (occ > Fcount(fb, id)) {
+    } else if (occ > fml16_count(fb, id)) {
       // like the platform, a change beyond the last occurrence
       // materializes the gap with default (zero) values first
       static const char zeros[sizeof(double)] = {0};
-      for (FLDOCC o = Fcount(fb, id); o < occ; o++) {
+      for (FLDOCC o = fml16_count(fb, id); o < occ; o++) {
         if (put(fb, id, o, const_cast<char *>(zeros), 0, false) == -1) {
           return -1;
         }
@@ -357,7 +361,7 @@ FLDOCC Fdelall(FBFR *fb, FLDID fieldid) {
     F16ERROR(FEINVAL, "bad argument");
     return -1;
   }
-  if (Fcount(fb, fieldid) == 0) {
+  if (fml16_count(fb, fieldid) == 0) {
     F16ERROR(FNOTPRES, "field not present");
     return -1;
   }
@@ -415,7 +419,7 @@ int Fgetlast(FBFR *fb, FLDID fieldid, FLDOCC *occ, char *value, FLDLEN *len) {
     F16ERROR(FEINVAL, "bad argument");
     return -1;
   }
-  auto count = Fcount(fb, fieldid);
+  auto count = fml16_count(fb, fieldid);
   if (count <= 0) {
     F16ERROR(FNOTPRES, "field not present");
     return -1;
@@ -500,7 +504,7 @@ long Fused(FBFR *fb) {
   return hdr(fb)->len;
 }
 
-FLDOCC Fcount(FBFR *fb, FLDID fieldid) {
+static FLDOCC fml16_count(FBFR *fb, FLDID fieldid) {
   if (fb == nullptr) {
     return -1;
   }
@@ -514,7 +518,7 @@ FLDOCC Fcount(FBFR *fb, FLDID fieldid) {
   return n;
 }
 
-FLDOCC Foccur(FBFR *fb, FLDID fieldid) { return Fcount(fb, fieldid); }
+FLDOCC Foccur(FBFR *fb, FLDID fieldid) { return fml16_count(fb, fieldid); }
 
 int Finit(FBFR *fb, FLDLEN buflen) {
   if (fb == nullptr) {
@@ -881,7 +885,7 @@ int Fdelete(FBFR *fb, FLDID *fieldids) {
 }
 
 char *Ffindlast(FBFR *fb, FLDID fieldid, FLDOCC *occ, FLDLEN *len) {
-  auto count = Fcount(fb, fieldid);
+  auto count = fml16_count(fb, fieldid);
   if (count <= 0) {
     F16ERROR(FNOTPRES, "field not present");
     return nullptr;
@@ -913,7 +917,7 @@ int Fojoin(FBFR *dest, FBFR *src) {
   FLDID id = FIRSTFLDID;
   FLDOCC occ = 0;
   while (Fnext(src, &id, &occ, nullptr, nullptr) == 1) {
-    if (Fcount(dest, id) <= occ) continue;
+    if (fml16_count(dest, id) <= occ) continue;
     FLDLEN len = 0;
     auto value = Ffind(src, id, occ, &len);
     if (value == nullptr || Fchg(dest, id, occ, value, len) == -1) return -1;
@@ -929,7 +933,7 @@ int Fjoin(FBFR *dest, FBFR *src) {
   FLDID id = FIRSTFLDID;
   FLDOCC occ = 0;
   while (Fnext(dest, &id, &occ, nullptr, nullptr) == 1) {
-    if (Fcount(src, id) <= occ) {
+    if (fml16_count(src, id) <= occ) {
       if (Fdel(dest, id, occ) == -1) return -1;
       id = FIRSTFLDID;
       occ = 0;
@@ -1321,7 +1325,7 @@ char *CFfind(FBFR *fb, FLDID fieldid, FLDOCC occ, FLDLEN *len,
 }
 
 FLDOCC Ffindocc(FBFR *fb, FLDID fieldid, char *value, FLDLEN len) {
-  auto count = Fcount(fb, fieldid);
+  auto count = fml16_count(fb, fieldid);
   for (FLDOCC occ = 0; occ < count; occ++) {
     FLDLEN native_len = 0;
     auto native = Ffind(fb, fieldid, occ, &native_len);

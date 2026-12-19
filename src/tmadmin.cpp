@@ -1382,13 +1382,19 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
   }
 
   if (!g_config && !g_readonly) {
-    auto &m = getmib();
-    auto lock = m.data_lock();
-    auto accessers = m.accessers();
-    for (size_t i = 0; i < accessers->len; i++) {
-      if (accessers[i].pid == getpid()) {
-        accessers[i].invalidate();
+    // after a `shutdown` in this same session the domain's IPC is
+    // already gone: the accesser entry invalidation has nothing to
+    // lock and must not take the process down
+    try {
+      auto &m = getmib();
+      auto lock = m.data_lock();
+      auto accessers = m.accessers();
+      for (size_t i = 0; i < accessers->len; i++) {
+        if (accessers[i].pid == getpid()) {
+          accessers[i].invalidate();
+        }
       }
+    } catch (const std::exception &) {
     }
   }
 

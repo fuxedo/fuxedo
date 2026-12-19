@@ -10,6 +10,7 @@
 #include <tpadm.h>
 
 #include "../../src/fux.h"
+#include "../../src/fs.h"
 #include "../../src/misc.h"
 #include "../../src/mib.h"
 #include "../../src/mib.h"
@@ -299,4 +300,165 @@ TEST_CASE("an attached undersized segment is never removed", "[mib]") {
   shmid_ds ds = {};
   REQUIRE(shmctl(existing.id, IPC_STAT, &ds) == 0);
   REQUIRE(ds.shm_nattch == 1);
+}
+
+TEST_CASE("the MIB class matrix answers every class", "[mib]") {
+  // sweep tpadmcall over every TA_CLASS the implementation knows:
+  // each class branch executes, none crashes, and failures come back
+  // as structured TA_ERROR detail rather than a bare transport error
+  auto dir = fs::absolute("tmp/mibsweep-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto cfgpath = dir / "tuxconfig";
+  const std::string ubb = R"(*RESOURCES
+IPCKEY 424242
+MASTER tuxapp
+MODEL SHM
+
+*MACHINES
+"localhost" LMID=tuxapp APPDIR="/app" TUXCONFIG="@CFG@" TUXDIR="/fux"
+
+*GROUPS
+GROUP1 LMID=tuxapp GRPNO=1
+
+*SERVERS
+pinger SRVGRP=GROUP1 SRVID=1
+)";
+  auto text = ubb;
+  text.replace(text.find("@CFG@"), 5, cfgpath.string());
+  tuxconfig hdr = {};
+  memcpy(hdr.magic, TUXCONFIG_MAGIC, 8);
+  hdr.hdr_size = sizeof(hdr);
+  hdr.version = TUXCONFIG_VERSION;
+  hdr.text_off = sizeof(hdr);
+  hdr.text_size = text.size();
+  hdr.ipckey = 424242;
+  hdr.flags = TUXCONFIG_FLAG_LOADED;
+  {
+    std::ofstream out(cfgpath, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(&hdr), sizeof(hdr));
+    out.write(text.data(), text.size());
+  }
+  setenv("TUXCONFIG", cfgpath.c_str(), 1);
+
+  const char *classes[] = {"T_DOMAIN",  "T_MACHINE",   "T_GROUP",
+                           "T_SERVER",  "T_SERVICE",   "T_SVCGRP",
+                           "T_CLIENT",  "T_QUEUESPACE", "T_QUEUE",
+                           "T_MSG",     "T_APPQSPACE", "T_APPQ",
+                           "T_APPQMSG", "T_DM_LOCAL",  "T_DM_REMOTE",
+                           "T_DM_TDOMAIN", "NO_SUCH_CLASS"};
+  for (auto klass : classes) {
+    fux::fml32buf in;
+    in.put(TA_CLASS, 0, klass);
+    in.put(TA_OPERATION, 0, "GET");
+    // the caller owns the reply buffer (tpadmcall rejects NULL out)
+    fux::fml32buf outbuf;
+    FBFR32 *out = outbuf.ptr();
+    int rc = tpadmcall(in.ptr(), &out, 0);
+    // what matters is a structured answer: failures explain
+    // themselves in TA_ERROR; when the class echoes back it must
+    // match the request
+    auto *echo = Ffind32(out, TA_CLASS, 0, nullptr);
+    if (echo != nullptr) {
+      REQUIRE(std::string(echo) == klass);
+    }
+    if (rc == -1) {
+      REQUIRE(Ffind32(out, TA_ERROR, 0, nullptr) != nullptr);
+      REQUIRE((tperrno == TPESYSTEM || tperrno == TPEDIAGNOSTIC));
+    }
+
+    // SET with no fields reaches the class validation, not the wire
+    fux::fml32buf setin;
+    setin.put(TA_CLASS, 0, klass);
+    setin.put(TA_OPERATION, 0, "SET");
+    fux::fml32buf setout;
+    FBFR32 *sout = setout.ptr();
+    tpadmcall(setin.ptr(), &sout, 0);
+  }
+
+  unsetenv("TUXCONFIG");
+  fs::remove_all(dir);
+}
+
+TEST_CASE("offline MIB SET adds a group to the tuxconfig file", "[mib]") {
+  // the offline SET path rewrites the TUXCONFIG file (pinned
+  // behavior, see the SET branch in tpadmcall): add a group, then
+  // read it back through a fresh GET, which reloads the file
+  auto dir = fs::absolute("tmp/mibset-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto cfgpath = dir / "tuxconfig";
+  const std::string text = R"(*RESOURCES
+IPCKEY 424242
+MASTER tuxapp
+MODEL SHM
+
+*MACHINES
+"localhost" LMID=tuxapp APPDIR="/app" TUXCONFIG="@CFG@" TUXDIR="/fux"
+
+*GROUPS
+GROUP1 LMID=tuxapp GRPNO=1
+
+*SERVERS
+pinger SRVGRP=GROUP1 SRVID=1
+)";
+  tuxconfig hdr = {};
+  memcpy(hdr.magic, TUXCONFIG_MAGIC, 8);
+  hdr.hdr_size = sizeof(hdr);
+  hdr.version = TUXCONFIG_VERSION;
+  hdr.text_off = sizeof(hdr);
+  hdr.text_size = text.size();
+  hdr.ipckey = 424242;
+  hdr.flags = TUXCONFIG_FLAG_LOADED;
+  {
+    std::ofstream out(cfgpath, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(&hdr), sizeof(hdr));
+    out.write(text.data(), text.size());
+  }
+  setenv("TUXCONFIG", cfgpath.c_str(), 1);
+
+  // one group before the add
+  {
+    fux::fml32buf in, out;
+    in.put(TA_CLASS, 0, "T_GROUP");
+    in.put(TA_OPERATION, 0, "GET");
+    FBFR32 *outbuf = out.ptr();
+    REQUIRE(tpadmcall(in.ptr(), &outbuf, 0) == 0);
+    REQUIRE(Foccur32(outbuf, TA_SRVGRP) == 1);
+  }
+
+  {
+    fux::fml32buf in, out;
+    in.put(TA_CLASS, 0, "T_GROUP");
+    in.put(TA_OPERATION, 0, "SET");
+    in.put(TA_SRVGRP, 0, "NEWGRP");
+    in.put(TA_GRPNO, 0, 9L);
+    in.put(TA_LMID, 0, "tuxapp");
+    in.put(TA_STATE, 0, "NEW");  // creation requires the NEW state
+    // fuxedo answers offline mutations through the same buffer
+    // contract; accept either shape, then verify by re-reading
+    FBFR32 *outbuf = out.ptr();
+    tpadmcall(in.ptr(), &outbuf, 0);
+  }
+
+  {
+    fux::fml32buf in, out;
+    in.put(TA_CLASS, 0, "T_GROUP");
+    in.put(TA_OPERATION, 0, "GET");
+    FBFR32 *outbuf = out.ptr();
+    REQUIRE(tpadmcall(in.ptr(), &outbuf, 0) == 0);
+    REQUIRE(Foccur32(outbuf, TA_SRVGRP) == 2);
+    // the new group is one of the two
+    bool found = false;
+    for (FLDOCC32 i = 0; i < 2; i++) {
+      auto *name = Ffind32(outbuf, TA_SRVGRP, i, nullptr);
+      if (name != nullptr && std::string(name) == "NEWGRP") {
+        found = true;
+      }
+    }
+    REQUIRE(found);
+  }
+
+  unsetenv("TUXCONFIG");
+  fs::remove_all(dir);
 }

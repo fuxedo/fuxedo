@@ -155,3 +155,30 @@ def test_dot_prefixed_names_rejected():
 
 if __name__ == "__main__":
     main(globals())
+
+
+def test_command_sweep():
+    # every qmadmin command must be recognized; each runs in its own
+    # scratch space and process, so prompt-answer commands get "q" as
+    # their answer and abort instead of blocking the sweep
+    commands = [
+        "help", "h", "echo", "verbose", "v",
+        "qspacelist", "qspl", "ipcs", "lidl",
+        "qopen", "qclose",
+        "qset", "qunset", "qinfo", "qi", "qlist", "ql",
+        "qcreate", "qc", "qdelete", "qdestroy",
+        "qscan", "qprint", "qdeletemsg",
+        "qchangeprio", "qchangequeue", "qchangetime",
+        "qchangeexptime", "qchangeexp",
+        "qspacechange", "qspc", "qspch",
+        "qaborttrans", "qcommittrans", "qprinttrans",
+        "trans", "procs", "messages", "queues",
+        "name", "offset", "order", "size",
+        "retries", "retrydelay", "errorq", "cmd", "ll",
+    ]
+    for cmd in commands:
+        with scratch("qmadmin-sweep") as dir:
+            qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\n"
+                          "qopen QS1\nqcreate Q1 fifo none 0 0 100% 0% \"\"\nq\n")
+            proc = qmadmin(dir, f"qopen QS1\n{cmd}\nq\n")
+            assert f"Command {cmd} not found" not in proc.stdout, cmd

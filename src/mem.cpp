@@ -353,6 +353,12 @@ int export_common(char *ibuf, long ilen, char *ostr, long *olen, long flags,
   }
 
   auto mem = memptr(ibuf);
+  if (typeptr(mem->type, mem->subtype) == nullptr) {
+    // not a tpalloc'd typed buffer (e.g. a raw Falloc32 image):
+    // without the bookkeeping header the size below reads wild memory
+    TPERROR(TPEINVAL, "Buffer not fielded");
+    return -1;
+  }
   long used = fux::mem::bufsize(ibuf, ilen);
   if (used == -1) {
     return -1;

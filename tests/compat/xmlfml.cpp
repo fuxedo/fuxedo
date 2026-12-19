@@ -7,6 +7,7 @@
 
 #include <catch.hpp>
 
+#include <climits>
 #include <cstring>
 #include <string>
 
@@ -160,4 +161,85 @@ TEST_CASE("XML is a typed buffer", "[xmlfml]") {
   REQUIRE(name != nullptr);
   tpfree(fml);
   tpfree(x);
+}
+
+TEST_CASE("tpxmltofml32 boundary values round trip exactly", "[xmlfml]") {
+  // the extremes the conversion must not mangle: empty text, long
+  // strings, negative and min/max numbers, nested buffers two deep
+  fml f;
+  std::string longstr(1000, 'x');
+  std::string doc = "<q><NAME></NAME><FIRSTNAME>" + longstr +
+                    "</FIRSTNAME><AGE>-32768</AGE><DEPT>-1</DEPT>"
+                    "<DEPT>2147483647</DEPT><SALARY>-1.5</SALARY>"
+                    "<ARGS><ARGS><NAME>deep</NAME></ARGS></ARGS></q>";
+  REQUIRE(fux::xml::xml_to_fml32(&doc[0], f.p, nullptr) == 0);
+
+  // an empty element is an empty string, not a missing field
+  FLDLEN32 len = 0;
+  auto empty = Fgetalloc32(f.p, Fldid32(const_cast<char *>("NAME")), 0, &len);
+  REQUIRE(empty != nullptr);
+  REQUIRE(len == 1);  // the terminator travels
+  REQUIRE(std::string(empty).empty());
+  free(empty);
+
+  auto wide =
+      Fgetalloc32(f.p, Fldid32(const_cast<char *>("FIRSTNAME")), 0, &len);
+  REQUIRE(wide != nullptr);
+  REQUIRE(std::string(wide) == longstr);
+  free(wide);
+
+  short age = 0;
+  REQUIRE(Fget32(f.p, Fldid32(const_cast<char *>("AGE")), 0,
+                 reinterpret_cast<char *>(&age), nullptr) == 1);
+  REQUIRE(age == SHRT_MIN);
+
+  // two DEPT occurrences in document order
+  long dept = 0;
+  REQUIRE(Fget32(f.p, Fldid32(const_cast<char *>("DEPT")), 0,
+                 reinterpret_cast<char *>(&dept), nullptr) == 1);
+  REQUIRE(dept == -1);
+  REQUIRE(Fget32(f.p, Fldid32(const_cast<char *>("DEPT")), 1,
+                 reinterpret_cast<char *>(&dept), nullptr) == 1);
+  REQUIRE(dept == 2147483647L);
+
+  float salary = 0;
+  REQUIRE(Fget32(f.p, Fldid32(const_cast<char *>("SALARY")), 0,
+                 reinterpret_cast<char *>(&salary), nullptr) == 1);
+  REQUIRE(salary == Approx(-1.5f));
+
+  // ARGS > ARGS > NAME nests two levels
+  len = 0;
+  auto outer = reinterpret_cast<FBFR32 *>(
+      Ffind32(f.p, Fldid32(const_cast<char *>("ARGS")), 0, &len));
+  REQUIRE(outer != nullptr);
+  auto inner = reinterpret_cast<FBFR32 *>(
+      Ffind32(outer, Fldid32(const_cast<char *>("ARGS")), 0, &len));
+  REQUIRE(inner != nullptr);
+  auto deep = Ffind32(inner, Fldid32(const_cast<char *>("NAME")), 0, &len);
+  REQUIRE(deep != nullptr);
+  REQUIRE(std::string(deep) == "deep");
+}
+
+TEST_CASE("tpfml32toxml boundary values parse back", "[xmlfml]") {
+  // the XML the buffer emits must itself be importable: extremes in,
+  // extremes out, byte for byte
+  fml f;
+  std::string longstr(1000, 'y');
+  long neg = -1, max = 2147483647L;
+  short smin = SHRT_MIN;
+  REQUIRE(Fadd32(f.p, Fldid32(const_cast<char *>("NAME")),
+                 const_cast<char *>(""), 0) == 1);
+  REQUIRE(Fadd32(f.p, Fldid32(const_cast<char *>("FIRSTNAME")),
+                 const_cast<char *>(longstr.c_str()), 0) == 1);
+  REQUIRE(Fadd32(f.p, Fldid32(const_cast<char *>("DEPT")),
+                 reinterpret_cast<char *>(&neg), 0) == 1);
+  REQUIRE(Fadd32(f.p, Fldid32(const_cast<char *>("DEPT")),
+                 reinterpret_cast<char *>(&max), 0) == 1);
+  REQUIRE(Fadd32(f.p, Fldid32(const_cast<char *>("AGE")),
+                 reinterpret_cast<char *>(&smin), 0) == 1);
+
+  auto doc = to_xml(f.p);
+  fml back;
+  REQUIRE(fux::xml::xml_to_fml32(&doc[0], back.p, nullptr) == 0);
+  REQUIRE(Fcmp32(f.p, back.p) == 0);
 }
