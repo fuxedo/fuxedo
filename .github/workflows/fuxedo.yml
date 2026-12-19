@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-
+    name: fuxedo build 12.1
     runs-on: ubuntu-latest
 
     steps:
@@ -32,6 +32,7 @@ jobs:
       run: python3 docs/api/gen.py && git diff --exit-code docs/
 
   compat-221:
+    name: fuxedo build 22.1
     # Builds fuxedo in 22.1 emulation mode so the is221 branches in
     # expr/mem/ws/boot paths are compiled and exercised, not just the
     # default 12.1 mode
