@@ -205,12 +205,21 @@ X509 *self_sign(EVP_PKEY *key, const std::string &cn) {
   RAND_bytes(serial, sizeof(serial));
   ASN1_INTEGER_set_uint64(X509_get_serialNumber(cert),
                           *reinterpret_cast<uint64_t *>(serial));
-  X509_NAME *name = X509_get_subject_name(cert);
+  // build the name as a standalone object: from OpenSSL 4.0 the
+  // X509_get_subject_name view is const, so the entry must not be
+  // added through the cert's embedded name anymore
+  X509_NAME *name = X509_NAME_new();
+  if (name == nullptr) {
+    X509_free(cert);
+    throw std::runtime_error("X509_NAME_new failed");
+  }
   X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                              reinterpret_cast<const unsigned char *>(
                                  cn.empty() ? "fuxedo" : cn.c_str()),
                              -1, -1, 0);
+  X509_set_subject_name(cert, name);
   X509_set_issuer_name(cert, name);
+  X509_NAME_free(name);
   X509_gmtime_adj(X509_getm_notBefore(cert), -24 * 3600);
   X509_gmtime_adj(X509_getm_notAfter(cert), 10L * 365 * 24 * 3600);
   X509_set_pubkey(cert, key);

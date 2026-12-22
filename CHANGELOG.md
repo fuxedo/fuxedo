@@ -3,6 +3,14 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- TLS identities build against OpenSSL 4 (the const X509_NAME view
+  returned by X509_get_subject_name no longer accepts the entry add):
+  the self-signed cert now assembles a standalone X509_NAME and sets it
+  as subject and issuer, which links on every OpenSSL from 1.0.2 up.
+
 ## [1.0.22] - 2026-12-19
 
 ### Changed
