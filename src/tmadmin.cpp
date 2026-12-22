@@ -959,6 +959,8 @@ static void do_bbclean() {
   }
   for (size_t i = 0; i < m.servers()->len; i++) {
     auto &srv = m.servers().at(i);
+    // check and clear under the lock so a concurrent publish is not lost
+    auto lock = m.data_lock();
     if (srv.pid != 0 && !pid_alive(srv.pid)) {
       srv.pid = 0;
       m.cleanup_server_advertisements(i);

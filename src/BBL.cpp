@@ -202,23 +202,36 @@ static void monitor_servers() {
 
   for (int i = servers->len - 1; i >= 0; i--) {
     auto &server = servers[i];
-    if (server.pid == 0) {
+    bool dead = false;
+    bool was_active = false;
+    {
+      // the check and the pid clear are one critical section: a racing
+      // tmboot publish (or respawn) must not be lost to the zeroing,
+      // or the server spawns twice and both instances stay up
+      auto lock = m.data_lock();
+      if (server.pid == 0) {
+        continue;
+      }
+      if (!alive(server.pid)) {
+        // Only an ACTive server is restarted: tmshutdown marks its targets
+        // SUSpended and a clean exit leaves INActive, so neither is revived.
+        was_active = server.state == state_t::ACTive;
+        server.pid = 0;
+        m.cleanup_server_advertisements(i);
+        dead = true;
+      }
+    }
+    if (!dead) {
       continue;
     }
-    if (!alive(server.pid)) {
-      // Only an ACTive server is restarted: tmshutdown marks its targets
-      // SUSpended and a clean exit leaves INActive, so neither is revived.
-      bool was_active = server.state == state_t::ACTive;
-      server.pid = 0;
-      m.cleanup_server_advertisements(i);
-      if (was_active) {
-        maybe_restart(m, server);
-      }
-      if (server.pid == 0) {
-        // no restart (RESTART=N, MAXGEN exhausted, spawn failed): the
-        // server is gone, drop it from the queue's active count
-        m.set_server_state(i, state_t::INActive);
-      }
+    if (was_active) {
+      maybe_restart(m, server);
+    }
+    if (server.pid == 0) {
+      // no restart (RESTART=N, MAXGEN exhausted, spawn failed, or a
+      // racing boot claimed the entry): the server is gone, drop it
+      // from the queue's active count
+      m.set_server_state(i, state_t::INActive);
     }
   }
 }

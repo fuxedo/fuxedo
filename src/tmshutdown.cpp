@@ -203,11 +203,17 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
       if (server.pid == 0) {
         continue;
       }
-      if (!alive(server.pid)) {
-        // stale entry from a crashed domain: no one would answer .stop
-        server.pid = 0;
-        m.cleanup_server_advertisements(oi);
-        continue;
+      {
+        // the liveness check and the pid clear are one critical
+        // section; a respawn or tmboot publish racing the clear would
+        // otherwise be lost and leave a live, unreferenced server
+        auto lock = m.data_lock();
+        if (server.pid != 0 && !alive(server.pid)) {
+          // stale entry from a crashed domain: no one would answer .stop
+          server.pid = 0;
+          m.cleanup_server_advertisements(oi);
+          continue;
+        }
       }
       // a live but not-yet-ACTive server is still booting: the .stop
       // request queues and is honored once tpsvrinit returns

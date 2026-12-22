@@ -161,7 +161,7 @@ src_libfuxedo_internal_la_LDFLAGS = -lpthread
 src_libfuxedo_internal_la_LIBADD = $(OPENSSL_STATIC_LIBS) $(STATIC_CXX_LIBS) $(LIBS)
 
 
-GIT_VERSION = $(shell git describe --tags --always --dirty 2>/dev/null || echo $(VERSION))
+GIT_VERSION = $(shell git -c safe.directory=* describe --tags --always --dirty 2>/dev/null || echo $(VERSION))
 
 $(top_builddir)/src/version.h: Makefile
 	printf '#define FUX_VERSION "%s"\n' '$(GIT_VERSION)' > $(top_builddir)/src/version.h

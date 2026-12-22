@@ -8,24 +8,30 @@ check: restartme client tuxconfig
 	tmboot -y
 	sleep 3
 	./client
-	kill -9 `pgrep -x restartme | head -1`
+	kill -9 `pgrep -x restartme`
 	sh waitup.sh
 	# daemons never hold the booting terminal as stdin, respawns included
 	# (AIX procfs exposes neither fd links nor a readlink command; the
-	# pinned behavior is exercised on the Linux and Solaris CI legs)
-	@p=`pgrep -x restartme | head -1`; \
-	if [ "`uname -s`" = SunOS ]; then \
-	  dev=`ls -lL /dev/null | awk '{print $$5$$6}'`; \
-	  pfiles $$p | grep " 0: S_IFCHR.*rdev:$$dev" >/dev/null; \
-	elif [ "`uname -s`" != AIX ]; then \
-	  test "`readlink /proc/$$p/fd/0`" = /dev/null; \
-	fi
+	# pinned behavior is exercised on the Linux and Solaris CI legs.
+	# Every live match is checked: pid 1 in a container may be a
+	# non-reaping init, leaving killed servers as zombies that pgrep
+	# keeps listing)
+	@ok=0; \
+	for p in `pgrep -x restartme`; do \
+	  if [ "`uname -s`" = SunOS ]; then \
+	    dev=`ls -lL /dev/null | awk '{print $$5$$6}'`; \
+	    pfiles $$p 2>/dev/null | grep " 0: S_IFCHR.*rdev:$$dev" >/dev/null && ok=1; \
+	  elif [ "`uname -s`" != AIX ]; then \
+	    test "`readlink /proc/$$p/fd/0 2>/dev/null`" = /dev/null && ok=1; \
+	  fi; \
+	done; \
+	if [ "`uname -s`" != AIX ]; then test $$ok = 1; fi
 	./client
-	kill -9 `pgrep -x restartme | head -1`
+	kill -9 `pgrep -x restartme`
 	sh waitup.sh
 	./client
 	# MAXGEN=2 spent within GRACE: the third death is final
-	kill -9 `pgrep -x restartme | head -1`
+	kill -9 `pgrep -x restartme`
 	sleep 5
 	./client 2>/dev/null; test $$? -ne 0
 	# fuxedo ULOG assertions (own wording; Oracle wording differs)
@@ -47,12 +53,12 @@ check: restartme client tuxconfig
 	tmloadcf -y ubbconfig
 	tmboot -y
 	sleep 3
-	kill -TERM `pgrep -x restartme | head -1`
+	kill -TERM `pgrep -x restartme`
 	sh waitup.sh
 	./client
 	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 2' ULOG.*
 	marks=`grep -c 'Restarting restartme' ULOG.*`; \
-	tmshutdown -y 2>/dev/null & sd=$$!; sleep 1; kill -9 `pgrep -x restartme | head -1` 2>/dev/null; wait $$sd; \
+	tmshutdown -y 2>/dev/null & sd=$$!; sleep 1; kill -9 `pgrep -x restartme` 2>/dev/null; wait $$sd; \
 	pgrep -x restartme > /dev/null; \
 	test `grep -c 'Restarting restartme' ULOG.*` -eq $$marks
 	tmshutdown -y 2>/dev/null || true
@@ -65,9 +71,16 @@ check: restartme client tuxconfig
 	tmboot -y
 	sleep 3
 	./restartme -g 1 -i 1 -A 2>/dev/null; test $$? -ne 0
-	kill -9 `pgrep -x restartme | head -1`
+	kill -9 `pgrep -x restartme`
 	tmboot -y >/dev/null 2>&1 & sleep 3; wait
-	test `pgrep -x restartme | wc -l` -eq 1
+	@ok=0; n=0; \
+	while [ $$n -lt 30 ]; do \
+	  live=0; for p in `pgrep -x restartme`; do [ -d /proc/$$p/fd ] && live=$$((live+1)); done; \
+	  if [ $$live -eq 1 ]; then ok=1; break; fi; \
+	  sleep 1; n=$$((n+1)); \
+	done; \
+	if [ -d /proc/self/fd ]; then test $$ok = 1; \
+	else sleep 5; test `pgrep -x restartme | wc -l` -eq 1; fi
 	./client
 	tmshutdown -y
 

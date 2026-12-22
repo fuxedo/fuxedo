@@ -6,6 +6,11 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The BBL watchdog, tmshutdown, and the tmadmin bbclean sweep hold the
+  bulletin-board lock across the server liveness check and pid clear:
+  a racing tmboot publish could be overwritten by the clear, losing
+  the live server and respawning a duplicate that nothing reaped
+  (restart suite leaked instances under container timing)
 - TLS identities build against OpenSSL 4 (the const X509_NAME view
   returned by X509_get_subject_name no longer accepts the entry add):
   the self-signed cert now assembles a standalone X509_NAME and sets it

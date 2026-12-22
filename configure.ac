@@ -1,4 +1,4 @@
-AC_INIT([Fuxedo], [1.0.21], [aivars.kalvans@gmail.com])
+AC_INIT([Fuxedo], [1.0.22], [aivars.kalvans@gmail.com])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_HEADERS([src/config.h])
 AC_CANONICAL_HOST
@@ -69,7 +69,11 @@ AM_INIT_AUTOMAKE([-Wall subdir-objects foreign nostdinc])
 # only the fallback for builds without git metadata
 AC_CHECK_PROG([GIT], [git], [git])
 AS_IF([test -n "$GIT"], [
-  fux_git_version=`$GIT describe --tags --always --dirty 2>/dev/null`
+  # -c safe.directory=*: container checkouts are owned by the runner
+  # user while configure runs as root, and plain git describe dies on
+  # the resulting "dubious ownership" probe, silently pinning the
+  # stale AC_INIT fallback into version.h
+  fux_git_version=`$GIT -c safe.directory=* describe --tags --always --dirty 2>/dev/null`
   AS_IF([test -n "$fux_git_version"], [
     PACKAGE_VERSION=$fux_git_version
     PACKAGE_STRING="$PACKAGE_NAME $fux_git_version"
@@ -261,6 +265,11 @@ STATIC_CXX_LIBS=
 static_cxx_libs=
 static_cxx_ok=yes
 FUX_BUILD_LIBS=
+# the TS filesystem archive stays visible for consumers: the export map
+# hides what libfuxedo embeds, and consumer objects that include fs.h
+# directly (the install test suites) carry their own references
+AS_CASE([$fux_cv_ts_filesystem], [*lstdc++fs*],
+  [FUX_BUILD_LIBS="$FUX_BUILD_LIBS -lstdc++fs"])
 # AIX: -print-file-name=libstdc++.a answers with the default stub
 # archive whose shared member lacks the thread symbols the -pthread
 # build needs; embedding it pins that member into libfuxedo and the

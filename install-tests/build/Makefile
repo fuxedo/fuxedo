@@ -92,7 +92,8 @@ SPY_SED = -e "s|$$(pwd)/||g" \
 	  -e 's|[A-Za-z][A-Za-z0-9-]*[0-9][A-Za-z0-9-]*\.c|stub.c|g' \
 	  -e 's|-Wl,-R[^ ]*||g' \
 	  -e 's|-Wl,--exclude-libs,ALL||g' \
-	  -e 's|-lperfstat||g' \
+	  -e 's| *<-lperfstat>||g' \
+	  -e 's| *<-lstdc++fs>||g' \
 	  -e 's|^spy ||' \
 	  -e 's|  *| |g' -e 's|> <|>\|<|g'
 

@@ -18,6 +18,8 @@ jobs:
       # without it the build compiles the probes to no-ops, so this also
       # keeps the no-probe path covered by the oracle job below
       run: sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
+    - name: changelog entries under Unreleased
+      run: sh tools/changelog-check.sh
     - name: configure
       run: ./autogen.sh && ./configure --prefix=/home/runner/fuxbin
     - name: make
@@ -48,6 +50,48 @@ jobs:
       run: make
     - name: make check
       run: make check
+
+  rhel:
+    # RHEL-family coverage through the free UBI images. The UBI
+    # openssl-devel packages ship no static libssl/libcrypto, so every
+    # run also exercises configure's static-probe and shared-fallback
+    # path rather than the static build the Ubuntu lanes get. The build
+    # runs in an explicit docker container with --init: a real
+    # deployment always has a reaping init, and the server-lifecycle
+    # suites kill and respawn processes, which the container-job PID 1
+    # (the runner shim) would leave as unreaped zombies
+    name: RHEL ${{ matrix.name }} build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: "8"
+            image: registry.access.redhat.com/ubi8/ubi:latest
+          - name: "9"
+            image: registry.access.redhat.com/ubi9/ubi:latest
+          - name: "10"
+            image: registry.access.redhat.com/ubi10/ubi:latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # version.h follows git describe; a tagless shallow checkout
+        # would print a bare commit there
+        fetch-depth: 0
+    - name: build and test in the ubi container
+      run: |
+        docker run --rm --init -v "$GITHUB_WORKSPACE:/src" -w /src \
+          ${{ matrix.image }} bash -c '
+            dnf install -y gcc gcc-c++ make autoconf automake libtool git \
+              ca-certificates openssl-devel python3 diffutils procps-ng file \
+              libstdc++-static
+            dnf install -y pkgconf-pkg-config || dnf install -y pkgconfig
+            dnf clean all
+            ./autogen.sh && ./configure --prefix=/root/fuxbin &&
+            make -j4 && make check && make install && make installcheck
+          '
+      timeout-minutes: 40
 
   oracle:
     # Runs the C-API compatibility suites and the behavioral tests
