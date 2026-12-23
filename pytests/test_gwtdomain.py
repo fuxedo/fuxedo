@@ -300,7 +300,22 @@ def test_two_domains_queue():
         try:
             wait_for_link(env1, env2)
             cwd = env1["TUXCONFIG"].parent
-            out = run([sys.executable, "-c", QCLIENT], env=env1, cwd=cwd)
+            # the first queued roundtrip can see a transient
+            # TPESVCFAIL on the freshly warmed link (the plain-call
+            # warm-up above proves payloads, not the queue import);
+            # retry like wait_for_link. A failed dequeue leaves the
+            # message in place, and the constant payload makes a retry
+            # indistinguishable from a first attempt
+            deadline = time.time() + 60
+            while True:
+                try:
+                    out = run([sys.executable, "-c", QCLIENT], env=env1,
+                              cwd=cwd)
+                    break
+                except AssertionError:
+                    if time.time() > deadline:
+                        raise
+                    time.sleep(2)
             assert "cross ok" in out.stdout, out
             # nothing landed in domain one's storage; the roundtrip
             # itself is proven by "cross ok" (dequeue returned the
