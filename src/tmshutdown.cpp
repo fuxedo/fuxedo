@@ -254,8 +254,13 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         if (alive(server.pid)) {
           report << ":  shutdown failed (?)" << std::endl;
         } else {
-          server.pid = 0;
-          m.cleanup_server_advertisements(oi);
+          // a respawn publish can race the wait: only clear the slot
+          // if the pid is still the one that just died
+          auto lock = m.data_lock();
+          if (server.pid != 0 && !alive(server.pid)) {
+            server.pid = 0;
+            m.cleanup_server_advertisements(oi);
+          }
           report << ":  " << ksig << std::endl;
         }
         continue;
@@ -308,8 +313,12 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
             // live server from the next boot's duplicate check
           } else {
             report << ":  SIGTERM ... SIGKILL" << std::endl;
-            server.pid = 0;
-            m.cleanup_server_advertisements(oi);
+            // clear only if no publish raced the death, same as above
+            auto lock = m.data_lock();
+            if (server.pid != 0 && !alive(server.pid)) {
+              server.pid = 0;
+              m.cleanup_server_advertisements(oi);
+            }
           }
           any_failed = true;
         }

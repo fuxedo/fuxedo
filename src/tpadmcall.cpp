@@ -935,7 +935,12 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
             nanosleep(&req, nullptr);
           }
           if (srv.state != state_t::ACTive) {
-            srv.pid = 0;
+            // clear only our own dead child: a BBL respawn racing the
+            // failed boot must not be unpublished
+            auto lock = m.data_lock();
+            if (srv.pid == pid) {
+              srv.pid = 0;
+            }
             throw std::runtime_error(std::string("server ") +
                                      srv.servername + " failed to boot");
           }

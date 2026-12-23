@@ -90,10 +90,15 @@ static void respawn(server &srv, const std::string &path) {
   {
     // re-check under the lock and publish the pid in the same critical
     // section: a tmboot racing the respawn either sees the new pid here
-    // or its own server wins at registration; never both
+    // or its own server wins at registration; never both. A shutdown
+    // or DEA that marked the entry between the watchdog's decision and
+    // this spawn wins too: reviving it would resurrect a server that
+    // was deliberately put down
     auto lock = getmib().data_lock();
     if (srv.pid != 0 && alive(srv.pid)) {
       already_up = true;
+    } else if (srv.state != state_t::ACTive) {
+      return;
     } else {
       pid = fork();
       if (pid == 0) {
@@ -245,7 +250,10 @@ static void monitor_clients() {
     if (accesser.pid == 0) {
       continue;
     }
-    if (!alive(accesser.pid)) {
+    // same lost-publish class as the server sweep: tpinit can claim
+    // the slot between the check and the clear
+    auto lock = m.data_lock();
+    if (accesser.pid != 0 && !alive(accesser.pid)) {
       accesser.pid = 0;
       if (accesser.rpid != 0) {
         fux::ipc::qdelete(accesser.rpid);

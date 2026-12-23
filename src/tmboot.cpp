@@ -462,7 +462,12 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
                     << std::endl;
         }
       } else {
-        srv.pid = 0;
+        // clear only if the slot still names the child that died: the
+        // BBL may have respawned it while tmboot was waiting
+        auto lock = m.data_lock();
+        if (srv.pid == pid && !alive(pid)) {
+          srv.pid = 0;
+        }
         any_failed = true;
         if (slots > 1 && !nowait) {
           std::cout << srv.servername << " Failed." << std::endl;
