@@ -66,11 +66,18 @@ void append_version() {
 }
 
 void append_subscribe(uint64_t handle, pid_t pid, const std::string &expr,
-                      const std::string &filter) {
+                      const std::string &filter, long dclass,
+                      const std::string &target) {
   std::string s = "TA_SUBSCRIPTION_HANDLE\t" + std::to_string(handle);
   s += "\nTA_CLASS\tT_EVENT_CLIENT";
   s += "\nTA_CLIENTID\t" + clientid_str(pid);
   s += "\nTA_EVENT_EXPR\t" + expr + "\n";
+  if (dclass != 0) {
+    s += "TA_FLAGS\t" + std::to_string(dclass) + "\n";
+  }
+  if (!target.empty()) {
+    s += "TA_EVENT_SERVER\t" + target + "\n";
+  }
   if (!filter.empty()) {
     s += "TA_EVENT_FILTER\t" + filter + "\n";
   }
@@ -151,6 +158,14 @@ void compact(mib &m) {
     if (sub.filter[0] != '\0') {
       out += "TA_EVENT_FILTER\t";
       out += sub.filter;
+      out += "\n";
+    }
+    if (sub.dclass != 0) {
+      out += "TA_FLAGS\t" + std::to_string(sub.dclass) + "\n";
+    }
+    if (sub.target[0] != '\0') {
+      out += "TA_EVENT_SERVER\t";
+      out += sub.target;
       out += "\n";
     }
     out += "\n";
@@ -243,6 +258,14 @@ void replay(mib &m) {
       sub.rpid = find_rpid(m, pid);
       sub.used = true;
       checked_copy(expr, sub.eventname);
+      const char *cls = get("TA_FLAGS");
+      sub.dclass = cls != nullptr ? strtol(cls, nullptr, 10) : 0;
+      const char *tgt = get("TA_EVENT_SERVER");
+      if (tgt != nullptr) {
+        checked_copy(tgt, sub.target);
+      } else {
+        sub.target[0] = '\0';
+      }
       std::string filt = flt != nullptr ? flt : "";
       if (!compile_filter(filt, sub.filtertree)) {
         m.events().free(pos);
@@ -358,6 +381,9 @@ void EVT(TPSVCINFO *svcinfo) {
           sub.handle = h;
           sub.pid = pid;
           sub.rpid = find_rpid(m, pid);
+          sub.dclass = rq.get<long>(TA_FLAGS, 0, 0L);
+          std::string target = rq.get<std::string>(TA_EVENT_SERVER, 0, "");
+          checked_copy(target, sub.target);
           sub.used = true;
           checked_copy(expr, sub.eventname);
           if (!compile_filter(filter, sub.filtertree)) {
@@ -371,7 +397,9 @@ void EVT(TPSVCINFO *svcinfo) {
           fail = true;
         }
         if (!fail) {
-          append_subscribe(h, pid, expr, filter);
+          append_subscribe(h, pid, expr, filter,
+                           rq.get<long>(TA_FLAGS, 0, 0L),
+                           rq.get<std::string>(TA_EVENT_SERVER, 0, ""));
           rs.put(TA_SUBSCRIPTION_HANDLE, 0, static_cast<long>(h));
         }
       }

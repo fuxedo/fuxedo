@@ -47,6 +47,7 @@ AM_LDFLAGS = $(gcov_ldflags) $(fux_rpath) $(fux_aix_ldflags)
 include_HEADERS = include/atmi.h include/xatmi.h \
                   include/Usysflds.h \
                   include/Usignal.h \
+                  include/evt_mib.h \
                   include/fml.h include/sqlca.h include/sqlcode.h \
                   include/fml1632.h \
                   include/fml32.h \

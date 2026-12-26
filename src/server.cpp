@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <setjmp.h>
 #include <deque>
+#include <evt_mib.h>
 #include <tpadm.h>
 #include <userlog.h>
 #include <xa.h>
@@ -28,6 +29,7 @@
 #include "compat.h"
 #include "ipc.h"
 #include "callinfo.h"
+#include "events.h"
 #include "mib.h"
 #include "errors.h"
 #include "misc.h"
@@ -135,7 +137,18 @@ struct server_main {
     return true;
   }
 
-  void active() { m_.set_server_state(mib_server, state_t::ACTive); }
+  void active() {
+    m_.set_server_state(mib_server, state_t::ACTive);
+    // system event catalog: the coming-up side of the state pair the
+    // BBL posts on the way down
+    auto &srv = m_.servers().at(mib_server);
+    char desc[256];
+    snprintf(desc, sizeof(desc),
+             "server %s (group %d, id %d) state changed to ACTIVE",
+             srv.servername, srv.grpno, srv.srvid);
+    fux::events::post_sys(m_, ".SysServerState", "INFO", "ACTIVE", desc,
+                          srv.servername, srv.srvid, srv.grpno);
+  }
   void inactive() { m_.set_server_state(mib_server, state_t::INActive); }
 
   int tpadvertisex(const char *svcname, void (*func)(TPSVCINFO *), long flags) {

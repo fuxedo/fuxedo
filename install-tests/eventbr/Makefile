@@ -10,7 +10,7 @@ else
 FUXEDO =
 endif
 
-check: client tuxconfig
+check: client victim recorder tuxconfig
 	-rm -f ULOG.* hold.out bcast.*
 	-tmipcrm -y
 	-tmboot -y
@@ -26,6 +26,16 @@ ifdef FUXEDO
 	( ./client blisten listenerA bcast.A & la=$$!; ./client blisten listenerC bcast.C & lc=$$!; sleep 2; ./client btrigger targeted; wait $$la; wait $$lc )
 	grep -q '^GOT targeted$$' bcast.A
 	grep -q '^NONE$$' bcast.C
+	# the BBL posts the .SysServer* catalog on server death/restart:
+	# a wildcard subscriber with unsolicited delivery sees the restart
+	# event, and a monitoring-style service subscription (the mibsrv
+	# pattern: evctl.name1, class implicit) receives the buffer
+	( ./client svcsub > svcsub.out & ss=$$!; sleep 2; ./client syslisten sys.out & sl=$$!; sleep 2; kill -9 `pgrep -x victim`; wait $$ss; wait $$sl )
+	grep -q '.SysServerRestarting' sys.out
+	grep -q '.SysServerRestarting' evrec.out
+	grep -q 'state changed to RESTARTING' evrec.out
+	grep -q 'srv=\[victim\]' evrec.out
+	grep -q ':TEST: SVCSUB DONE' ULOG.*
 endif
 	tmshutdown -y
 	-tmshutdown -y -k KILL
@@ -54,6 +64,14 @@ endif
 client: client.c
 	buildclient -o $@ -f $< -v -f "-g $(FUX_NOASNEEDED)"
 
+# one source, two personalities: the recorder hosts EVTREC, the victim
+# is the restartable server whose death drives the .SysServer* checks
+victim: evtserver.c
+	buildserver -o $@ -f $< -v -f "$(FUX_NOASNEEDED)"
+
+recorder: evtserver.c
+	buildserver -o $@ -f $< -s EVTREC -v -f "-DRECORDER $(FUX_NOASNEEDED)"
+
 clean:
-	-rm -f ubbconfig tuxconfig client ULOG.* stdout stderr hold.out hold.pid bcast.* esub.out pe.out tmusrevt.dat
+	-rm -f ubbconfig tuxconfig client victim recorder ULOG.* stdout stderr hold.out hold.pid bcast.* esub.out pe.out tmusrevt.dat sys.out svcsub.out evrec.out
 

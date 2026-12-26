@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <sys/types.h>
 
+#include <atmi.h>
 #include <fml32.h>
 
 #include "misc.h"
@@ -29,9 +30,17 @@ inline FLDID32 f_data() { return Fmkfldid32(FLD_CARRAY, 1); }
 namespace fux {
 namespace events {
 // Match subscribers in the bulletin board and push the message into
-// each subscriber's unsolicited channel. Shared by tppost (local) and
-// the event server's post op (WS-routed).
+// each subscriber's channel: unsolicited queue, or a tpcall to the
+// subscription's service for TPEVSERVICE delivery. Shared by tppost
+// (local) and the event server's post op (WS-routed).
 int deliver(::mib &m, const char *eventname, char *data, long len);
+
+// Post a .SysServer* system event from the BBL: fills the documented
+// event fields (evt_mib.h) and the failing server's identity, then
+// delivers to matching subscribers.
+void post_sys(::mib &m, const char *name, const char *severity,
+              const char *state, const char *description,
+              const char *servername, long srvid, long grpno);
 }  // namespace events
 }  // namespace fux
 
@@ -39,8 +48,10 @@ struct event_subscription {
   uint64_t handle;  // 1000000000+, like the platform
   pid_t pid;        // subscriber process, liveness-checked on post
   int rpid;         // subscriber unsolicited queue id
+  long dclass;      // delivery class: 0 unsolicited, TPEVSERVICE/TPEVQUEUE
   bool used;
   char eventname[128];
+  char target[XATMI_SERVICE_NAME_LENGTH + 1];  // service (name1) or queue
   char filter[256];       // expression text, recorded in the .dat file
   char filtertree[1024];  // compiled Fboolco32 tree, matched on post
 };

@@ -11,11 +11,13 @@
 #include "misc.h"
 #include "fux.h"
 #include "compat.h"
+#include "events.h"
 #include "mib.h"
 #include "servermain.h"
 
 #include <atmi.h>
 #include <stdio.h>
+#include <evt_mib.h>
 #include <tpadm.h>
 #include <userlog.h>
 #include <xa.h>
@@ -132,6 +134,13 @@ static void respawn(server &srv, const std::string &path) {
   }
 }
 
+static std::string evdesc(const char *fmt, const char *name, long grp,
+                          long srvid) {
+  char buf[256];
+  snprintf(buf, sizeof(buf), fmt, name, grp, srvid);
+  return buf;
+}
+
 static void maybe_restart(mib &m, server &srv) {
   if (!srv.restart) {
     return;
@@ -141,6 +150,26 @@ static void maybe_restart(mib &m, server &srv) {
   if (!srv.consume_restart_slot(now)) {
     userlog("Not restarting %s -g %d -i %d: MAXGEN=%d reached within GRACE=%ld",
             srv.servername, srv.grpno, srv.srvid, srv.maxgen, srv.grace);
+    // the system event catalog (pinned against the platform):
+    // generation limit, cleanup, and the state transition
+    fux::events::post_sys(m, ".SysServerMaxgen", "ERROR", nullptr,
+                          evdesc("server %s (group %ld, id %ld) exceeded the "
+                                 "restart generation limit",
+                                 srv.servername, srv.grpno, srv.srvid)
+                              .c_str(),
+                          srv.servername, srv.srvid, srv.grpno);
+    fux::events::post_sys(m, ".SysServerCleaning", "ERROR", nullptr,
+                          evdesc("server %s (group %ld, id %ld) is being "
+                                 "cleaned up",
+                                 srv.servername, srv.grpno, srv.srvid)
+                              .c_str(),
+                          srv.servername, srv.srvid, srv.grpno);
+    fux::events::post_sys(m, ".SysServerState", "INFO", "CLEANING",
+                          evdesc("server %s (group %ld, id %ld) state "
+                                 "changed to CLEANING",
+                                 srv.servername, srv.grpno, srv.srvid)
+                              .c_str(),
+                          srv.servername, srv.srvid, srv.grpno);
     return;
   }
 
@@ -150,6 +179,17 @@ static void maybe_restart(mib &m, server &srv) {
 
   userlog("Restarting %s -g %d -i %d, generation %d", srv.servername,
           srv.grpno, srv.srvid, srv.generation);
+  fux::events::post_sys(m, ".SysServerRestarting", "ERROR", nullptr,
+                        evdesc("server %s (group %ld, id %ld) is restarting",
+                               srv.servername, srv.grpno, srv.srvid)
+                            .c_str(),
+                        srv.servername, srv.srvid, srv.grpno);
+  fux::events::post_sys(m, ".SysServerState", "INFO", "RESTARTING",
+                        evdesc("server %s (group %ld, id %ld) state changed "
+                               "to RESTARTING",
+                               srv.servername, srv.grpno, srv.srvid)
+                            .c_str(),
+                        srv.servername, srv.srvid, srv.grpno);
   respawn(srv, path.str());
 }
 
@@ -230,6 +270,21 @@ static void monitor_servers() {
       continue;
     }
     if (was_active) {
+      // system event catalog (pinned against the platform): death and
+      // state change on the way down, restart/cleanup events from
+      // maybe_restart
+      fux::events::post_sys(m, ".SysServerDied", "ERROR", nullptr,
+                            evdesc("server %s (group %ld, id %ld) died",
+                                   server.servername, server.grpno,
+                                   server.srvid)
+                                .c_str(),
+                            server.servername, server.srvid, server.grpno);
+      fux::events::post_sys(
+          m, ".SysServerState", "INFO", "DEAD",
+          evdesc("server %s (group %ld, id %ld) state changed to DEAD",
+                 server.servername, server.grpno, server.srvid)
+              .c_str(),
+          server.servername, server.srvid, server.grpno);
       maybe_restart(m, server);
     }
     if (server.pid == 0) {

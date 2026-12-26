@@ -1,6 +1,7 @@
 #include <atmi.h>
 #include <fml32.h>
 #include <tpadm.h>
+#include <evt_mib.h>
 #include <userlog.h>
 
 #include <stdio.h>
@@ -103,6 +104,68 @@ static int selftest() {
 
   userlog(":TEST: SELFTEST OK");
   return 0;
+}
+
+// system-event pins: subscribe to the .SysServer.* catalog exactly
+// like a monitoring server (wildcard expression, service delivery via
+// evctl.name1 with the class left implicit) and hold the subscription;
+// the Makefile kills the victim while this runs
+static int svcsub() {
+  TPEVCTL evctl;
+  memset(&evctl, 0, sizeof(evctl));
+  snprintf(evctl.name1, sizeof(evctl.name1), "EVTREC");
+  long h = tpsubscribe("\\.SysServer.*", NULL, &evctl, TPSIGRSTRT);
+  if (h < 1000000000L) {
+    userlog(":TEST: FAIL svcsub subscribe %ld tperrno=%d", h, tperrno);
+    return 1;
+  }
+  userlog(":TEST: SVCSUB handle=%ld", h);
+  sleep(15);
+  if (tpunsubscribe(h, 0) != 0) {
+    return 1;
+  }
+  userlog(":TEST: SVCSUB DONE");
+  return 0;
+}
+
+// wildcard subscriber with unsolicited delivery: records every
+// .SysServer* event name/severity/description it receives
+static char g_sysbuf[16 * 1024];
+
+static void sysunsol(char *data, long len, long flags) {
+  (void)len;
+  (void)flags;
+  char name[128] = "", desc[512] = "", sev[64] = "";
+  Fgets32((FBFR32 *)data, TA_EVENT_NAME, 0, name);
+  Fgets32((FBFR32 *)data, TA_EVENT_DESCRIPTION, 0, desc);
+  Fgets32((FBFR32 *)data, TA_EVENT_SEVERITY, 0, sev);
+  strncat(g_sysbuf, name, sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+  strncat(g_sysbuf, "|", sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+  strncat(g_sysbuf, sev, sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+  strncat(g_sysbuf, "|", sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+  strncat(g_sysbuf, desc, sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+  strncat(g_sysbuf, "\n", sizeof(g_sysbuf) - strlen(g_sysbuf) - 1);
+}
+
+static int syslisten(const char *outfile) {
+  tpsetunsol(sysunsol);
+  long h = tpsubscribe("\\.SysServer.*", NULL, NULL, TPSIGRSTRT);
+  if (h < 1000000000L) {
+    userlog(":TEST: FAIL syslisten subscribe %ld tperrno=%d", h, tperrno);
+    return 1;
+  }
+  // the Makefile kills the victim once we are listening; the BBL
+  // posts the catalog within a couple of scan ticks
+  for (int i = 0; i < 300 && strstr(g_sysbuf, ".SysServerRestarting") == NULL;
+       i++) {
+    tpchkunsol();
+    usleep(100000);
+  }
+  FILE *out = fopen(outfile, "w");
+  fputs(g_sysbuf, out);
+  fclose(out);
+  tpunsubscribe(h, 0);
+  return strstr(g_sysbuf, ".SysServerRestarting") != NULL ? 0 : 1;
 }
 
 // broadcast listener: joins with an optional cltname, waits for one
@@ -248,6 +311,10 @@ int main(int argc, char *argv[]) {
     rc = esub();
   } else if (argc > 1 && strcmp(argv[1], "flags") == 0) {
     rc = flagprobes();
+  } else if (argc > 1 && strcmp(argv[1], "syslisten") == 0) {
+    rc = syslisten(argv[2]);
+  } else if (argc > 1 && strcmp(argv[1], "svcsub") == 0) {
+    rc = svcsub();
   } else {
     rc = selftest();
   }

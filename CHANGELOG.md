@@ -5,6 +5,19 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Event MIB support for system events: new evt_mib.h defines the event
+  buffer fields (TA_EVENT_NAME, TA_EVENT_SEVERITY, TA_EVENT_LMID,
+  TA_EVENT_TIME, TA_EVENT_USEC, TA_EVENT_DESCRIPTION), the BBL posts
+  the .SysServer* catalog (.SysServerDied, .SysServerState,
+  .SysServerRestarting, .SysServerMaxgen, .SysServerCleaning) with the
+  failing server's T_SERVER record, and event expressions match as
+  regular expressions so wildcard subscriptions like \.SysServer.*
+  work. Event subscriptions accept a delivery class in either the
+  tpsubscribe flags or evctl->flags (the platform accepts only one
+  spelling per release; fuxedo takes the union so both compile) and
+  TPEVSERVICE delivery invokes the named service through a tpcall.
+
 ### Fixed
 - buildserver/buildclient (and so buildtms) no longer append the
   $LFLAGS environment variable to the link line: the platform build
