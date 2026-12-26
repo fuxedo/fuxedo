@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- buildserver/buildclient (and so buildtms) no longer append the
+  $LFLAGS environment variable to the link line: the platform build
+  tools ignore it entirely (pinned against 12.2.2 and 22.1 with a spy
+  driver) and read user link flags solely from the resource manager
+  entry, emitted once; an RM link line plus an exported LFLAGS used to
+  emit the same objects and libraries twice, breaking link wrappers
 - The server lifecycle closes its lost-publish races: the BBL
   watchdog and accesser sweep, tmshutdown's stale-entry and
   post-mortem clears, and the tmadmin bbclean sweep hold the

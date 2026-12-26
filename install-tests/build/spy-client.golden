@@ -1,1 +1,1 @@
-<-spy-cflags>|<-I@TUXDIR@/include>|<client.c>|<-spy-userflag>|<-spy-lflags>|<-L@TUXDIR@/lib>|<-lfuxedo>|<-lpthread>|<-o>|<spy-client>
+<-spy-cflags>|<-I@TUXDIR@/include>|<client.c>|<-spy-userflag>|<-L@TUXDIR@/lib>|<-lfuxedo>|<-lpthread>|<-o>|<spy-client>

@@ -23,7 +23,7 @@ check:
 clean:
 	-rm -f *.o client server ULOG.* stdout stderr access.* \
 	  spy++ spy-*.log spy-*.norm spy-*.oracle.log spy-*.oracle.norm \
-	  spy-client spy-server spy-serverxx spy-tms
+	  spy-client spy-server spy-serverxx spy-tms spy-rm.log spy-rm-*
 
 
 # Command-line guard: run the build tools with a fake compiler that
@@ -55,6 +55,24 @@ check-spy: spy++ spy-client.norm spy-server.norm spy-serverxx.norm spy-tms.norm
 	  fi; \
 	done
 	@echo "spy: build-tool command lines match the pinned golden"
+	# RM link-flags pin (customer regression): the resource manager
+	# entry's lflags appear exactly once and the $LFLAGS environment
+	# variable is ignored entirely, matching the platform build tools
+	# (pinned against 12.2.2 and 22.1 with a spy driver)
+	grep -q '^SPYRM:' $(TUXDIR)/udataobj/RM 2>/dev/null || \
+	  echo 'SPYRM:tmnull_switch:spy-rm1.o -lspy-rm2' >> $(TUXDIR)/udataobj/RM
+	@for t in "buildclient -o spy-rm-cl" "buildserver -o spy-rm-srv -s SVC" "buildtms -o spy-rm-tms"; do \
+	  rm -f spy-rm.log; \
+	  env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" TUXDIR="$(TUXDIR)" \
+	    SPY_LOG=$(CURDIR)/spy-rm.log CC="$(abspath spy-cc.sh)" \
+	    CFLAGS="-spy-cflags" LFLAGS="-spy-lflags" $$t -r SPYRM -v; \
+	  grep -q -- '-spy-lflags' spy-rm.log && \
+	    { echo "spy: env LFLAGS leaked into the $$t line"; exit 1; }; \
+	  test `grep -o 'spy-rm1\.o' spy-rm.log | wc -l` -eq 1 && \
+	  test `grep -o -- '-lspy-rm2' spy-rm.log | wc -l` -eq 1 || \
+	    { echo "spy: RM lflags not exactly once in the $$t line"; exit 1; }; \
+	done
+	@echo "spy: RM lflags emitted once, env LFLAGS ignored"
 ifdef ORACLE_TUXDIR
 	@for t in client server serverxx tms; do \
 	  $(MAKE) --no-print-directory -s spy-$$t.oracle.norm SPY_TUXDIR=$(ORACLE_TUXDIR) || exit 1; \

@@ -176,7 +176,6 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
 
   auto cc = fux::util::getenv("CC", "cc");
   auto cflags = fux::util::getenv("CFLAGS", "");
-  auto lflags = fux::util::getenv("LFLAGS", "");
 
   char tmpname[] = "fuxedo-XXXXXX";
   int fd = mkstemp(tmpname);
@@ -224,9 +223,10 @@ extern "C" int _buildserver_main(int argc, char *argv[]) {
   for (const auto &f : lastfiles) {
     push_input(f);
   }
-  if (!lflags.empty()) {
-    cmd.push_back(lflags);
-  }
+  // the $LFLAGS environment variable is read by neither buildserver
+  // nor buildclient on the platform (pinned against 12.2.2 and 22.1
+  // with a spy driver): the RM entry's recorded lflags are the only
+  // user link flags, emitted once below
   cmd.push_back(std::string("-L") + tuxdir + "/lib");
   cmd.push_back("-lfuxedo");
   cmd.push_back("-lpthread");
