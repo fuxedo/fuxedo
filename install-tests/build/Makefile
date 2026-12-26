@@ -23,7 +23,8 @@ check:
 clean:
 	-rm -f *.o client server ULOG.* stdout stderr access.* \
 	  spy++ spy-*.log spy-*.norm spy-*.oracle.log spy-*.oracle.norm \
-	  spy-client spy-server spy-serverxx spy-tms spy-rm.log spy-rm-*
+	  spy-client spy-server spy-serverxx spy-tms spy-rm.log spy-rm-* \
+	  spy-stub.log spy-stub.log.stub spy-stub-srv
 
 
 # Command-line guard: run the build tools with a fake compiler that
@@ -73,6 +74,21 @@ check-spy: spy++ spy-client.norm spy-server.norm spy-serverxx.norm spy-tms.norm
 	    { echo "spy: RM lflags not exactly once in the $$t line"; exit 1; }; \
 	done
 	@echo "spy: RM lflags emitted once, env LFLAGS ignored"
+	# stub-shape pin (customer regression): a trailing comma in -s
+	# NAME, must not produce a nameless service in the generated stub;
+	# the platform drops the empty token (12.2.2 stub pinned)
+	@rm -f spy-stub.log spy-stub.log.stub
+	@env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" TUXDIR="$(TUXDIR)" \
+	    SPY_LOG=$(CURDIR)/spy-stub.log CC="$(abspath spy-cc.sh)" \
+	    buildserver -o spy-stub-srv -s "SPYCM1,SPYCM2," -s SPYCM3 -v
+	@! grep -q 'void (TPSVCINFO' spy-stub.log.stub || \
+	    { echo "spy: nameless service declaration in the stub:"; \
+	      grep 'void (TPSVCINFO' spy-stub.log.stub | head -2; exit 1; }
+	@grep -q 'SPYCM1' spy-stub.log.stub && \
+	grep -q 'SPYCM2' spy-stub.log.stub && \
+	grep -q 'SPYCM3' spy-stub.log.stub || \
+	    { echo "spy: comma-list services missing from the stub"; exit 1; }
+	@echo "spy: stub carries no nameless services"
 ifdef ORACLE_TUXDIR
 	@for t in client server serverxx tms; do \
 	  $(MAKE) --no-print-directory -s spy-$$t.oracle.norm SPY_TUXDIR=$(ORACLE_TUXDIR) || exit 1; \

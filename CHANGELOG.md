@@ -25,6 +25,10 @@ All notable changes to Fuxedo are documented here. The format follows
   driver) and read user link flags solely from the resource manager
   entry, emitted once; an RM link line plus an exported LFLAGS used to
   emit the same objects and libraries twice, breaking link wrappers
+- buildserver drops empty service names from comma lists: a trailing
+  comma in -s NAME, used to generate a nameless stub declaration and
+  dispatch entry, while the platform silently ignores the empty token
+  (12.2.2 stub pinned in the spy suite)
 - The server lifecycle closes its lost-publish races: the BBL
   watchdog and accesser sweep, tmshutdown's stale-entry and
   post-mortem clears, and the tmadmin bbclean sweep hold the

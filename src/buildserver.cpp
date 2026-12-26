@@ -107,8 +107,16 @@ static auto parse_services(const std::vector<std::string> &services) {
   for (const auto &service : services) {
     auto tmp = fux::split(service, ":");
     // the name part is a comma-separated list: every name advertises
-    // and dispatches to the one function after the colon
+    // and dispatches to the one function after the colon. A trailing
+    // (or doubled) comma yields an empty token; the platform silently
+    // drops it rather than emitting a nameless service into the stub
+    // (pinned against 12.2.2: -s "FOO," declares FOO only). The bare
+    // ":FUNC" spelling is different: an empty name there means the
+    // service takes the function's name
     for (auto &name : fux::split(tmp.at(0), ",")) {
+      if (name.empty() && !(tmp.at(0).empty() && tmp.size() > 1)) {
+        continue;
+      }
       result.push_back(
           std::make_pair(name, tmp.size() == 1 ? name : tmp.at(1)));
     }

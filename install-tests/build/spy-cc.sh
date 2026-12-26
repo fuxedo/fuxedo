@@ -19,6 +19,11 @@ done
 printf 'spy' >> "$log"
 for a in "$@"; do
   printf ' <%s>' "$a" >> "$log"
+  # the generated server stub passes through the driver; keep a copy
+  # so the suite can pin its shape, not just the command line
+  case "$a" in
+    fuxedo-*.c|BS-*.c) cp "$a" "$log.stub" 2>/dev/null ;;
+  esac
 done
 printf '\n' >> "$log"
 if [ -n "$out" ]; then
