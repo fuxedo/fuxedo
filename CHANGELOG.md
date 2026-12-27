@@ -59,7 +59,11 @@ All notable changes to Fuxedo are documented here. The format follows
   match the platform (pinned on 12.2.2): tx_info answers
   TX_PROTOCOL_ERROR without touching configuration, tx_open answers
   TX_FAIL, tx_close answers TX_OK; previously the trio threw
-  std::runtime_error across the ABI when TUXCONFIG was unset
+  std::runtime_error across the ABI when TUXCONFIG was unset.
+  tx_open() also refuses to lazily attach: with a loadable
+  configuration but no tpinit() the platform still answers TX_FAIL
+  (verified on 12.2.2 with and without TUXCONFIG), where fuxedo
+  returned TX_OK through the implicit client attach
 - tests/compat/tx pins the no-context tx trio on fuxedo and the
   12.2.2/22.1 libraries
 - tpcall() validates its arguments before the session check like the

@@ -997,6 +997,13 @@ fux::ipc::flags client::to_flags(long flags) {
 }
 
 static thread_local std::shared_ptr<client> current_client;
+
+// the TxRPC entry points ask whether this thread joined the
+// application at all: tx_open() before tpinit() answers TX_FAIL like
+// the platform even when a configuration is loadable
+namespace fux {
+bool fux_client_attached() { return current_client.get() != nullptr; }
+}
 static client &getclient(const char *cltname = nullptr,
                          const char *usrname = nullptr) {
   if (!current_client.get()) {

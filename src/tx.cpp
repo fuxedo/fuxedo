@@ -29,6 +29,7 @@ extern struct xa_switch_t tmnull_switch;
 
 namespace fux {
 bool is_server();
+bool fux_client_attached();
 }
 
 namespace fux::tx {
@@ -123,6 +124,12 @@ static int rm_err(int xarc, const char * /*func*/) {
 }
 
 int tx_open() try {
+  // pinned on 12.2.2: tx_open() before the thread joins the
+  // application (no tpinit(), not a server) answers TX_FAIL, even
+  // when a configuration is loadable - it must not lazily attach
+  if (!fux::is_server() && !fux::fux_client_attached()) {
+    return TX_FAIL;
+  }
   if (!local_rm()) {
     getctxt().state = tx_state::s1;
     return TX_OK;
