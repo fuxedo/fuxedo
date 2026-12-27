@@ -40,6 +40,8 @@ tests detect the generation at runtime and pin both.
 | Suite | Pins |
 |---|---|
 | `tests/impl/mib` | TM_MIB classes, tpadmcall |
+| `install-tests/tools` (with `pytests/test_tmloadcf.py`) | tmloadcf/dmloadcf CLI: piped stdin loads, parser failures in the platform's shape (offending line, caret, "syntax error") plus the catalog trailer (`CMDTUX_CAT:866` / `CMDGW_CAT:1545`) load-error parsers key on, semantic refusals with the platform's codes (`CMDTUX_CAT:883` active node, `CMDTUX_CAT:868` non-master, `CMDTUX_CAT:8422` missing SECURITY) |
+| `pytests/test_tmboot.py` | tmboot per-server status lines: `CMDTUX_CAT:1685` initialization failure in place of the process-id line, `CMDTUX_CAT:821` duplicate-server INFO on re-boot (codes pinned on 12.2.2 and 22.1) |
 | `install-tests/tpcall`, `tpacall`, `tpforward`, `tpinit`, `tpadvertise` | End-to-end call semantics on a booted domain |
 | `install-tests/restart` | Server respawn races, shutdown semantics |
 | `install-tests/blocktime` | Blocking timeout behavior |

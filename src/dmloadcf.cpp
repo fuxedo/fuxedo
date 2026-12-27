@@ -62,7 +62,7 @@ static int load(const std::string &text, const std::string &outfile,
         try {
           (void)fux::tlog::log::open(dom.dmtlogdev);
         } catch (const std::exception &) {
-          std::cerr << "dmloadcf: " << dom.dmtlogdev
+          std::cerr << "dmloadcf: ERROR: " << dom.dmtlogdev
                     << " is not a transaction log device (create it with "
                        "crdl first)"
                     << std::endl;
@@ -72,9 +72,12 @@ static int load(const std::string &text, const std::string &outfile,
     }
   } catch (const basic_parser_error &e) {
     print_syntax_error(std::cerr, text, e, 2);
+    std::cerr << "\nCMDGW_CAT:1545: ERROR: dmloadcf: severe errors found, "
+                 "stopping"
+              << std::endl;
     return 1;
   } catch (const std::exception &e) {
-    std::cerr << "dmloadcf: " << e.what() << std::endl;
+    std::cerr << "dmloadcf: ERROR: " << e.what() << std::endl;
     return 1;
   }
 
@@ -84,7 +87,7 @@ static int load(const std::string &text, const std::string &outfile,
 
   std::ofstream out(outfile, std::ios::binary | std::ios::trunc);
   if (!out) {
-    std::cerr << "dmloadcf: cannot write " << outfile << std::endl;
+    std::cerr << "dmloadcf: ERROR: cannot write " << outfile << std::endl;
     return 1;
   }
   // fuxedo BDMCONFIG: small binary header + normalized DMCONFIG text
@@ -180,7 +183,8 @@ extern "C" int _dmloadcf_main(int argc, char *argv[]) {
       std::string answer;
       std::getline(std::cin, answer);
       if (answer.empty() || (answer[0] != 'y' && answer[0] != 'Y')) {
-        return 1;
+        // declining the overwrite is a quiet success, like the platform
+        return 0;
       }
     }
   }
@@ -189,9 +193,12 @@ extern "C" int _dmloadcf_main(int argc, char *argv[]) {
     return load(text, outfile, syntax_only);
   } catch (const basic_parser_error &e) {
     print_syntax_error(std::cerr, text, e, 2);
+    std::cerr << "\nCMDGW_CAT:1545: ERROR: dmloadcf: severe errors found, "
+                 "stopping"
+              << std::endl;
     return 1;
   } catch (const std::exception &e) {
-    std::cerr << "dmloadcf: " << e.what() << std::endl;
+    std::cerr << "dmloadcf: ERROR: " << e.what() << std::endl;
     return 1;
   }
 }

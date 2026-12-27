@@ -35,6 +35,20 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tmloadcf, dmloadcf and tmboot speak the platform's catalog shapes
+  on their failure paths, pinned against 12.2.2 and 22.1, so
+  load-error and boot-output parsers see the codes they key on:
+  tmloadcf syntax errors gain the CMDTUX_CAT:866 trailer after the
+  caret block, dmloadcf the CMDGW_CAT:1545 trailer, semantic refusals
+  carry CMDTUX_CAT:883 (active node), 868 (non-master) and 8422
+  (SECURITY missing in 22.x mode), and declining the overwrite prompt
+  is quiet; tmboot prints CMDTUX_CAT:1685 for a server that fails to
+  initialize (in place of the process-id line) and CMDTUX_CAT:821
+  INFO for a duplicate server. Boot and shutdown status now uses the
+  platform's streams and layout: tmboot and tmshutdown write their
+  status to stderr, with the "Booting ... processes" section headers
+  and the "N processes started." summary counted over servers that
+  actually started
 - tmadmin grows the platform's session modes, pinned against 12.2.2:
   attaching with no live bulletin board prints "No bulletin board
   exists. Entering boot mode." and only the boot command set answers

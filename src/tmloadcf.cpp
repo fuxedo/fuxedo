@@ -102,8 +102,8 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
       // 22.x requires SECURITY in *RESOURCES and refuses to load on a
       // non-master node; 12.x defaults SECURITY and loads anywhere
       if (config.resources.count("SECURITY") == 0) {
-        std::cerr << "tmloadcf: SECURITY must be specified in the RESOURCES "
-                     "section"
+        std::cerr << "CMDTUX_CAT:8422: ERROR: SECURITY must be specified in "
+                     "the RESOURCES section"
                   << std::endl;
         return -1;
       }
@@ -118,7 +118,9 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
                   << std::endl;
       }
       if (tables.dom.master != tables.mach.lmid) {
-        std::cerr << "tmloadcf: cannot run on a non-master node" << std::endl;
+        std::cerr << "CMDTUX_CAT:868: ERROR: tmloadcf cannot run on a "
+                     "non-master node"
+                  << std::endl;
         return -1;
       }
     }
@@ -134,8 +136,8 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
       // clean up a leftover board from a dead one.
       switch (mib::check_node(tables.dom.ipckey)) {
         case node_state::running:
-          std::cerr << "tmloadcf: an application is already running with "
-                       "this TUXCONFIG"
+          std::cerr << "CMDTUX_CAT:883: ERROR: an application is already "
+                       "running with this TUXCONFIG"
                     << std::endl;
           return -1;
         case node_state::not_running:
@@ -149,7 +151,7 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
         std::string answer;
         std::getline(std::cin, answer);
         if (answer.empty() || answer[0] != 'y') {
-          std::cerr << "tmloadcf: TUXCONFIG file not updated" << std::endl;
+          // declining the overwrite is a quiet success, like the platform
           return 0;
         }
       }
@@ -180,12 +182,16 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
     // parser failures print in the platform's shape (blank line,
     // offending line, caret, "syntax error")
     print_syntax_error(std::cerr, text, e, 2);
+    // the trailing catalog line is what load-error parsers key on
+    std::cerr << "\nCMDTUX_CAT:866: ERROR: tmloadcf: severe errors found, "
+                 "stopping"
+              << std::endl;
     return 1;
   } catch (const std::system_error &e) {
-    std::cerr << e.code().message() << std::endl;
+    std::cerr << "tmloadcf: ERROR: " << e.code().message() << std::endl;
     return -1;
   } catch (const std::exception &e) {
-    std::cerr << e.what() << std::endl;
+    std::cerr << "tmloadcf: ERROR: " << e.what() << std::endl;
     return -1;
   }
 

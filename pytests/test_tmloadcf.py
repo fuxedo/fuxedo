@@ -102,5 +102,31 @@ def test_bad_config_fails():
         assert not tuxconfig.exists()
 
 
+def test_syntax_error_trailer():
+    # the catalog trailer after the caret block is what load-error
+    # parsers key on (pinned on 12.2.2 and 22.1)
+    with scratch("tmloadcf-syntax") as dir:
+        tuxconfig = dir / "tuxconfig"
+        proc = run(["tmloadcf", "-y", "-"], input="garbage\n",
+                   expect=-1, env={"TUXCONFIG": tuxconfig})
+        assert "CMDTUX_CAT:866: ERROR" in proc.stderr
+
+
+def test_load_while_running_fails():
+    # reloading a live domain's config is refused with the platform's
+    # code (pinned on 12.2.2 and 22.1)
+    with scratch("tmloadcf-active") as dir:
+        ubb = write_ubb(dir)
+        tuxconfig = dir / "tuxconfig"
+        env = {"TUXCONFIG": tuxconfig, "APPDIR": str(dir)}
+        run(["tmloadcf", "-y", ubb], env=env)
+        run(["tmboot", "-y"], env=env, cwd=dir, expect=None)
+        try:
+            proc = run(["tmloadcf", "-y", ubb], expect=-1, env=env)
+            assert "CMDTUX_CAT:883: ERROR" in proc.stderr
+        finally:
+            run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+
+
 if __name__ == "__main__":
     main(globals())

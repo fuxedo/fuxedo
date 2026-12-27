@@ -114,7 +114,13 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
 
     nullbuf sink;
     std::ostream hush(&sink);
-    std::ostream &report = quiet ? hush : std::cout;
+    // shutdown status goes to stderr, like the platform
+    std::ostream &report = quiet ? hush : std::cerr;
+
+    if (!quiet && std::getenv("TUXCONFIG") != nullptr) {
+      report << "Shutting down all admin and server processes in "
+             << std::getenv("TUXCONFIG") << std::endl;
+    }
 
     auto queues = m.queues();
     auto servers = m.servers();

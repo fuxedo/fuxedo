@@ -41,10 +41,12 @@ static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
   }
 
   if (!quiet) {
+    // boot status goes to stderr, like the platform: parsers merge
+    // the streams, and interleaved stdout stays clean
     if (d1) {
-      std::cout << "exec " << join(argv, " ") << " :" << std::endl;
+      std::cerr << "exec " << join(argv, " ") << " :" << std::endl;
     } else {
-      std::cout << "exec " << srv.servername << " " << srv.clopt << " :"
+      std::cerr << "exec " << srv.servername << " " << srv.clopt << " :"
                 << std::endl;
     }
   }
@@ -60,7 +62,7 @@ static pid_t spawn(mib &m, server &srv, const std::vector<std::string> &clopt,
     // so the lock destructor runs only in the parent
     auto lock = m.data_lock();
     if (srv.pid != 0 && alive(srv.pid)) {
-      std::cout << "\tINFO: Duplicate server." << std::endl;
+      std::cerr << "\tCMDTUX_CAT:821: INFO: Duplicate server." << std::endl;
       return 0;
     }
 
@@ -442,7 +444,17 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       slots = SIZE_MAX;
     }
 
+    if (!no && !quiet) {
+      if (const char *cfg = std::getenv("TUXCONFIG")) {
+        std::cerr << "Booting all admin and server processes in " << cfg
+                  << std::endl;
+      }
+    }
+
     bool any_failed = false;
+    bool said_admin = false;
+    bool said_servers = false;
+    size_t started = 0;
     std::vector<bool> pending(plan.size(), true);
     std::vector<bool> skipped(plan.size(), false);
     std::vector<std::pair<size_t, pid_t>> inflight;  // plan pos, pid
@@ -451,14 +463,15 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     auto report_done = [&](size_t pos, pid_t pid) {
       auto &srv = servers[plan[pos]];
       if (boot_ok(pid)) {
+        started++;
         if (quiet) {
           return;
         }
         if (slots > 1 && !nowait) {
-          std::cout << srv.servername << " process id=" << srv.pid
+          std::cerr << srv.servername << " process id=" << srv.pid
                     << " ... Started." << std::endl;
         } else {
-          std::cout << "\tprocess id=" << srv.pid << " ... Started."
+          std::cerr << "\tprocess id=" << srv.pid << " ... Started."
                     << std::endl;
         }
       } else {
@@ -469,11 +482,8 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
           srv.pid = 0;
         }
         any_failed = true;
-        if (slots > 1 && !nowait) {
-          std::cout << srv.servername << " Failed." << std::endl;
-        } else {
-          std::cout << "\tFailed." << std::endl;
-        }
+        std::cerr << "\tCMDTUX_CAT:1685: ERROR: server initialization failed"
+                  << std::endl;
         // a failed server holds back its dependents: ask once, the
         // platform's -y does not answer this prompt
         if (!nowait) {
@@ -493,7 +503,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
             }
           }
           if (has_dependents) {
-            std::cout << "tmboot: server " << srv.servername
+            std::cerr << "tmboot: server " << srv.servername
                       << " failed to boot; boot dependent servers anyway? "
                          "(y/n) "
                       << std::flush;
@@ -560,7 +570,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
           std::string blocker;
           if (!deps_active(m, srv, &blocker)) {
             if (nowait) {
-              std::cout << "tmboot: WARNING: "
+              std::cerr << "tmboot: WARNING: "
                         << m.groups().at(srv.group_idx).srvgrp << "."
                         << srv.servername << " depends on " << blocker
                         << " which is not started" << std::endl;
@@ -572,6 +582,16 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
             }
           }
         }
+        if (!quiet) {
+          if (!no && !said_admin && is_admin(srv)) {
+            std::cerr << "Booting admin processes ..." << std::endl;
+            said_admin = true;
+          }
+          if (!no && !said_servers && !is_admin(srv)) {
+            std::cerr << "Booting server processes ..." << std::endl;
+            said_servers = true;
+          }
+        }
         pending[pos] = false;
         remaining--;
         auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1, quiet);
@@ -581,7 +601,7 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
         }
         if (nowait) {
           if (!quiet) {
-            std::cout << "\tprocess id=" << pid << " ... Started."
+            std::cerr << "\tprocess id=" << pid << " ... Started."
                       << std::endl;
           }
           continue;
@@ -641,6 +661,11 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
           }
         }
       }
+    }
+
+    if (!no && !quiet) {
+      std::cerr << started << " process" << (started == 1 ? "" : "es")
+                << " started." << std::endl;
     }
 
     // 22.x tmboot exits non-zero when any server initialization failed;

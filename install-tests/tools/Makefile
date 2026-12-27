@@ -31,9 +31,11 @@ check:
 	echo 'garbage' | tmloadcf -y > out/loadcf-pipe.out 2>&1 || true
 	! grep -qi 'iostream' out/loadcf-pipe.out
 	# parser failures print in the platform's shape: the offending
-	# line, a caret, "syntax error" (pinned on 12.2.2)
+	# line, a caret, "syntax error" (pinned on 12.2.2), then the
+	# catalog trailer load-error parsers key on
 	grep -q 'syntax error' out/loadcf-pipe.out
 	grep -q '^  \^' out/loadcf-pipe.out
+	grep -q 'CMDTUX_CAT:866: ERROR' out/loadcf-pipe.out
 	# same for the domain configuration: stdin loads, garbage answers
 	# with a real section error
 	printf '*DM_LOCAL_DOMAINS\nTUXAPP GWGRP=GROUP1 TYPE=TDOMAIN\n' | \
@@ -43,6 +45,7 @@ check:
 	  > out/dmloadcf-pipe.out 2>&1 || true
 	! grep -qi 'iostream' out/dmloadcf-pipe.out
 	grep -q 'syntax error' out/dmloadcf-pipe.out
+	grep -q 'CMDGW_CAT:1545: ERROR' out/dmloadcf-pipe.out
 	# the view parser's error paths: unknown member type, missing END
 	! FLDTBLDIR32=$(CURDIR) FIELDTBLS32=fields viewc32 -d out badtype.v \
 	  > out/badtype.out 2>&1
