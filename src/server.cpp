@@ -634,13 +634,30 @@ struct server_thread {
 static thread_local std::unique_ptr<server_thread> thread_ptr;
 static server_thread *main_thread_ptr;
 
+// bounded copy that always NUL-terminates; gcc's -Werror family
+// rejects strncpy/snprintf for deliberate truncation, memcpy of the
+// computed prefix does the same job quietly
+static void trunc_copy(char *dst, size_t cap, const char *src) {
+  auto n = strlen(src);
+  if (n >= cap) {
+    n = cap - 1;
+  }
+  std::memcpy(dst, src, n);
+  dst[n] = '\0';
+}
+
 // Runs one request whose payload has been imported into tp->atmibuf.
 // Shared by the primary receive path and the SECONDARYRQ handoff drain;
 // requests always execute on this thread (the main dispatch thread).
 static void execute(server_thread *tp) {
   TPSVCINFO tpsvcinfo = {};
-  checked_copy(tp->req->servicename, tpsvcinfo.name);
-  if (main_ptr->advertisements.find(tpsvcinfo.name) ==
+  // pinned on 12.2.2: TPSVCINFO.name silently truncates to
+  // XATMI_SERVICE_NAME_LENGTH-1 characters plus NUL, while service
+  // matching uses the full advertised name (a 300-character name
+  // advertises and dispatches; the service sees 127 characters)
+  trunc_copy(tpsvcinfo.name, sizeof tpsvcinfo.name, tp->req->servicename);
+  const char *full_name = tp->req->servicename;
+  if (main_ptr->advertisements.find(full_name) ==
       main_ptr->advertisements.end()) {
     // Possible on a shared MSSQ queue when set members do not advertise
     // identical services; cycle the message like Tuxedo does. The
@@ -673,7 +690,7 @@ static void execute(server_thread *tp) {
   // outcome rides on tpreturn (commit on TPSUCCESS, abort otherwise),
   // and an aborted one surfaces as TPESVCFAIL to the caller
   if (!fux::tx::transactional()) {
-    auto sidx = main_ptr->m_.find_service(tpsvcinfo.name);
+    auto sidx = main_ptr->m_.find_service(full_name);
     if (sidx != mib::badoff &&
         main_ptr->m_.services().at(sidx).autotran[0] == 'Y') {
       // the service TRANTIME bounds the platform-begun transaction the
@@ -710,8 +727,8 @@ static void execute(server_thread *tp) {
     fux::callinfo::set_dispatch(nullptr);
   }
   auto &srvrec = main_ptr->m_.servers().at(main_ptr->mib_server);
-  checked_copy(tpsvcinfo.name, srvrec.currservice);
-  auto svcidx = main_ptr->m_.find_service(tpsvcinfo.name);
+  trunc_copy(srvrec.currservice, sizeof srvrec.currservice, full_name);
+  auto svcidx = main_ptr->m_.find_service(full_name);
   // the BBL watches these against the service's SVCTIMEOUT
   srvrec.dispatch_time = time(nullptr);
   srvrec.dispatch_replyq = tp->req->replyq;
@@ -722,7 +739,7 @@ static void execute(server_thread *tp) {
     fux::trace::enable(tracerec.tracelvl[0] != '\0');
     fux::trace::event("{ tpservice({\"%s\", %ld, %ld})", tpsvcinfo.name,
                       tpsvcinfo.flags, tpsvcinfo.len);
-    auto it = main_ptr->advertisements.find(tpsvcinfo.name);
+    auto it = main_ptr->advertisements.find(full_name);
     FUX_PROBE3(service__entry, tpsvcinfo.name, tpsvcinfo.len, tpsvcinfo.flags);
     fux::atmi::set_dispatch_prio(tp->req->priority);
     it->second(&tpsvcinfo);

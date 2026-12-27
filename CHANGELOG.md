@@ -49,7 +49,14 @@ All notable changes to Fuxedo are documented here. The format follows
   accepted by the platform), so the bulletin board service, routine,
   and message name fields grow to 256 and longer names are refused
   with TPEINVAL (the platform accepts even longer; the tail is
-  unpinned and the limits suite checks the bound only under fuxedo)
+  unpinned and the limits suite checks the bound only under fuxedo).
+  Dispatching a long-named service, TPSVCINFO.name silently truncates
+  to XATMI_SERVICE_NAME_LENGTH-1 characters + NUL while tpcall
+  matches the full advertised name (pinned on 12.2.2: a 255-char name
+  called by its full text delivers 127 chars); fuxedo's dispatch path
+  previously threw length_error out of the bulletin-board copy. the
+  limits suite pins the truncation with a live client call on both
+  platforms
   other punctuation, spaces, and long names advertise fine up to 127
   characters, the XATMI_SERVICE_NAME_LENGTH buffer minus its NUL;
   128 is refused with TPEINVAL

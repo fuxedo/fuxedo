@@ -3,7 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
-void dummy(TPSVCINFO *r) { tpreturn(TPSUCCESS, 0, r->data, 0, 0); }
+static char longname[256];
+
+void svc(TPSVCINFO *r) {
+  // pinned on 12.2.2: TPSVCINFO.name silently truncates to
+  // XATMI_SERVICE_NAME_LENGTH-1 characters + NUL, while a tpcall
+  // with the full advertised name dispatches fine
+  userlog(":TEST: CALLED name_len=%zu", strlen(r->name));
+  tpreturn(TPSUCCESS, 0, r->data, 0, 0);
+}
 
 static void try(const char *n) {
   // pinned on Oracle 12.2.2 on a booted domain: every name advertises
@@ -11,7 +19,7 @@ static void try(const char *n) {
   // LIBTUX_CAT:1420); there is no 30-character or forbidden-symbol
   // restriction. 118 characters advertise fine; a 128-character name
   // is a known fuxedo crash, see the changelog
-  int rc = tpadvertise((char *)n, dummy);
+  int rc = tpadvertise((char *)n, svc);
   userlog(":TEST: ADV rc=%d len=%zu name=[%s]", rc, strlen(n), n);
 }
 
@@ -39,9 +47,16 @@ int tpsvrinit(int argc, char **argv) {
   memset(lng, '9', 128);
   lng[128] = 0;
   try(lng);
+  // a 255-character name advertises (with the truncating service, so
+  // client.c can pin the dispatch) and dispatches; the caller calls
+  // it by the full name. keep exactly one >127-char name per server:
+  // a second one answers -1 on 12.2.2 once the table carries a full
+  // advertisement set (verified on a booted domain), an Oracle-side
+  // quirk at the far edge
   memset(lng, '8', 255);
   lng[255] = 0;
-  try(lng);
+  userlog(":TEST: ADV rc=%d len=255 name=[255-of-8]",
+          tpadvertise(lng, svc));
   memset(lng, '7', 256);
   lng[256] = 0;
   try(lng);

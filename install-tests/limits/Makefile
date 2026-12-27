@@ -1,6 +1,6 @@
 include ../mk/domain.mk
 
-check: server tuxconfig
+check: server client tuxconfig
 	-rm -f ULOG.*
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready
@@ -26,11 +26,16 @@ check: server tuxconfig
 	if test -f $(TUXDIR)/lib/libfuxedo.so; then \
 	  grep -q ':TEST: ADV rc=-1 len=256' ULOG.*; \
 	fi
+	./client
+	grep -q ':TEST: CALLED name_len=127' ULOG.*
 	tmshutdown -y
 	-tmshutdown -y -k KILL
 
 server: adv.c
-	buildserver -o $@ -f $< -s adv:dummy -v -f "$(FUX_NOASNEEDED)"
+	buildserver -o $@ -f $< -s adv:svc -v -f "$(FUX_NOASNEEDED)"
+
+client: client.c
+	buildclient -o $@ -f $<
 
 clean:
-	-rm -f server tuxconfig ULOG.* stdout stderr access.*
+	-rm -f server client tuxconfig ULOG.* stdout stderr access.*
