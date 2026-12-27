@@ -45,6 +45,13 @@ All notable changes to Fuxedo are documented here. The format follows
   128 is refused with TPEINVAL
 - install-tests/tmadmin diffs the booted-state psr/psc output
   against golden snapshots that match Oracle 12.2.2 byte for byte
+- tx_open()/tx_close()/tx_info() outside any application context
+  match the platform (pinned on 12.2.2): tx_info answers
+  TX_PROTOCOL_ERROR without touching configuration, tx_open answers
+  TX_FAIL, tx_close answers TX_OK; previously the trio threw
+  std::runtime_error across the ABI when TUXCONFIG was unset
+- tests/compat/tx pins the no-context tx trio on fuxedo and the
+  12.2.2/22.1 libraries
 - tpcall() validates its arguments before the session check like the
   platform (pinned on 12.2.2/22.1): a null olen answers TPEINVAL even
   without tpinit(); a well-formed call without a session keeps failing

@@ -106,6 +106,9 @@ static tx_context &getctxt() {
   }
   return *txctxt;
 }
+// a thread that never touched the transaction API has no context; the
+// platform answers such calls without consulting any configuration
+static bool hasctxt() { return txctxt.get() != nullptr; }
 
 int _tx_start(TXINFO *info);
 static int rm_err(int xarc, const char * /*func*/) {
@@ -119,7 +122,7 @@ static int rm_err(int xarc, const char * /*func*/) {
   return TX_FAIL;
 }
 
-int tx_open() {
+int tx_open() try {
   if (!local_rm()) {
     getctxt().state = tx_state::s1;
     return TX_OK;
@@ -155,9 +158,18 @@ int tx_open() {
   }
 
   return rm_err(xarc, "xa_open");
+} catch (const std::exception &) {
+  // pinned on 12.2.2: tx_open without an application context answers
+  // TX_FAIL, it must not throw across the ABI
+  return TX_FAIL;
 }
 
-int tx_close() {
+int tx_close() try {
+  // pinned on 12.2.2: closing a thread that never opened its RMs
+  // answers TX_OK
+  if (!hasctxt()) {
+    return TX_OK;
+  }
   if (!local_rm()) {
     getctxt().state = tx_state::s0;
     getctxt().rm_closed = true;
@@ -183,9 +195,16 @@ int tx_close() {
   }
 
   return rm_err(xarc, "xa_close");
+} catch (const std::exception &) {
+  return TX_ERROR;
 }
 
-int tx_info(TXINFO *info) {
+int tx_info(TXINFO *info) try {
+  // pinned on 12.2.2: outside any application context (and without
+  // any configuration) the answer is TX_PROTOCOL_ERROR, never a throw
+  if (!hasctxt()) {
+    return TX_PROTOCOL_ERROR;
+  }
   if (!(getctxt().state == tx_state::s1 || getctxt().state == tx_state::s2 ||
         getctxt().state == tx_state::s3 || getctxt().state == tx_state::s4)) {
     return TX_PROTOCOL_ERROR;
@@ -196,6 +215,8 @@ int tx_info(TXINFO *info) {
   }
 
   return getctxt().info.xid.formatID == -1 ? 0 : 1;
+} catch (const std::exception &) {
+  return TX_ERROR;
 }
 
 static XID xid() {

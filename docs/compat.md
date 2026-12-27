@@ -22,6 +22,7 @@ tests detect the generation at runtime and pin both.
 | Suite | Pins |
 |---|---|
 | `tests/compat/xatmi` | tpalloc/tptypes/tprealloc semantics, error strings, tuxenv family |
+| `tests/compat/tx` | The TxRPC trio without a context: tx_info TX_PROTOCOL_ERROR, tx_open TX_FAIL, tx_close TX_OK, no throws across the ABI |
 | `tests/compat/errno` | tperrno preservation matrix: which calls clobber a latched failure (tpfree/tprealloc/tptypes/tpexport) and which preserve it (tpalloc, FML), malformed-import TPESYSTEM, tpterm success value |
 | `tests/compat/flags` | Flag-word validation for every call family, without a session |
 | `tests/compat/hardening` | Argument validation, re-typed fields, Ferror codes, tpconvert |
