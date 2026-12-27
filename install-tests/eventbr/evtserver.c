@@ -32,7 +32,7 @@ void EVTREC(TPSVCINFO *rqst) {
   Fgets32((FBFR32 *)rqst->data, TA_SERVERNAME, 0, srv);
   Fget32((FBFR32 *)rqst->data, TA_SRVID, 0, (char *)&srvid, 0);
   FILE *out = fopen("evrec.out", "a");
-  if (out != nullptr) {
+  if (out != NULL) {
     fprintf(out, "name=[%s] sev=[%s] srv=[%s] srvid=%ld desc=[%s]\n", name,
             sev, srv, srvid, desc);
     fclose(out);
