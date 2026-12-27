@@ -1,0 +1,61 @@
+# Fuxedo compatibility coverage
+
+Fuxedo is tested against Oracle Tuxedo behavior, not just claimed
+compatible. The suites below run twice: against fuxedo (`make check`,
+`make installcheck`) and against the real 12.2.2 and 22.1 libraries in
+CI (`check-compat`, `check-compat-221`). Where 12.x and 22.x differ, the
+tests detect the generation at runtime and pin both.
+
+## Buffer formats (FML/VIEW)
+
+| Suite | Pins |
+|---|---|
+| `tests/compat/fml32` | FML32 field ops, packing (25-bit ids), name resolution, export/import incl. boundary values and 12.x/22.x long narrowing |
+| `tests/compat/fml16` | FML16 ops, 16-bit packing, 16/32 interop |
+| `tests/compat/view32`, `view16` | VIEW compilers, ACM/ALM counts, view<->FML conversion |
+| `tests/compat/fuzz` | Random FML16/32 histories model-checked op-by-op; export/import snapshots byte-exact; per-type boundary table |
+| `tests/compat/xmlfml` | FML<->XML conversion |
+| `tests/compat/base64` | Buffer export string encoding |
+
+## API behavior
+
+| Suite | Pins |
+|---|---|
+| `tests/compat/xatmi` | tpalloc/tptypes/tprealloc semantics, error strings, tuxenv family |
+| `tests/compat/errno` | tperrno preservation matrix: which calls clobber a latched failure (tpfree/tprealloc/tptypes/tpexport) and which preserve it (tpalloc, FML), malformed-import TPESYSTEM, tpterm success value |
+| `tests/compat/flags` | Flag-word validation for every call family, without a session |
+| `tests/compat/hardening` | Argument validation, re-typed fields, Ferror codes, tpconvert |
+| `tests/compat/expr` | Boolean expression parser |
+| `tests/compat/atmiheader` | Header self-containment and C linkage |
+
+## Build tools
+
+| Suite | Pins |
+|---|---|
+| `install-tests/build` (spy) | buildclient/buildserver/buildtms command lines captured by a spy compiler and diffed against pinned golden files from 12.2.2 and 22.1, incl. RM file lflag emission |
+
+## Administration and runtime
+
+| Suite | Pins |
+|---|---|
+| `tests/impl/mib` | TM_MIB classes, tpadmcall |
+| `install-tests/tpcall`, `tpacall`, `tpforward`, `tpinit`, `tpadvertise` | End-to-end call semantics on a booted domain |
+| `install-tests/restart` | Server respawn races, shutdown semantics |
+| `install-tests/blocktime` | Blocking timeout behavior |
+| `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
+| `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
+| `install-tests/tmadmin` | psr/psc administration output |
+
+## Platform ports
+
+| Job | Covers |
+|---|---|
+| RHEL 8/9/10 (UBI matrix) | Enterprise Linux builds and the full suite per release |
+| AIX | ppc64 build and suite |
+| Solaris 10 (SPARC) | Slowest port; full suite under the gcc 9.5 bootstrap |
+
+## Adding to this page
+
+Every new compat test must add a row here in the same commit, and a
+changelog entry under `## [Unreleased]` (`tools/changelog-check.sh`
+enforces the latter in CI).

@@ -157,7 +157,7 @@ isolated directories for diagnosis.
 
 ## Compatibility with Oracle Tuxedo
 
-Fuxedo tries to be compatible with Oracle Tuxedo for all functionality implemented so far. That is ensured by executing the same tests cases against both Fuxedo and Oracle Tuxedo:
+Fuxedo tries to be compatible with Oracle Tuxedo for all functionality implemented so far. That is ensured by executing the same tests cases against both Fuxedo and Oracle Tuxedo. The full inventory of what is pinned, per area, lives in [docs/compat.md](docs/compat.md):
 
 - Running `make` from `install-tests` folder will execute all "intergration tests" with whatever `TUXDIR` points to. That is done for every change in Fuxedo and time-to-time with Oracle Tuxedo 12.2
 - Part of unittests (FML32, Boolean expressions) are compiled and executed as "integration tests" under `install-tests/unit`

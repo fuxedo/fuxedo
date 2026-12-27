@@ -6,6 +6,10 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- docs/compat.md: the public inventory of Oracle Tuxedo compatibility
+  coverage, grouped by area with one row per suite and what it pins;
+  linked from the README, and new compat tests must extend it in the
+  same commit
 - Property tests over random FML16/FML32 buffer histories
   (tests/compat/fuzz): every add/change/delete/concat is checked
   against a reference model, snapshots round-trip through
