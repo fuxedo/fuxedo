@@ -35,6 +35,11 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tpadvertise() returns 1 on success like the platform (fuxedo
+  returned 0), and refuses service names beginning with '.' with
+  TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420; other punctuation,
+  spaces, and 31-33 character names advertise fine). Known open
+  issue: a 98+ character name kills the server after the advertise
 - tpcall() validates its arguments before the session check like the
   platform (pinned on 12.2.2/22.1): a null olen answers TPEINVAL even
   without tpinit(); a well-formed call without a session keeps failing

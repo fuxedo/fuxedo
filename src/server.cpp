@@ -158,6 +158,13 @@ struct server_main {
       TPERROR(TPEINVAL, "invalid svcname");
       return -1;
     }
+    // pinned on 12.2.2 (LIBTUX_CAT:1420): names beginning with '.'
+    // are refused with TPEINVAL; other punctuation, spaces and
+    // lengths up to the service table limit advertise fine
+    if (svcname[0] == '.') {
+      TPERROR(TPEINVAL, "cannot advertise service names beginning with '.'");
+      return -1;
+    }
     if (func == nullptr) {
       TPERROR(TPEINVAL, "invalid func");
       return -1;
@@ -235,7 +242,8 @@ struct server_main {
       }
       advertisements.insert(std::make_pair(strdup(svcname), func));
     }
-    return 0;
+    // the platform answers 1 on success
+    return 1;
   }
 
   int tpunadvertise(const char *svcname) {

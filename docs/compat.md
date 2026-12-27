@@ -45,6 +45,7 @@ tests detect the generation at runtime and pin both.
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
 | `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
 | `install-tests/tmadmin` | psr/psc administration output |
+| `install-tests/limits` | tpadvertise name rules pinned on a booted 12.2.2 domain: success returns 1, leading '.' refused with TPEINVAL, punctuation/spaces/31-33 char names advertise fine |
 
 ## Platform ports
 
