@@ -101,6 +101,31 @@ static void set_default(std::string &target, const std::string &value) {
   target = value == "*" ? "" : value;
 }
 
+static std::string unquote(const std::string &s) {
+  if (s.size() >= 2 && (s.front() == '"' || s.front() == '\'') &&
+      s.back() == s.front()) {
+    return s.substr(1, s.size() - 2);
+  }
+  return s;
+}
+
+// the platform's tmadmin lexer strips quotes before conversion:
+// crdl -b "500" -z "/tmp/TLOG" works. reading a number straight from
+// the stream chokes on the quote, fails the stream, and poisons every
+// later option on the line (the -z read never happens)
+static uint64_t read_u64(std::istringstream &in, uint64_t fallback) {
+  std::string tok;
+  if (!(in >> tok)) {
+    return fallback;
+  }
+  tok = unquote(tok);
+  try {
+    return std::stoull(tok);
+  } catch (...) {
+    return fallback;
+  }
+}
+
 static void do_default(const std::string &args) {
   std::istringstream in(args);
   std::string word;
@@ -130,7 +155,7 @@ static void do_default(const std::string &args) {
       in >> value;
       set_default(g_defaults.service, value);
     } else if (word == "-b") {
-      in >> g_defaults.blocks;
+      g_defaults.blocks = read_u64(in, g_defaults.blocks);
     } else if (word == "-o") {
       in >> g_defaults.offset;
     } else if (word == "-z") {
@@ -588,13 +613,7 @@ static void do_printservice(const std::string &args) {
   }
 }
 
-static std::string unquote(const std::string &s) {
-  if (s.size() >= 2 && (s.front() == '"' || s.front() == '\'') &&
-      s.back() == s.front()) {
-    return s.substr(1, s.size() - 2);
-  }
-  return s;
-}
+
 
 static void do_crdl(const std::string &args) {
   std::istringstream in(args);
@@ -602,7 +621,7 @@ static void do_crdl(const std::string &args) {
   uint64_t blocks = g_defaults.blocks;
   while (in >> word) {
     if (word == "-b") {
-      in >> blocks;
+      blocks = read_u64(in, blocks);
     } else if (word == "-z") {
       in >> device;
       device = unquote(device);

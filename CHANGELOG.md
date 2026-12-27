@@ -35,6 +35,14 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tmadmin's crdl (and the defaults parser) accept quoted numeric
+  values: the platform's lexer strips quotes before conversion, so
+  crdl -b "500" -z "/tmp/TLOG" works there; fuxedo extracted the
+  number straight from the stream, choked on the quote, failed the
+  stream, and never reached the -z option ("-z device is required")
+- tmloadcf reads the ubbconfig from standard input when no file is
+  named: it reopened /dev/stdin, which fails on pipes and surfaced
+  as a raw "iostream error" for any piped input
 - tpadvertise() returns 1 on success like the platform (fuxedo
   returned 0), and refuses service names beginning with '.' with
   TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420), except names the

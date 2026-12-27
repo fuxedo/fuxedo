@@ -45,7 +45,8 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
           "ignored)") |
       clara::Opt(noop_envlabel, "envlabel")["-E"](
           "environment label (accepted for compatibility; ignored)") |
-      clara::Arg(file, "ubbconfig")("configuration file to load").required();
+      clara::Arg(file, "ubbconfig")(
+          "configuration file to load; omitted or '-' reads standard input");
 
   for (int i = 1; i < argc; i++) {
     if (std::strcmp(argv[i], "-") == 0) {
@@ -70,12 +71,26 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
   }
 
   try {
-    std::ifstream fin;
-    fin.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-    fin.open(file);
-    std::ostringstream src;
-    src << fin.rdbuf();
-    std::string text = src.str();
+    std::string text;
+    if (file.empty() || file == "-") {
+      // the platform loads the ubbconfig from standard input when no
+      // file is named; read cin directly - reopening /dev/stdin as a
+      // file fails on pipes and surfaced as a raw "iostream error"
+      std::ostringstream src;
+      src << std::cin.rdbuf();
+      text = src.str();
+    } else {
+      std::ifstream fin;
+      fin.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+      fin.open(file);
+      // after open, only badbit may throw: reading to EOF and closing
+      // a pipe set failbit, which would surface as a raw "iostream
+      // error" after a perfectly good parse
+      fin.exceptions(std::ifstream::badbit);
+      std::ostringstream src;
+      src << fin.rdbuf();
+      text = src.str();
+    }
 
     std::istringstream in(text);
     ubbreader p(in);
