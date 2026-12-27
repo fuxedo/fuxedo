@@ -17,11 +17,25 @@ class ubbreader : public basic_parser {
     std::string object;
 
     while (true) {
+      // the row where the line started: token readers below consume
+      // the newline, so row_ is already past it at throw time
+      int entry_row = row_;
       if (skip_line()) {
       } else if (section(&tmp)) {
+        // the platform rejects an unknown section header as a syntax
+        // error pointing at the section name
+        if (tmp != "RESOURCES" && tmp != "MACHINES" && tmp != "GROUPS" &&
+            tmp != "SERVERS" && tmp != "SERVICES" && tmp != "ROUTING") {
+          throw basic_parser_error("syntax error", entry_row, 4, tmp);
+        }
         cursection = tmp;
         tmp.clear();
       } else if (token(&object, false)) {
+        if (cursection.empty()) {
+          // a bare token before any section header is a syntax error,
+          // caret at the third column like the platform
+          throw basic_parser_error("syntax error", entry_row, 3, object);
+        }
         blank();
         if (object == "DEFAULT:" || object == "DEFAULT") {
           // Default parameters for the entries of this section

@@ -43,6 +43,12 @@ All notable changes to Fuxedo are documented here. The format follows
 - tmloadcf reads the ubbconfig from standard input when no file is
   named: it reopened /dev/stdin, which fails on pipes and surfaced
   as a raw "iostream error" for any piped input
+- tmloadcf and dmloadcf print parser failures in the platform's
+  shape, pinned on 12.2.2: a blank line, the offending line, a caret
+  at the failure column, "syntax error", exit 1. garbage lines, bare
+  tokens before any section, and unknown section headers all answer
+  this way now; previously garbage parsed leniently into an empty
+  configuration or printed a one-word error
 - tpadvertise() returns 1 on success like the platform (fuxedo
   returned 0), and refuses service names beginning with '.' with
   TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420), except names the

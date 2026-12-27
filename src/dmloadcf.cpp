@@ -71,7 +71,7 @@ static int load(const std::string &text, const std::string &outfile,
       }
     }
   } catch (const basic_parser_error &e) {
-    std::cerr << "dmloadcf: " << e.what() << " " << e.extra << std::endl;
+    print_syntax_error(std::cerr, text, e, 2);
     return 1;
   } catch (const std::exception &e) {
     std::cerr << "dmloadcf: " << e.what() << std::endl;
@@ -188,7 +188,7 @@ extern "C" int _dmloadcf_main(int argc, char *argv[]) {
   try {
     return load(text, outfile, syntax_only);
   } catch (const basic_parser_error &e) {
-    std::cerr << "dmloadcf: " << e.what() << " " << e.extra << std::endl;
+    print_syntax_error(std::cerr, text, e, 2);
     return 1;
   } catch (const std::exception &e) {
     std::cerr << "dmloadcf: " << e.what() << std::endl;

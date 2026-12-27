@@ -23,6 +23,26 @@ check:
 	tmloadcf -y ubbconfig
 	fux tuxconfig >> out/fux.txt 2>&1
 	! grep -q 'not a fuxedo TUXCONFIG\|cannot' out/fux.txt
+	# a piped ubbconfig is a first-class input, never a raw "iostream
+	# error"; garbage gets a real parser outcome
+	sed -e 's|@UNAME@|'`uname -n`'|g' -e 's|@CURDIR@|'$(CURDIR)'|g' \
+	  -e 's|@TUXDIR@|$(TUXDIR)|g' ubbconfig.in | tmloadcf -y
+	test -s tuxconfig
+	echo 'garbage' | tmloadcf -y > out/loadcf-pipe.out 2>&1 || true
+	! grep -qi 'iostream' out/loadcf-pipe.out
+	# parser failures print in the platform's shape: the offending
+	# line, a caret, "syntax error" (pinned on 12.2.2)
+	grep -q 'syntax error' out/loadcf-pipe.out
+	grep -q '^  \^' out/loadcf-pipe.out
+	# same for the domain configuration: stdin loads, garbage answers
+	# with a real section error
+	printf '*DM_LOCAL_DOMAINS\nTUXAPP GWGRP=GROUP1 TYPE=TDOMAIN\n' | \
+	  BDMCONFIG=$(CURDIR)/out/bdmconfig dmloadcf -y
+	test -s out/bdmconfig
+	echo 'garbage' | BDMCONFIG=$(CURDIR)/out/bdmconfig2 dmloadcf -y \
+	  > out/dmloadcf-pipe.out 2>&1 || true
+	! grep -qi 'iostream' out/dmloadcf-pipe.out
+	grep -q 'syntax error' out/dmloadcf-pipe.out
 	# the view parser's error paths: unknown member type, missing END
 	! FLDTBLDIR32=$(CURDIR) FIELDTBLS32=fields viewc32 -d out badtype.v \
 	  > out/badtype.out 2>&1

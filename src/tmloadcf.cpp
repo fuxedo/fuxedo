@@ -70,8 +70,8 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
     return -1;
   }
 
+  std::string text;
   try {
-    std::string text;
     if (file.empty() || file == "-") {
       // the platform loads the ubbconfig from standard input when no
       // file is named; read cin directly - reopening /dev/stdin as a
@@ -176,6 +176,11 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
       mib m(tables.dom, fux::mib::in_heap());
       ubb2mib(config, m);
     }
+  } catch (const basic_parser_error &e) {
+    // parser failures print in the platform's shape (blank line,
+    // offending line, caret, "syntax error")
+    print_syntax_error(std::cerr, text, e, 2);
+    return 1;
   } catch (const std::system_error &e) {
     std::cerr << e.code().message() << std::endl;
     return -1;

@@ -24,6 +24,7 @@ class dmreader : public basic_parser {
     std::string cursection, tmp;
 
     while (true) {
+      int entry_row = row_;
       std::string object;
       if (skip_line()) {
         continue;
@@ -92,7 +93,9 @@ class dmreader : public basic_parser {
         e.rname = get(kv, "RNAME", object);
         take_extra(kv, &e.extra, {"LACCESSPOINT", "RACCESSPOINT", "RDOM", "RNAME"});
       } else {
-        throw basic_parser_error("unknown DM section", row_, cursection);
+        // caret at the third column, like the platform's lexer for a
+        // bare token before any section header
+        throw basic_parser_error("syntax error", entry_row, 3, cursection);
       }
     }
     return cfg;

@@ -9,6 +9,8 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <vector>
+#include <ostream>
 
 class basic_parser_error : public std::runtime_error {
  public:
@@ -26,6 +28,32 @@ class basic_parser_error : public std::runtime_error {
   const int col;
   const std::string extra;
 };
+
+// the platform's parser error shape: a blank line, the offending
+// line, a caret at the failure column, "syntax error"
+inline void print_syntax_error(std::ostream &os, const std::string &text,
+                               const basic_parser_error &e, int caret) {
+  std::vector<std::string> lines;
+  std::string cur;
+  for (char c : text) {
+    if (c == '\n') {
+      lines.push_back(cur);
+      cur.clear();
+    } else {
+      cur += c;
+    }
+  }
+  lines.push_back(cur);
+  std::string line;
+  if (e.row >= 1 && static_cast<size_t>(e.row) <= lines.size()) {
+    line = lines[static_cast<size_t>(e.row) - 1];
+  }
+  if (e.col > 0) {
+    caret = e.col;
+  }
+  os << "\n" << line << "\n" << std::string(caret > 0 ? caret - 1 : 0, ' ')
+     << "^\nsyntax error\n";
+}
 
 class basic_parser {
  public:
