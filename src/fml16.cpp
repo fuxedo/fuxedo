@@ -36,6 +36,11 @@
 #include "errors.h"
 #include "misc.h"
 
+// defined in fml32.cpp: the 16-bit-flavor field table cache behind
+// Fldid()/Fname(), resolving through FLDTBLDIR/FIELDTBLS
+const char *fux_fml16_field_name(FLDID32 fieldid);
+FLDID32 fux_fml16_field_id(const char *name);
+
 static thread_local int f16_error = 0;
 int Ferror;  // ABI-visible; the TLS copy is authoritative
 
@@ -677,7 +682,7 @@ static std::map<std::string, FLDID> system_fields() {
 static const char *name_of(FLDID id) {
   // pinned on 12.2.2: Ffprint resolves names through the field tables
   // only - a built-in system field like CURSID prints as (FLDID(n))
-  return Fname32(Fmkfldid32(Fldtype(id), Fldno(id)));
+  return fux_fml16_field_name(Fmkfldid32(Fldtype(id), Fldno(id)));
 }
 
 FLDID Fldid(char *name) {
@@ -685,10 +690,10 @@ FLDID Fldid(char *name) {
     F16ERROR(FEINVAL, "bad argument");
     return BADFLDID;
   }
-  // headers produced by mkfldhdr carry numeric ids; name lookup goes
-  // through the shared field tables (same names and numbers), then
-  // the system field list the platform resolves without tables
-  auto id32 = Fldid32(name);
+  // 16-bit name lookup reads FLDTBLDIR/FIELDTBLS (the 32-bit pair is
+  // not consulted), then the system field list the platform resolves
+  // without tables
+  auto id32 = fux_fml16_field_id(name);
   if (id32 != 0) {
     return Fmkfldid(Fldtype32(id32), static_cast<long>(Fldno32(id32)));
   }

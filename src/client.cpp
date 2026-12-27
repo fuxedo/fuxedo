@@ -1054,7 +1054,8 @@ int tpterm() {
   if (fux::ws::ws_naddr() != nullptr) {
     fux::ws::get_wsconn().logout();
     fux::atmi::reset_tperrno();
-    return 0;
+    // the platform answers 1 on success
+    return 1;
   }
   fux::trace::event("{ tpterm()");
   int rc = fux::atmi::exception_boundary(
@@ -1063,7 +1064,8 @@ int tpterm() {
         // a later tpinit may join a different application; the cached
         // configuration and bulletin board must not leak across
         resetmib();
-        return 0;
+        // the platform answers 1 on success and leaves tperrno alone
+        return 1;
       },
       -1);
   fux::trace::event("} tpterm = %d", rc);
@@ -1180,6 +1182,13 @@ int tpcall(char *svc, char *idata, long ilen, char **odata, long *olen,
                          TPNOCHANGE | TPNOCOPY;
   if (flags & ~valid) {
     TPERROR(TPEINVAL, "Invalid flags passed to tpcall");
+    return -1;
+  }
+  // pinned on 12.2.2/22.1: argument validation comes before the
+  // session check - a null olen answers TPEINVAL even with no
+  // tpinit(), while a valid call without a session fails TPESYSTEM
+  if (olen == nullptr) {
+    TPERROR(TPEINVAL, "olen is null");
     return -1;
   }
   int rc = 0;

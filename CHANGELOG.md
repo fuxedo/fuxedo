@@ -6,6 +6,18 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Property tests over random FML16/FML32 buffer histories
+  (tests/compat/fuzz): every add/change/delete/concat is checked
+  against a reference model, snapshots round-trip through
+  tpexport/tpimport byte-exact with FLD_LONG narrowed per the runtime
+  generation (12.x sign-extends, 22.x zero-extends), plus a boundary
+  table per type. Runs identically against fuxedo and the 12.2.2/22.1
+  libraries.
+- The tperrno/tpurcode preservation matrix (tests/compat/errno)
+  pinned against 12.2.2 and 22.1: which client calls clobber a
+  latched failure (tpfree, tprealloc, tptypes, a successful
+  tpexport) and which leave it alone (tpalloc, the FML calls), the
+  malformed-import TPESYSTEM, and tpterm's success value
 - Event MIB support for system events: new evt_mib.h defines the event
   buffer fields (TA_EVENT_NAME, TA_EVENT_SEVERITY, TA_EVENT_LMID,
   TA_EVENT_TIME, TA_EVENT_USEC, TA_EVENT_DESCRIPTION), the BBL posts
@@ -19,6 +31,19 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tpcall() validates its arguments before the session check like the
+  platform (pinned on 12.2.2/22.1): a null olen answers TPEINVAL even
+  without tpinit(); a well-formed call without a session keeps failing
+  with the context error (TPESYSTEM without a bulletin board, TPENOENT
+  when a configuration is loaded)
+- tpimport() of a malformed binary image answers TPESYSTEM like the
+  platform (the unknown-type lookup underneath reported TPENOENT)
+- tpterm() returns 1 on success like the platform (fuxedo returned 0)
+- Fldid()/Fname() for 16-bit fields resolve through
+  FLDTBLDIR/FIELDTBLS like the platform does: previously they routed
+  through the 32-bit table cache, so a process exporting both
+  FIELDTBLS32 and FIELDTBLS could not look up 16-bit-only names
+  (caught by the fuzz suite)
 - buildserver/buildclient (and so buildtms) no longer append the
   $LFLAGS environment variable to the link line: the platform build
   tools ignore it entirely (pinned against 12.2.2 and 22.1 with a spy

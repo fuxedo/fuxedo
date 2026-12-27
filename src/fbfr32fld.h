@@ -32,8 +32,12 @@ struct Fbfr32fields {
   std::map<std::string, FLDID32, std::less<>> name_to_id;
   std::atomic<bool> id_to_name_loaded;
   std::atomic<bool> name_to_id_loaded;
+  // the 16-bit flavor loads the plain FLDTBLDIR/FIELDTBLS pair, matching
+  // which environment variables the platform's 16-bit name lookups read
+  bool flavor16;
 
-  Fbfr32fields() : id_to_name_loaded(false), name_to_id_loaded(false) {}
+  explicit Fbfr32fields(bool flavor16 = false)
+      : id_to_name_loaded(false), name_to_id_loaded(false), flavor16(flavor16) {}
 
   static constexpr bool valid_fldtype32(int type) {
     return fux_valid_fldtype32(type);
@@ -128,12 +132,12 @@ struct Fbfr32fields {
     // the 16-bit names apply when the 32-bit ones are absent: a
     // 16-bit application (bankapp) exports FLDTBLDIR/FIELDTBLS only,
     // and routing criteria resolution still needs the tables
-    auto fieldtbls32 = getenv("FIELDTBLS32");
-    auto fldtbldir32 = getenv("FLDTBLDIR32");
-    if (fieldtbls32 == nullptr) {
+    auto fieldtbls32 = getenv(flavor16 ? "FIELDTBLS" : "FIELDTBLS32");
+    auto fldtbldir32 = getenv(flavor16 ? "FLDTBLDIR" : "FLDTBLDIR32");
+    if (!flavor16 && fieldtbls32 == nullptr) {
       fieldtbls32 = getenv("FIELDTBLS");
     }
-    if (fldtbldir32 == nullptr) {
+    if (!flavor16 && fldtbldir32 == nullptr) {
       fldtbldir32 = getenv("FLDTBLDIR");
     }
 

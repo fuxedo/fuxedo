@@ -311,6 +311,9 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
 
   const auto tptype = typeptr(omem->type, omem->subtype);
   if (tptype == nullptr) {
+    // the platform answers TPESYSTEM for a malformed wire image, not
+    // the TPENOENT the unknown-type lookup reports
+    TPERROR(TPESYSTEM, "Malformed import buffer");
     return -1;
   }
   if (tptype->reinit != nullptr) {

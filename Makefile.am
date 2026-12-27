@@ -439,12 +439,12 @@ fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env src/version.h
 
-TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/view16 tests/impl/endian tests/impl/json tests/impl/jsonfml tests/impl/http tests/impl/saltcfg
+TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/fuzz tests/compat/errno tests/compat/view16 tests/impl/endian tests/impl/json tests/impl/jsonfml tests/impl/http tests/impl/saltcfg
 check_PROGRAMS = $(TESTS)
 
 AM_TESTS_ENVIRONMENT = FUXEDO_SRCDIR=$(abs_top_srcdir) \
                        FLDTBLDIR32=$(abs_top_srcdir)/src:$(abs_top_srcdir)/tests FIELDTBLS32=dummy,fields \
-                       FLDTBLDIR=$(abs_top_srcdir)/src:$(abs_top_srcdir)/tests FIELDTBLS=dummy,fields \
+                       FLDTBLDIR=$(abs_top_srcdir)/src:$(abs_top_srcdir)/tests FIELDTBLS=dummy,fields,fields16 \
                        VIEWDIR32=$(abs_top_builddir)/tests/compat VIEWFILES32=view32test.V \
                        VIEWDIR=$(abs_top_builddir)/tests/compat VIEWFILES=view16test.V
 
@@ -538,6 +538,16 @@ tests_compat_fml16_SOURCES = tests/compat/fml16.cpp $(catchmain_source)
 tests_compat_fml16_CPPFLAGS = $(catchmain_cppflags)
 tests_compat_fml16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_fml16_DEPENDENCIES = src/libfuxedo_internal.la
+
+tests_compat_fuzz_SOURCES = tests/compat/fuzz.cpp $(catchmain_source)
+tests_compat_fuzz_CPPFLAGS = $(catchmain_cppflags)
+tests_compat_fuzz_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
+tests_compat_fuzz_DEPENDENCIES = src/libfuxedo_internal.la
+
+tests_compat_errno_SOURCES = tests/compat/errno.cpp $(catchmain_source)
+tests_compat_errno_CPPFLAGS = $(catchmain_cppflags)
+tests_compat_errno_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
+tests_compat_errno_DEPENDENCIES = src/libfuxedo_internal.la
 
 tests_compat_view16_SOURCES = tests/compat/view16.cpp $(catchmain_source)
 tests_compat_view16_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)

@@ -122,6 +122,9 @@ long Fldno32(FLDID32 fieldid) {
 }
 
 static Fbfr32fields Fbfr32fields_;
+// the 16-bit flavor backs Fldid()/Fname(): the platform resolves those
+// through FLDTBLDIR/FIELDTBLS even when the 32-bit pair is also set
+static Fbfr32fields Fbfr16fields_(true);
 
 char *Fname32(FLDID32 fieldid) {
   return fux::fml32::exception_boundary(
@@ -131,6 +134,16 @@ char *Fname32(FLDID32 fieldid) {
 FLDID32 Fldid32(char *name) {
   return fux::fml32::exception_boundary(
       [&] { return Fbfr32fields_.fldid(name); }, BADFLDID);
+}
+
+const char *fux_fml16_field_name(FLDID32 fieldid) {
+  return fux::fml32::exception_boundary(
+      [&] { return Fbfr16fields_.name(fieldid); }, nullptr);
+}
+
+FLDID32 fux_fml16_field_id(const char *name) {
+  return fux::fml32::exception_boundary(
+      [&] { return Fbfr16fields_.fldid(name); }, BADFLDID);
 }
 
 char *Ftype32(FLDID32 fieldid) {

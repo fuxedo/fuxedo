@@ -12,7 +12,7 @@ catchmain :=
 testmain := tests-main.o
 endif
 
-check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-view16 test-mt test-atmiheader tuxconfig
+check: test-fml32 test-expr test-view32 test-client test-hardening test-flags test-fml16 test-fuzz test-errno test-view16 test-mt test-atmiheader tuxconfig
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-fml32 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-expr -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-view32 -r console
@@ -20,6 +20,8 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V ./test-hardening -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-flags -r console
 	FLDTBLDIR=../../tests:$(TUXDIR)/udataobj FIELDTBLS=fields,Usysflds ./test-fml16 -r console
+	FLDTBLDIR=../../tests:$(TUXDIR)/udataobj FIELDTBLS=fields,fields16 ./test-fuzz -r console
+	./test-errno -r console
 	VIEWDIR=. VIEWFILES=view16test.V ./test-view16 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
 	./test-atmiheader -r console
@@ -46,6 +48,18 @@ view16test.h view16test.V: ../../tests/compat/view16test.v
 
 fml16.o: ../../tests/compat/fml16.cpp
 	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
+
+fuzz.o: ../../tests/compat/fuzz.cpp
+	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
+
+errno.o: ../../tests/compat/errno.cpp
+	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
+
+test-fuzz: fuzz.o $(testmain)
+	CC="$(CXX)" buildclient -o $@ -f "fuzz.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"
+
+test-errno: errno.o $(testmain)
+	CC="$(CXX)" buildclient -o $@ -f "errno.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"
 view16.o: ../../tests/compat/view16.cpp view16test.h
 	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain) -I.
 
@@ -92,7 +106,7 @@ test-flags: flags.o $(testmain)
 	CC="$(CXX)" buildclient -o $@ -f "flags.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"
 
 clean:
-	-rm -f *.o ubbconfig tuxconfig test-client ULOG.* stdout stderr access.* *.o test-fml32 test-expr test-view32 test-hardening test-flags test-fml16 test-view16 test-atmiheader view32test.h view32test.V view16test.h view16test.V
+	-rm -f *.o ubbconfig tuxconfig test-client ULOG.* stdout stderr access.* *.o test-fml32 test-expr test-view32 test-hardening test-flags test-fml16 test-fuzz test-errno test-view16 test-atmiheader view32test.h view32test.V view16test.h view16test.V
 
 # static archives leave libfuxedo's OpenSSL references to the final
 # link; plain -lssl -lcrypto keeps libstdc++ resolving from the compiler
