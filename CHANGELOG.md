@@ -35,6 +35,17 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tmadmin grows the platform's session modes, pinned against 12.2.2:
+  attaching with no live bulletin board prints "No bulletin board
+  exists. Entering boot mode." and only the boot command set answers
+  (boot/shutdown, TLOG and device administration); a successful boot
+  inside the session prints "Attaching to active bulletin board." and
+  ungates it. Read-only mode no longer executes boot/shutdown (they
+  are refused like the other mutations) and crdl/dsdl/indl stay allowed
+  because they never touch the bulletin board; printevents stays
+  available there as the monitoring entry point the event suite and
+  admin tooling rely on. The cannot-become-administrator notice prints
+  only against a live board
 - pytests/test_udstream.py's generated echo server used a Python
   conditional in tpsvrinit (return 0 if ... else -1), so buildserver
   rejected the C source and the whole pytest job failed at compile

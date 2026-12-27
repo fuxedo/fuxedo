@@ -45,7 +45,9 @@ tests detect the generation at runtime and pin both.
 | `install-tests/blocktime` | Blocking timeout behavior |
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
 | `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
-| `install-tests/tmadmin` | psr/psc administration output |
+| `install-tests/tmadmin` | psr/psc administration output; session modes: boot mode (no board: banner, gated command set, boot-from-session attaches and ungates) and read-only mode (cannot-become-administrator notice, boot/shutdown refused, tables still answer) |
+
+Deliberate divergences, where Oracle has no behavior a user could depend on: fuxedo keeps `printevents` available in `tmadmin -r` as the monitoring entry point (Oracle answers "No such command" there, so no Oracle script can rely on it), and the wording of admin notices is fuxedo's own rather than Oracle's catalog text.
 | `install-tests/limits` | tpadvertise name rules pinned on a booted 12.2.2 domain: success returns 1, leading '.' refused with TPEINVAL, punctuation/spaces/long names advertise fine well past the 128-byte API struct size (255 on both, fuxedo refuses 256+ with TPEINVAL; TPSVCINFO.name truncates to 127 chars while full-name matching dispatches) |
 
 ## Platform ports

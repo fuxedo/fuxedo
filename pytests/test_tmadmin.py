@@ -15,6 +15,36 @@ def tmadmin(script, config=False):
                cwd=state["dir"])
 
 
+def test_boot_mode_and_readonly_gating():
+    if not is_fuxedo():
+        print("skipping tmadmin mode gating pins on this platform")
+        return
+    state = queues.domain()
+    env, dir = state["env"], state["dir"]
+    run(["tmshutdown", "-y", "-w", "5"], env=env, cwd=dir, expect=None)
+
+    # no bulletin board: boot-mode banner, board-reading commands
+    # refused, booting from inside the session attaches to the live
+    # board and ungates the session
+    proc = run(["tmadmin"], input="psr\nboot -y\npsr\nquit\n",
+               env=env, cwd=dir)
+    assert "No bulletin board exists. Entering boot mode." in proc.stdout
+    assert "psr: invalid command" in proc.stderr
+    assert "Attaching to active bulletin board." in proc.stdout
+    assert "Prog Name" in proc.stdout  # the second psr answers
+
+    # read-only against the live board: banner, mutations refused,
+    # domain untouched
+    proc = run(["tmadmin", "-r"], input="boot\nshutdown\nquit\n",
+               env=env, cwd=dir)
+    assert ("tmadmin: cannot become administrator, limited to "
+            "read-only commands") in proc.stdout
+    assert "boot: not allowed in read-only mode" in proc.stderr
+    assert "shutdown: not allowed in read-only mode" in proc.stderr
+    run(["pgrep", "-x", "BBL"], expect=0)
+    queues.stop_domain()
+
+
 def test_zz_inlog():
     run([sys.executable, "-c", "import test_tmadmin as m; m.inlog_body()"])
 

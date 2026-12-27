@@ -669,6 +669,26 @@ static void do_crlog(const std::string &args) {
 
 static bool g_readonly = false;
 static bool g_config = false;
+// set when the session attaches with no live bulletin board: only the
+// boot command set is exposed, the way the platform gates its boot
+// mode (boot/shutdown, TLOG and device administration)
+static bool g_bootmode = false;
+
+static bool boot_mode_allowed(const std::string &line) {
+  static const char *allowed[] = {"help",   "h",      "echo",   "verbose",
+                                  "v",      "default", "dumptlog", "livtoc",
+                                  "lidl",   "dsdl",   "indl",   "dslog",
+                                  "inlog",  "crdl",   "crlog",  "boot",
+                                  "shutdown", "quit", "q"};
+  for (auto *a : allowed) {
+    size_t n = strlen(a);
+    if (line.rfind(a, 0) == 0 &&
+        (line.size() == n || isspace(static_cast<unsigned char>(line[n])))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 static std::string configured_tlog_device() {
   if (!g_config) return getmib().mach().tlogdevice;
@@ -1216,12 +1236,6 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       return 0;
     }
 
-    if (g_readonly) {
-      std::cout << "tmadmin: cannot become administrator, limited to "
-                   "read-only commands"
-                << std::endl;
-    }
-
     // the platform fails to start at all when the configuration cannot
     // be opened or the bulletin board cannot be attached; interactive
     // command errors after a good attach keep the session alive
@@ -1236,10 +1250,23 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
           m.make_accesser(getpid(), "tmadmin",
                           pw != nullptr ? pw->pw_name : "");
         }
+        auto bbl = m.find_server(0, 0);
+        if (bbl == mib::badoff || !alive(m.servers().at(bbl).pid)) {
+          g_bootmode = true;
+        }
       } catch (const std::exception &e) {
         std::cerr << "tmadmin: " << e.what() << std::endl;
         return 1;
       }
+    }
+
+    if (g_bootmode) {
+      std::cout << "No bulletin board exists. Entering boot mode."
+                << std::endl;
+    } else if (g_readonly) {
+      std::cout << "tmadmin: cannot become administrator, limited to "
+                   "read-only commands"
+                << std::endl;
     }
 
     std::string line;
@@ -1253,7 +1280,10 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       userlog("Command: %s", line.c_str());
       if (g_echo) std::cout << line << std::endl;
       try {
-        if (line == "help" || line == "h") {
+        if (g_bootmode && !boot_mode_allowed(line)) {
+          std::cerr << line.substr(0, line.find(' ')) << ": invalid command"
+                    << std::endl;
+        } else if (line == "help" || line == "h") {
           do_help();
         } else if (line.rfind("default", 0) == 0) {
           do_default(line.substr(strlen("default")));
@@ -1291,9 +1321,11 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
         } else if (line == "lidl") {
           do_lidl();
         } else if (line.rfind("dsdl", 0) == 0) {
-          if (!refuse_readonly("dsdl")) do_log_change(line.substr(4), true);
+          // device list administration never touches the bulletin
+          // board, so the platform allows it in read-only mode too
+          do_log_change(line.substr(4), true);
         } else if (line.rfind("indl", 0) == 0) {
-          if (!refuse_readonly("indl")) do_log_change(line.substr(4), false);
+          do_log_change(line.substr(4), false);
         } else if (line.rfind("dslog", 0) == 0) {
           if (!refuse_readonly("dslog")) do_log_change(line.substr(5), true);
         } else if (line.rfind("inlog", 0) == 0) {
@@ -1363,9 +1395,7 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
             do_suspend(line.substr(strlen("resume")), false);
           }
         } else if (line.rfind("crdl", 0) == 0) {
-          if (!refuse_readonly("crdl")) {
-            do_crdl(line.substr(strlen("crdl")));
-          }
+          do_crdl(line.substr(strlen("crdl")));
         } else if (line.rfind("crlog", 0) == 0) {
           if (!refuse_readonly("crlog")) {
             do_crlog(line.substr(strlen("crlog")));
@@ -1381,9 +1411,28 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
             do_bbclean();
           }
         } else if (line.rfind("boot", 0) == 0) {
-          do_boot_shutdown(line.substr(strlen("boot")), true);
+          // boot and shutdown belong to the boot-mode command set;
+          // with a live board they mutate it, so read-only refuses
+          if (g_readonly && !g_bootmode) {
+            refuse_readonly("boot");
+          } else {
+            do_boot_shutdown(line.substr(strlen("boot")), true);
+            if (g_bootmode) {
+              auto &m = getmib();
+              auto bbl = m.find_server(0, 0);
+              if (bbl != mib::badoff && alive(m.servers().at(bbl).pid)) {
+                g_bootmode = false;
+                std::cout << "Attaching to active bulletin board."
+                          << std::endl;
+              }
+            }
+          }
         } else if (line.rfind("shutdown", 0) == 0) {
-          do_boot_shutdown(line.substr(strlen("shutdown")), false);
+          if (g_readonly && !g_bootmode) {
+            refuse_readonly("shutdown");
+          } else {
+            do_boot_shutdown(line.substr(strlen("shutdown")), false);
+          }
         } else if (line.rfind("changepriority", 0) == 0) {
           if (!refuse_readonly("changepriority")) {
             do_changepriority(line.substr(strlen("changepriority")));
