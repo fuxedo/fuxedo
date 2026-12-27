@@ -73,7 +73,7 @@ def test_queue_lifecycle():
         ], output_lines(proc)
         proc = qmadmin(dir, "qopen QS1\nqdelete -y Q1\nqset Q1\nqinfo\nq\n")
         assert "Queue Q1 deleted" in proc.stdout
-        assert "QMEBADQUEUE" in proc.stdout
+        assert "Q_CAT:1574" in proc.stdout
 
 
 def test_emulated_device_commands():
@@ -151,6 +151,45 @@ def test_dot_prefixed_names_rejected():
     with scratch("qmadmin-dot") as dir:
         proc = qmadmin(dir, "qspacecreate .bad 1 1 1 1 1 1\nq\n")
         assert "QMEINVAL" in proc.stdout or "created" not in proc.stdout
+
+
+def test_error_codes_match_oracle():
+    # codes and wording pinned against qmadmin(1) on Oracle Tuxedo 12.2.2
+    # and the admin tooling that parses its output
+    with scratch("qmadmin-errors") as dir:
+        device = dir / "qdevice"
+
+        proc = qmadmin(dir, "qopen NOSUCH\nq\n")
+        assert (f"Q_CAT:1241: ERROR: Failed to open queue space NOSUCH "
+                f"on config {device}") in proc.stdout
+
+        proc = qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\n"
+                            "qspacecreate QS2 42000 500 10 5 5 100 ERRORQ y 16\nq\n")
+        assert "Queue space QS1 created" in proc.stdout
+        assert ("Q_CAT:1473: ERROR: Queue space creation - ipckey is already "
+                "used -- choose another one or check existing semaphores"
+                ) in proc.stdout
+        assert not (device / "QS2").exists()
+
+        proc = qmadmin(dir, "qopen QS1\nqset NOSUCHQ\n"
+                            'qcreate BAD/NAME priority none 0 0 100% 0% ""\n'
+                            'qcreate .dot priority none 0 0 100% 0% ""\nq\n')
+        assert proc.stdout.count("Q_CAT:1574: ERROR: Invalid queue name") == 3
+
+
+def test_qspacecreate_failure_reports_1428():
+    with scratch("qmadmin-1428") as dir:
+        # a regular file where a directory component is expected fails
+        # mkdir with ENOTDIR for any user, root included
+        (dir / "blocker").write_text("not a directory")
+        device = dir / "blocker" / "qdevice"
+        proc = run(["qmadmin"],
+                   input="qspacecreate QS3 42001 500 10 5 5 100 ERRORQ y 16\nq\n",
+                   env={"QMCONFIG": device})
+        assert (f"Q_CAT:1428: ERROR: Queue space creation - failed to create "
+                f"table QS3.00, size 500 on config {device}") in proc.stdout
+        assert "Q_CAT:1295: ERROR: Queue space creation failed" in proc.stdout
+        assert not (dir / "QS3").exists()
 
 
 if __name__ == "__main__":

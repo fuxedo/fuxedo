@@ -3,6 +3,7 @@
 
 #include <catch.hpp>
 
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -126,4 +127,47 @@ TEST_CASE("qmadmin tracks the open queue space through state changes",
   REQUIRE(occurrences(out, "QMENOTOPEN") == 3);
   REQUIRE_FALSE(fs::exists(tmp.dir / "ALPHA"));
   REQUIRE_FALSE(fs::exists(tmp.dir / "BETA"));
+}
+
+TEST_CASE("qmadmin reports Oracle-shaped queue manager diagnostics",
+          "[qmadmin]") {
+  qmadmin_test_dir tmp("qmadmin-qcat");
+  auto out = qmadmin(
+      "qopen NOSUCH\n"
+      "qspacecreate QS1 42104 128 8 4 4 16 ERR y 16\n"
+      "qspacecreate QS2 42104 128 8 4 4 16 ERR y 16\n"
+      "qopen QS1\n"
+      "qset NOSUCHQ\n"
+      "qcreate BAD/NAME fifo none 0 0 100% 0% \"\"\n"
+      "qcreate .dot fifo none 0 0 100% 0% \"\"\n"
+      "q\n");
+
+  INFO(out);
+  REQUIRE(out.find("Q_CAT:1241: ERROR: Failed to open queue space NOSUCH "
+                   "on config " +
+                   tmp.dir.string()) != std::string::npos);
+  REQUIRE(out.find("Q_CAT:1473: ERROR: Queue space creation - ipckey is "
+                   "already used -- choose another one or check existing "
+                   "semaphores") != std::string::npos);
+  REQUIRE(occurrences(out, "Q_CAT:1574: ERROR: Invalid queue name") == 3);
+  REQUIRE_FALSE(fs::exists(tmp.dir / "QS2"));
+}
+
+TEST_CASE("qmadmin qspacecreate failure reports Q_CAT:1428", "[qmadmin]") {
+  qmadmin_test_dir tmp("qmadmin-qcat-1428");
+  // a regular file where a directory component is expected fails mkdir
+  // with ENOTDIR for any user, root included
+  std::ofstream blocker((tmp.dir / "blocker").c_str());
+  blocker.close();
+  auto config = tmp.dir / "blocker" / "qdev";
+  setenv("QMCONFIG", config.c_str(), 1);
+  auto out = qmadmin("qspacecreate QS3 42105 128 8 4 4 16 ERR y 16\nq\n");
+
+  INFO(out);
+  REQUIRE(out.find("Q_CAT:1428: ERROR: Queue space creation - failed to "
+                   "create table QS3.00, size 128 on config " +
+                   config.string()) != std::string::npos);
+  REQUIRE(out.find("Q_CAT:1295: ERROR: Queue space creation failed") !=
+          std::string::npos);
+  REQUIRE_FALSE(fs::exists(tmp.dir / "QS3"));
 }

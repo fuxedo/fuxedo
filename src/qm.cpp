@@ -466,6 +466,7 @@ void remove_qspace(const std::string &qspace) {
 
 void create_queue(const std::string &qspace, const std::string &qname,
                   const kv &meta) {
+  validate_queue_name(qname);
   auto qsdir = qspace_dir(qspace);
   if (!fs::exists(qsdir / META_FILE)) {
     create_qspace(qspace, default_qspace_meta(qspace));

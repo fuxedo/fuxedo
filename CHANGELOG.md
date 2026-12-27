@@ -39,6 +39,14 @@ All notable changes to Fuxedo are documented here. The format follows
   conditional in tpsvrinit (return 0 if ... else -1), so buildserver
   rejected the C source and the whole pytest job failed at compile
   time; a plain C conditional now
+- qmadmin reports Oracle-shaped queue manager diagnostics pinned against
+  qmadmin(1) on 12.2.2 instead of its invented QMEBADQUEUE/QMEOS
+  tokens: Q_CAT:1241 when qopen cannot open a queue space, Q_CAT:1473
+  when qspacecreate finds the ipckey already in use, Q_CAT:1574 for an
+  invalid or unknown queue name from qset/qcreate/qchange, and
+  Q_CAT:1428 (+Q_CAT:1295) when queue space creation fails; admin
+  tooling that parses qmadmin output keys its exceptions off these
+  codes
 - install-tests/appdir's server returned tpadvertise()'s result from
   tpsvrinit() (1 on success), so it signaled init failure and, with
   RESTART=Y, boot-looped while the client blocked; same pattern in

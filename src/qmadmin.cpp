@@ -112,6 +112,46 @@ void require_qspace() {
   }
 }
 
+// Oracle-shaped queue manager diagnostics; codes and wording pinned
+// against qmadmin(1) and the admin tooling parsing its output
+void qcat_error(long code, const std::string &msg) {
+  std::cout << "Q_CAT:" << code << ": ERROR: " << msg << std::endl;
+}
+
+bool same_key(const std::string &a, const std::string &b) {
+  auto parse = [](const std::string &s, bool *ok) {
+    try {
+      size_t pos = 0;
+      long v = std::stol(s, &pos, 0);
+      *ok = pos == s.size();
+      return v;
+    } catch (...) {
+      *ok = false;
+      return 0L;
+    }
+  };
+  bool oka, okb;
+  long va = parse(a, &oka), vb = parse(b, &okb);
+  if (oka && okb) return va == vb;
+  return a == b;
+}
+
+bool qspace_exists(const std::string &name) {
+  std::error_code ec;
+  return fs::exists(fux::qm::qspace_dir(name) / fux::qm::META_FILE, ec) && !ec;
+}
+
+bool ipckey_in_use(const std::string &want) {
+  std::error_code ec;
+  if (!fs::is_directory(fux::qm::qmconfig(), ec)) return false;
+  for (const auto &qs : fux::qm::list_qspaces()) {
+    auto meta = fux::qm::read_meta(fux::qm::qspace_dir(qs) / fux::qm::META_FILE);
+    auto it = meta.find("ipckey");
+    if (it != meta.end() && same_key(it->second, want)) return true;
+  }
+  return false;
+}
+
 long to_long(const std::string &s, long def = 0) {
   try {
     return std::stol(s);
@@ -244,6 +284,14 @@ void cmd_qspacecreate(const std::vector<std::string> &args) {
   std::string blocking = next(9, "Blocking factor [16]: ", "16");
 
   try {
+    if (ipckey_in_use(ipckey)) {
+      qcat_error(1473, "Queue space creation - ipckey is already used -- "
+                       "choose another one or check existing semaphores");
+      return;
+    }
+    if (qspace_exists(name)) {
+      throw std::runtime_error("exists");
+    }
     fux::qm::create_qspace(name, {{"name", name},
                                   {"ipckey", ipckey},
                                   {"pages", pages},
@@ -261,8 +309,13 @@ void cmd_qspacecreate(const std::vector<std::string> &args) {
     // Scripted create flows select the new space for the next command.
     current_qspace = name;
     current_queue.clear();
-  } catch (const std::exception &e) {
+  } catch (const fux::qm::qm_error &e) {
     std::cout << "QMEOS: " << e.what() << std::endl;
+  } catch (const std::exception &) {
+    qcat_error(1428, "Queue space creation - failed to create table " + name +
+                         ".00, size " + pages + " on config " +
+                         fux::qm::qmconfig().string());
+    qcat_error(1295, "Queue space creation failed");
   }
 }
 
@@ -405,8 +458,8 @@ void cmd_qopen(const std::vector<std::string> &args) {
   std::string name = args.empty() ? ask("Queue space name: ") : args[0];
   try {
     if (!fs::exists(fux::qm::qspace_dir(name) / fux::qm::META_FILE)) {
-      std::cout << "QMEBADQUEUE: queue space " << name << " does not exist"
-                << std::endl;
+      qcat_error(1241, "Failed to open queue space " + name + " on config " +
+                           fux::qm::qmconfig().string());
       return;
     }
     current_qspace = name;
@@ -464,6 +517,12 @@ void cmd_qcreate(const std::vector<std::string> &args) {
   try {
     require_qspace();
     queue_prompted(args, false);
+  } catch (const fux::qm::qm_error &e) {
+    if (e.diagnostic == QMEINVAL) {
+      qcat_error(1574, "Invalid queue name");
+    } else {
+      std::cout << "QMEOS: " << e.what() << std::endl;
+    }
   } catch (const std::runtime_error &) {
   } catch (const std::exception &e) {
     std::cout << "QMEOS: " << e.what() << std::endl;
@@ -474,6 +533,12 @@ void cmd_qchange(const std::vector<std::string> &args) {
   try {
     require_qspace();
     queue_prompted(args, true);
+  } catch (const fux::qm::qm_error &e) {
+    if (e.diagnostic == QMEINVAL) {
+      qcat_error(1574, "Invalid queue name");
+    } else {
+      std::cout << "QMEOS: " << e.what() << std::endl;
+    }
   } catch (const std::runtime_error &) {
   } catch (const std::exception &e) {
     std::cout << "QMEOS: " << e.what() << std::endl;
@@ -589,11 +654,16 @@ void cmd_qset(const std::vector<std::string> &args) {
               << std::endl;
     return;
   }
-  if (!fs::exists(fux::qm::queue_dir(current_qspace, args[0]) /
-                           fux::qm::META_FILE)) {
+  try {
+    if (!fs::exists(fux::qm::queue_dir(current_qspace, args[0]) /
+                    fux::qm::META_FILE)) {
+      current_queue.clear();
+      qcat_error(1574, "Invalid queue name");
+      return;
+    }
+  } catch (const fux::qm::qm_error &) {
     current_queue.clear();
-    std::cout << "QMEBADQUEUE: queue " << args[0] << " does not exist"
-              << std::endl;
+    qcat_error(1574, "Invalid queue name");
     return;
   }
   current_queue = args[0];
