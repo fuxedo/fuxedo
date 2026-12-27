@@ -63,7 +63,7 @@ struct msgfile : msgbase {
 };
 
 struct msgmem : msgbase {
-  char servicename[XATMI_SERVICE_NAME_LENGTH];
+  char servicename[256];
   fux::gttid gttid;
   long flags;
   int cd;

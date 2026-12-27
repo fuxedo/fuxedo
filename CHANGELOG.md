@@ -42,7 +42,14 @@ All notable changes to Fuxedo are documented here. The format follows
   declares in its buildserver dispatch table - the blanket rule killed
   the BBL (.TMIB), the event servers (.TMEVT, advertised dynamically
   from an empty dispatch table, caught by CI's eventbr), and would
-  have hit GWTDOMAIN's .TM at boot.
+  have hit GWTDOMAIN's .TM at boot
+- the service table accepts long service names like the platform:
+  12.2.2 on a booted domain advertises names well past the 128-byte
+  XATMI_SERVICE_NAME_LENGTH API struct size (255 verified on both, 300
+  accepted by the platform), so the bulletin board service, routine,
+  and message name fields grow to 256 and longer names are refused
+  with TPEINVAL (the platform accepts even longer; the tail is
+  unpinned and the limits suite checks the bound only under fuxedo)
   other punctuation, spaces, and long names advertise fine up to 127
   characters, the XATMI_SERVICE_NAME_LENGTH buffer minus its NUL;
   128 is refused with TPEINVAL

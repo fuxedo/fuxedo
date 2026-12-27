@@ -130,7 +130,7 @@ static bool expr_matches(const char *expr, const char *eventname) {
 int deliver(::mib &m, const char *eventname, char *data, long len) {
   struct action {
     int rpid;                     // unsol channel
-    char target[XATMI_SERVICE_NAME_LENGTH + 1];  // service delivery
+    char target[257];  // service delivery
     bool service;
   };
   std::vector<action> actions;

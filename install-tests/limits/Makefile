@@ -18,9 +18,14 @@ check: server tuxconfig
 	grep -q ':TEST: ADV rc=1 len=31' ULOG.*
 	grep -q ':TEST: ADV rc=1 len=32' ULOG.*
 	grep -q ':TEST: ADV rc=1 len=33' ULOG.*
-	grep -q ':TEST: ADV rc=1 len=118' ULOG.*
-	grep -q ':TEST: ADV rc=1 len=127' ULOG.*
-	grep -q ':TEST: ADV rc=-1 len=128' ULOG.*
+	grep -q ':TEST: ADV rc=1 len=128' ULOG.*
+	grep -q ':TEST: ADV rc=1 len=255' ULOG.*
+	# 256 exceeds the fuxedo service table and is refused; the
+	# platform accepts even longer names (300 verified), so this
+	# bound is fuxedo-only
+	if test -f $(TUXDIR)/lib/libfuxedo.so; then \
+	  grep -q ':TEST: ADV rc=-1 len=256' ULOG.*; \
+	fi
 	tmshutdown -y
 	-tmshutdown -y -k KILL
 

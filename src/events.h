@@ -51,7 +51,7 @@ struct event_subscription {
   long dclass;      // delivery class: 0 unsolicited, TPEVSERVICE/TPEVQUEUE
   bool used;
   char eventname[128];
-  char target[XATMI_SERVICE_NAME_LENGTH + 1];  // service (name1) or queue
+  char target[257];  // service (name1) or queue
   char filter[256];       // expression text, recorded in the .dat file
   char filtertree[1024];  // compiled Fboolco32 tree, matched on post
 };

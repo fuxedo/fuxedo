@@ -184,7 +184,11 @@ struct server_main {
         return -1;
       }
     }
-    if (strlen(svcname) >= XATMI_SERVICE_NAME_LENGTH) {
+    // must fit the service table field with its NUL; 12.2.2
+    // advertises names well past the 128-byte API struct size (255
+    // verified on a booted domain, 300 accepted; the table stops at
+    // 256 and longer names are refused with TPEINVAL)
+    if (strlen(svcname) >= 256) {
       TPERROR(TPEINVAL, "service name too long");
       return -1;
     }
@@ -261,6 +265,9 @@ struct server_main {
         m_.advertise(svcname, queue, mib_server, secondary, routine);
       } catch (const std::out_of_range &e) {
         TPERROR(TPELIMIT, "%s", e.what());
+        return -1;
+      } catch (const std::exception &e) {
+        userlog("tpadvertise(%s) failed: %s", svcname, e.what());
         return -1;
       }
       advertisements.insert(std::make_pair(strdup(svcname), func));

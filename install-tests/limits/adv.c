@@ -30,18 +30,20 @@ int tpsvrinit(int argc, char **argv) {
   try("1234567890123456789012345678901");
   try("12345678901234567890123456789012");
   try("123456789012345678901234567890123");
-  // long names: 118 advertises fine on 12.2.2 and fuxedo; 127 is the
-  // longest name that fits the 128-byte service table field; 128 is
-  // refused with TPEINVAL (verified against 12.2.2 in CI)
-  static char lng[129];
-  memset(lng, '7', 118);
-  lng[118] = 0;
-  try(lng);
-  memset(lng, '8', 127);
-  lng[127] = 0;
-  try(lng);
+  // long names, verified against 12.2.2 on a booted domain: 128
+  // advertises fine (the 128-byte XATMI_SERVICE_NAME_LENGTH is the
+  // API struct size, not the service table limit), 255 advertises
+  // fine on both, 256 exceeds the fuxedo table and is refused with
+  // TPEINVAL (12.2.2 accepts even 300+; the tail is unpinned)
+  static char lng[257];
   memset(lng, '9', 128);
   lng[128] = 0;
+  try(lng);
+  memset(lng, '8', 255);
+  lng[255] = 0;
+  try(lng);
+  memset(lng, '7', 256);
+  lng[256] = 0;
   try(lng);
   return 0;
 }

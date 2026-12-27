@@ -198,7 +198,9 @@ struct fux_queue {
 
 struct service {
   long mtype = 0;  // message type for requests to this service, 2^29+idx
-  char servicename[XATMI_SERVICE_NAME_LENGTH];
+  // 256, not XATMI_SERVICE_NAME_LENGTH: 12.2.2 advertises service
+  // names well past the 128-byte API struct size (255 verified)
+  char servicename[256];
   state_t state;
   char autotran[2];
   long load;
@@ -240,7 +242,9 @@ struct advertisement {
   size_t server;
   state_t state;
   long numreq;  // bumped per dispatch, the psc "# Done" column
-  char routine[128];
+  // 256 like the service table field: 12.2.2 advertises names past
+  // the 128-byte API struct size, and the routine defaults to the name
+  char routine[256];
   bool secondary = false;  // advertised on the set's secondary queue
   // set by tmadmin suspend so resume restores exactly what suspend hid;
   // an unadvertised service (tmadmin unadv) stays down through suspend
