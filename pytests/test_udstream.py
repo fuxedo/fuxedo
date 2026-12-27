@@ -20,7 +20,7 @@ void ECHO(TPSVCINFO *svcinfo) {
 int tpsvrinit(int argc, char **argv) {
   (void)argc;
   (void)argv;
-  return 0 if tpadvertise("ECHO", ECHO) == 1 else -1
+  return tpadvertise("ECHO", ECHO) == 1 ? 0 : -1;
 }
 
 void tpsvrdone(void) {}

@@ -35,6 +35,10 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- pytests/test_udstream.py's generated echo server used a Python
+  conditional in tpsvrinit (return 0 if ... else -1), so buildserver
+  rejected the C source and the whole pytest job failed at compile
+  time; a plain C conditional now
 - install-tests/appdir's server returned tpadvertise()'s result from
   tpsvrinit() (1 on success), so it signaled init failure and, with
   RESTART=Y, boot-looped while the client blocked; same pattern in
