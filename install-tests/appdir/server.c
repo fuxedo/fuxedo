@@ -9,7 +9,8 @@ void PING(TPSVCINFO *svcinfo) {
 int tpsvrinit(int argc, char **argv) {
   (void)argc;
   (void)argv;
-  return tpadvertise("PING", PING);
+  // tpadvertise answers 1 on success, tpsvrinit answers 0
+  return tpadvertise("PING", PING) == 1 ? 0 : -1;
 }
 
 void tpsvrdone(void) {}

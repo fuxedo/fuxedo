@@ -35,6 +35,12 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- install-tests/appdir's server returned tpadvertise()'s result from
+  tpsvrinit() (1 on success), so it signaled init failure and, with
+  RESTART=Y, boot-looped while the client blocked; same pattern in
+  pytests/test_udstream.py. Both map the advertise result to the
+  tpsvrinit convention now, and the appdir client runs under the suite
+  timeout so a dead server fails instead of hanging
 - tmadmin's crdl (and the defaults parser) accept quoted numeric
   values: the platform's lexer strips quotes before conversion, so
   crdl -b "500" -z "/tmp/TLOG" works there; fuxedo extracted the
