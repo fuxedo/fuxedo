@@ -38,8 +38,11 @@ All notable changes to Fuxedo are documented here. The format follows
 - tpadvertise() returns 1 on success like the platform (fuxedo
   returned 0), and refuses service names beginning with '.' with
   TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420), except names the
-  server declares in its buildserver dispatch table, which is how the
-  BBL advertises .TMIB - the blanket rule killed the BBL at boot.
+  platform's own admin services under ".TM" and names the server
+  declares in its buildserver dispatch table - the blanket rule killed
+  the BBL (.TMIB), the event servers (.TMEVT, advertised dynamically
+  from an empty dispatch table, caught by CI's eventbr), and would
+  have hit GWTDOMAIN's .TM at boot.
   other punctuation, spaces, and long names advertise fine up to 127
   characters, the XATMI_SERVICE_NAME_LENGTH buffer minus its NUL;
   128 is refused with TPEINVAL
