@@ -159,12 +159,27 @@ struct server_main {
       return -1;
     }
     // pinned on 12.2.2 (LIBTUX_CAT:1420): names beginning with '.' are
-    // refused with TPEINVAL; other punctuation, spaces, and long names
+    // refused with TPEINVAL, except the platform's own admin services
+    // (.TMIB and friends) which are declared in the server's buildserver
+    // dispatch table. other punctuation, spaces, and long names
     // advertise fine. the name must fit the service table field with
     // its NUL, XATMI_SERVICE_NAME_LENGTH is the buffer size
     if (svcname[0] == '.') {
-      TPERROR(TPEINVAL, "cannot advertise service names beginning with '.'");
-      return -1;
+      bool declared = false;
+      if (tmsvrargs != nullptr) {
+        for (auto *rec = tmsvrargs->tmdsptchtbl;
+             rec != nullptr && rec->svcname != nullptr; rec++) {
+          if (strcmp(rec->svcname, svcname) == 0) {
+            declared = true;
+            break;
+          }
+        }
+      }
+      if (!declared) {
+        TPERROR(TPEINVAL,
+                "cannot advertise service names beginning with '.'");
+        return -1;
+      }
     }
     if (strlen(svcname) >= XATMI_SERVICE_NAME_LENGTH) {
       TPERROR(TPEINVAL, "service name too long");

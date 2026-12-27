@@ -37,10 +37,14 @@ All notable changes to Fuxedo are documented here. The format follows
 ### Fixed
 - tpadvertise() returns 1 on success like the platform (fuxedo
   returned 0), and refuses service names beginning with '.' with
-  TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420; other punctuation,
-  spaces, and long names advertise fine up to 127 characters, the
-  XATMI_SERVICE_NAME_LENGTH buffer minus its NUL; 128 is refused
-  with TPEINVAL)
+  TPEINVAL (pinned on 12.2.2, LIBTUX_CAT:1420), except names the
+  server declares in its buildserver dispatch table, which is how the
+  BBL advertises .TMIB - the blanket rule killed the BBL at boot.
+  other punctuation, spaces, and long names advertise fine up to 127
+  characters, the XATMI_SERVICE_NAME_LENGTH buffer minus its NUL;
+  128 is refused with TPEINVAL
+- install-tests/tmadmin diffs the booted-state psr/psc output
+  against golden snapshots that match Oracle 12.2.2 byte for byte
 - tpcall() validates its arguments before the session check like the
   platform (pinned on 12.2.2/22.1): a null olen answers TPEINVAL even
   without tpinit(); a well-formed call without a session keeps failing
