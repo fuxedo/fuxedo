@@ -30,9 +30,19 @@ int tpsvrinit(int argc, char **argv) {
   try("1234567890123456789012345678901");
   try("12345678901234567890123456789012");
   try("123456789012345678901234567890123");
-  // long names: a 98+ character name kills the fuxedo server right
-  // after the advertise (open issue, see changelog); extend past 33
-  // once that is fixed
+  // long names: 118 advertises fine on 12.2.2 and fuxedo; 127 is the
+  // longest name that fits the 128-byte service table field; 128 is
+  // refused with TPEINVAL (verified against 12.2.2 in CI)
+  static char lng[129];
+  memset(lng, '7', 118);
+  lng[118] = 0;
+  try(lng);
+  memset(lng, '8', 127);
+  lng[127] = 0;
+  try(lng);
+  memset(lng, '9', 128);
+  lng[128] = 0;
+  try(lng);
   return 0;
 }
 

@@ -158,11 +158,16 @@ struct server_main {
       TPERROR(TPEINVAL, "invalid svcname");
       return -1;
     }
-    // pinned on 12.2.2 (LIBTUX_CAT:1420): names beginning with '.'
-    // are refused with TPEINVAL; other punctuation, spaces and
-    // lengths up to the service table limit advertise fine
+    // pinned on 12.2.2 (LIBTUX_CAT:1420): names beginning with '.' are
+    // refused with TPEINVAL; other punctuation, spaces, and long names
+    // advertise fine. the name must fit the service table field with
+    // its NUL, XATMI_SERVICE_NAME_LENGTH is the buffer size
     if (svcname[0] == '.') {
       TPERROR(TPEINVAL, "cannot advertise service names beginning with '.'");
+      return -1;
+    }
+    if (strlen(svcname) >= XATMI_SERVICE_NAME_LENGTH) {
+      TPERROR(TPEINVAL, "service name too long");
       return -1;
     }
     if (func == nullptr) {

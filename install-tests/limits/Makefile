@@ -18,6 +18,9 @@ check: server tuxconfig
 	grep -q ':TEST: ADV rc=1 len=31' ULOG.*
 	grep -q ':TEST: ADV rc=1 len=32' ULOG.*
 	grep -q ':TEST: ADV rc=1 len=33' ULOG.*
+	grep -q ':TEST: ADV rc=1 len=118' ULOG.*
+	grep -q ':TEST: ADV rc=1 len=127' ULOG.*
+	grep -q ':TEST: ADV rc=-1 len=128' ULOG.*
 	tmshutdown -y
 	-tmshutdown -y -k KILL
 
