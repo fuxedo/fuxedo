@@ -128,6 +128,16 @@ int main(int argc, char *argv[]) {
   assert(ret != -1);
   assert(strcmp(rcvbuf, "HELLO") == 0);
 
+  // TPNOBLOCK on tpcall is send-side only: queueing may fail with
+  // TPEBLOCK, but a queued call still waits out its reply (application
+  // MIB tooling calls .TMIB with TPNOBLOCK; pinned on 12.2.2/22.1)
+  assert(tpsblktime(0, TPBLK_ALL) != -1);
+  rcvlen = 6;
+  start = time(NULL);
+  ret = tpcall("SLEEP", sndbuf, 0, &rcvbuf, &rcvlen, TPNOBLOCK);
+  assert(ret != -1);
+  assert(time(NULL) - start >= 10);
+
   tpfree(sndbuf);
   tpfree(rcvbuf);
   return 0;

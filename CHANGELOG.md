@@ -42,6 +42,14 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- tpcall() no longer forwards TPNOBLOCK into its internal reply wait:
+  the flag governs request queueing only, and a queued call still
+  blocks for its reply, so .TMIB calls made with
+  TPNOTRAN|TPNOCHANGE|TPSIGRSTRT|TPNOBLOCK (the standard application
+  MIB idiom) get their answer instead of a spurious TPEBLOCK whenever
+  the service is slower than a scheduling slice; same change on the
+  workstation tpcall path. pinned by install-tests/blocktime on
+  12.2.2/22.1 semantics
 - the bulletin board lock semaphore no longer leaks one array per
   killed or recycled domain: it is keyed like the board (derived from
   IPCKEY) instead of IPC_PRIVATE, and board creation validates and

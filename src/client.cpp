@@ -1206,7 +1206,11 @@ int tpcall(char *svc, char *idata, long ilen, char **odata, long *olen,
           if (cd == -1 || (flags & TPNOREPLY)) {
             return cd == -1 ? -1 : 0;
           }
-          return fux::ws::get_wsconn().tpgetrply(&cd, odata, olen, flags);
+          // TPNOBLOCK is send-side only in tpcall (see the native path):
+          // a queued call still waits for its reply
+          return fux::ws::get_wsconn().tpgetrply(
+              &cd, odata, olen,
+              flags & (TPNOTIME | TPSIGRSTRT | TPNOCHANGE));
         },
         -1);
   } else {
@@ -1223,10 +1227,14 @@ int tpcall(char *svc, char *idata, long ilen, char **odata, long *olen,
           // only the reply-side bits are meaningful to the internal
           // wait - the platform's tpcall validates one wide flag word
           // then waits with the getrply subset (TPNOTRAN et al. would
-          // be rejected by a plain tpgetrply, pinned 12.2.2)
+          // be rejected by a plain tpgetrply, pinned 12.2.2).
+          // TPNOBLOCK is send-side only: it may TPEBLOCK the queueing,
+          // but a queued call still waits for its reply - application
+          // MIB tooling calls .TMIB with TPNOBLOCK and expects the
+          // (possibly slow) answer, which is how the platform behaves
           return getclient().tpgetrply(
               &cd, odata, olen,
-              flags & (TPNOBLOCK | TPNOTIME | TPSIGRSTRT | TPNOCHANGE));
+              flags & (TPNOTIME | TPSIGRSTRT | TPNOCHANGE));
         },
         -1);
   }

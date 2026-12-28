@@ -44,7 +44,7 @@ tests detect the generation at runtime and pin both.
 | `pytests/test_tmboot.py` | tmboot per-server status lines: `CMDTUX_CAT:1685` initialization failure in place of the process-id line, `CMDTUX_CAT:821` duplicate-server INFO on re-boot (codes pinned on 12.2.2 and 22.1) |
 | `install-tests/tpcall`, `tpacall`, `tpforward`, `tpinit`, `tpadvertise` | End-to-end call semantics on a booted domain |
 | `install-tests/restart` | Server respawn races, shutdown semantics |
-| `install-tests/blocktime` | Blocking timeout behavior |
+| `install-tests/blocktime` | Blocking timeout behavior; TPNOBLOCK on `tpcall` is send-side only (a queued call still waits out its reply, pinned on 12.2.2/22.1) |
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
 | `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
 | `pytests/test_gwtdomain.py` | Two-domain GWTDOMAIN links: cross-domain transactions (commit/abort, in-doubt recovery via DMTLOG), /Q across domains, and queue failures reaching the caller as TPEDIAGNOSTIC + `ctl.diagnostic` (the QME code) rather than a bare TPESVCFAIL |
