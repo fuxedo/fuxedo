@@ -42,6 +42,14 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- tests/compat/fuzz models the export's 32-bit narrowing of longs
+  value-wise, not by copying the first four bytes of the native
+  representation (the high half on 64-bit big-endian): on AIX every
+  positive long mismatched the reference model after an
+  export/import round-trip, and the boundary suite failed the same way
+- GWTDOMAIN logs the peer's rval and rcode when a forwarded call fails
+  on either side, so a future cross-domain flake names its real error
+  in the ULOG instead of surfacing as a bare TPESVCFAIL
 - GWTDOMAIN now forwards a remote service failure exactly like a
   same-domain one: the application return code (tpurcode) and the reply
   buffer cross the link, so a /Q failure reaches the caller as

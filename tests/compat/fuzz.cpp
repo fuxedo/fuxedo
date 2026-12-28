@@ -321,8 +321,12 @@ struct Engine {
       if (A::fldtype(kv.first) != FLD_LONG) continue;
       for (auto &v : kv.second) {
         if (v.size() != sizeof(long)) continue;
-        uint32_t low;
-        std::memcpy(&low, v.data(), sizeof low);
+        // value-wise, like the export's narrowing: the low 32 bits of the
+        // value, not the first four bytes of the native representation
+        // (those are the high half on 64-bit big-endian)
+        long orig;
+        std::memcpy(&orig, v.data(), sizeof orig);
+        uint32_t low = static_cast<uint32_t>(orig);
         long wide = zero_extend ? (long)(uint64_t)low : (long)(int32_t)low;
         v = bytes_of(&wide, sizeof wide);
       }
