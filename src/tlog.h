@@ -22,28 +22,35 @@ enum class record_type : uint8_t {
   prepared = 4,
 };
 
-// A transaction log is a folder of fixed-size page files (like the /Q
-// device). TLOGSIZE is the number of pages, TLOGOFFSET the first page
-// number; both are kept in a meta file so the layout matches the platform
-// semantics even though fuxedo grows pages on demand.
+// A transaction log is one file: a fixed-size meta header followed by
+// TLOGSIZE fixed 512-byte page slots, slot i holding page number
+// offset + i (TLOGOFFSET keeps the platform's first-page-number
+// semantics). Pages are written circularly inside [offset, offset +
+// size) and the file is preallocated at creation, so the size is
+// honest. The platform's TLOGDEVICE is likewise a single file, which
+// keeps file-based device cleanup (unlink/rm) working on it.
 class log {
  public:
-  // Creates the device: meta file with offset/size. Throws on error.
+  // Creates the device: a fresh file with the meta header and all page
+  // slots allocated. Throws if the path already exists.
   static void create(const std::string &device, uint64_t offset,
                      uint64_t size);
 
-  // Opens an existing device. Throws if the meta is missing.
+  // Opens an existing device. Throws on a legacy folder device or bad
+  // meta.
   static log open(const std::string &device);
 
   // Opens the device, creating it when missing - the way the platform
   // auto-creates a DMTLOG table at gateway boot when no -N was given.
+  // A stale or corrupt file is reinitialized.
   static log open_or_create(const std::string &device, uint64_t size);
 
   uint64_t offset() const { return offset_; }
   uint64_t size() const { return size_; }
 
-  // Appends a record and fsyncs the page. Pages are written circularly
-  // inside [offset, offset + size).
+  // Appends a record and fdatasyncs the page before the meta pointer
+  // that reaches it. Pages are written circularly inside [offset,
+  // offset + size); concurrent appenders are serialized with flock.
   void append(record_type type, const XID *xid);
 
   // Scans the log backwards and returns the most recent outcome for the
@@ -58,10 +65,6 @@ class log {
   uint64_t offset_ = 0;
   uint64_t size_ = 0;
   uint64_t next_ = 0;
-
-  std::string page_path(uint64_t page) const;
-  uint64_t read_next() const;
-  void write_next(uint64_t next) const;
 };
 
 }  // namespace fux::tlog

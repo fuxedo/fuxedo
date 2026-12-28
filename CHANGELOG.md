@@ -5,6 +5,15 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- the transaction log device is a single file now (32-byte meta header
+  followed by fixed 512-byte page slots, preallocated at crdl,
+  flock-serialized appends) instead of a folder of page files. This
+  matches the platform's TLOGDEVICE being a regular file: file-based
+  cleanup (unlink/rm) works on it. DMTLOGDEV stays a directory holding
+  one named log file per access point (DMTLOGDEV/DMTLOGNAME); a legacy
+  folder device fails to open with a clear message
+
 ### Added
 - the evt_mib field table is shipped in udataobj so clients that list
   it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event

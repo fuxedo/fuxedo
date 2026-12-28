@@ -14,6 +14,7 @@
 #include "mib.h"
 #include "ubb.h"
 #include "dmcfg.h"
+#include "fs.h"
 #include "misc.h"
 #include "tlog.h"
 #include "ubbreader.h"
@@ -57,15 +58,13 @@ static int load(const std::string &text, const std::string &outfile,
         return 1;
       }
       if (!dom.dmtlogdev.empty()) {
-        // like the platform: DMTLOGDEV names an existing transaction log
-        // device created with crdl, not a plain path
-        try {
-          (void)fux::tlog::log::open(dom.dmtlogdev);
-        } catch (const std::exception &) {
+        // DMTLOGDEV is a directory holding one named log file per
+        // access point (DMTLOGDEV/DMTLOGNAME), auto-created at gateway
+        // boot; the directory must exist before the config loads
+        std::error_code ec;
+        if (!fs::is_directory(dom.dmtlogdev, ec)) {
           std::cerr << "dmloadcf: ERROR: " << dom.dmtlogdev
-                    << " is not a transaction log device (create it with "
-                       "crdl first)"
-                    << std::endl;
+                    << " is not a directory (create it first)" << std::endl;
           return 1;
         }
       }

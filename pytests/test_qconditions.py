@@ -86,8 +86,6 @@ def domain():
     holder = scratch("qconditions")
     directory = holder.__enter__()
     qipckey = 61000 + os.getpid() % 1000
-    if is_fuxedo():
-        (directory / "TLOG").mkdir()
     (directory / "ubbconfig").write_text(UBB.format(
         ipckey=55000 + os.getpid() % 1000, host=socket.gethostname(),
         dir=directory, tuxdir=os.environ["TUXDIR"]))
@@ -120,7 +118,7 @@ def domain():
     log = run(["tmadmin"], input="crdl -b 500 -z %s\ncrlog -m tuxapp\nquit\n" %
               (directory / "TLOG"), env=env, cwd=directory)
     tlog = directory / "TLOG"
-    assert (tlog / ".tlog").exists() if is_fuxedo() else tlog.exists(), \
+    assert tlog.is_file() if is_fuxedo() else tlog.exists(), \
         (log.stdout, log.stderr)
     os.environ["TUXCONFIG"] = str(directory / "tuxconfig")
     boot = run(["tmboot", "-y"], env=env, cwd=directory, expect=None)

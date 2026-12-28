@@ -133,7 +133,7 @@ def test_crdl_quoted_device():
     proc = run(["tmadmin"],
                input=f'crdl -z "{log}" -b 50\ncrlog -m "tuxapp"\nquit\n',
                env=state["env"], cwd=state["dir"])
-    assert (log / ".tlog").is_file(), proc.stdout + proc.stderr
+    assert log.is_file(), proc.stdout + proc.stderr
     assert not any(p.name.startswith('"') for p in state["dir"].iterdir())
     queues.stop_domain()
 

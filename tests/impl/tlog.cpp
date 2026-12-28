@@ -43,7 +43,8 @@ TEST_CASE("create and open a tlog device") {
   CHECK(log.recent().empty());
 
   struct stat st;
-  CHECK(stat((dir + "/.tlog").c_str(), &st) == 0);
+  CHECK(stat(dir.c_str(), &st) == 0);
+  CHECK((st.st_mode & S_IFMT) == S_IFREG);
   (void)device("create");  // cleanup
 }
 
@@ -109,7 +110,9 @@ TEST_CASE("offset shifts the page numbering") {
   auto xid = mkxid("shifted");
   log.append(fux::tlog::record_type::commit, &xid);
   struct stat st;
-  CHECK(stat((dir + "/00000100.page").c_str(), &st) == 0);
+  CHECK(stat(dir.c_str(), &st) == 0);
+  // header plus one slot per page in [offset, offset + size)
+  CHECK(st.st_size == static_cast<off_t>(32 + 5 * 512));
   CHECK(log.outcome(&xid) == 1);
   (void)device("offset");
 }
@@ -119,6 +122,7 @@ TEST_CASE("opening a missing or foreign device fails") {
   auto dir = device("foreign");
   mkdir(dir.c_str(), 0700);
   CHECK_THROWS(fux::tlog::log::open(dir));
+  CHECK_THROWS(fux::tlog::log::create(dir, 0, 10));
   (void)device("foreign");
 }
 
@@ -145,10 +149,11 @@ TEST_CASE("heuristic records are terminal outcomes") {
 }
 
 TEST_CASE("named logs share one device, DMTLOG style") {
-  // a crdl-created device can host one named log per access point; each
-  // named log lives in its own subfolder and appends independently
+  // DMTLOGDEV is a directory holding one named log file per access
+  // point (DMTLOGDEV/DMTLOGNAME); each named log appends independently
   auto dir = device("named");
-  fux::tlog::log::create(dir, 0, 20);
+  mkdir(dir.c_str(), 0700);
+  fux::tlog::log::create(dir + "/TLOG", 0, 20);
 
   auto one = fux::tlog::log::open_or_create(dir + "/DMTLOG_DOM1", 10);
   auto two = fux::tlog::log::open_or_create(dir + "/DMTLOG_DOM2", 10);
@@ -167,7 +172,7 @@ TEST_CASE("named logs share one device, DMTLOG style") {
   CHECK(two.outcome(&x1) == 0);
 
   // the device meta stays the crdl-created one
-  auto dev = fux::tlog::log::open(dir);
+  auto dev = fux::tlog::log::open(dir + "/TLOG");
   CHECK(dev.size() == 20);
   (void)device("named");
 }

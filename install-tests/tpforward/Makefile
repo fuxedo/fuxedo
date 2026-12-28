@@ -21,7 +21,8 @@ check: servera serverb serverc client txprop TMSNULL tuxconfig
 	-rm -f ULOG.*
 	-tmipcrm -y
 ifdef FUXEDO
-	mkdir -p tlog
+	rm -f tlog
+	printf 'crdl -b 100 -z %s\ncrlog -m tuxapp\n' "$(CURDIR)/tlog" | tmadmin > /dev/null 2>&1
 endif
 	-tmboot -y
 	sleep 3 # 22.1 returns before the bulletin board is ready

@@ -20,7 +20,7 @@ extern "C" int _crdl_main(int argc, char *argv[]) {
       clara::Help(show_help) |
       clara::Opt(offset, "offset")["-o"]("first log page (an emulated offset)") |
       clara::Opt(size, "size")["-s"]("log size in pages") |
-      clara::Arg(device, "device")("the TLOG device (a folder)");
+      clara::Arg(device, "device")("the TLOG device (a file)");
 
   auto result = parser.parse(clara::Args(argc, argv));
   if (!result) {

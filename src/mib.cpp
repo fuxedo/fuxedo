@@ -41,9 +41,20 @@ static key_t mainsem_key(uint32_t ipckey) {
 
 void mib::validate() {
   if (strlen(mach().tlogdevice) > 0) {
-    if (!fs::is_directory(mach().tlogdevice)) {
+    std::error_code ec;
+    if (fs::is_directory(mach().tlogdevice, ec)) {
       throw std::invalid_argument(string_format(
-          "TLOGDEVICE=%s must be a writable directory", mach().tlogdevice));
+          "TLOGDEVICE=%s is a directory; the device is a file",
+          mach().tlogdevice));
+    }
+    auto parent = fs::path(mach().tlogdevice).parent_path();
+    if (parent.empty()) {
+      parent = ".";
+    }
+    if (access(parent.string().c_str(), W_OK) == -1) {
+      throw std::invalid_argument(string_format(
+          "TLOGDEVICE=%s parent directory is not writable",
+          mach().tlogdevice));
     }
   }
 }

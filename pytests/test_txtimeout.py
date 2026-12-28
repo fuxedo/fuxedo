@@ -62,7 +62,6 @@ def boot(dir):
     (dir / "ubbconfig").write_text(ubb)
     (dir / "sleepsvr.py").write_text(SERVER)
     os.chmod(dir / "sleepsvr.py", 0o755)
-    (dir / "tlog").mkdir(exist_ok=True)
     run(["buildtms", "-o", dir / "TMSNULL", "-r", "NONE"], cwd=dir)
 
     pre = {"TUXCONFIG": dir / "tuxconfig"}

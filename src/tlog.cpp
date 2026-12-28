@@ -3,20 +3,22 @@
 
 #include "tlog.h"
 
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
+#include <system_error>
 #include <map>
 #include <stdexcept>
+#include <vector>
 
 #include "fs.h"
-#include "misc.h"
 
 namespace fux::tlog {
 
@@ -31,83 +33,115 @@ struct meta {
   uint64_t next;
 };
 
-static std::string meta_path(const std::string &device) {
-  return (fs::path(device) / ".tlog").string();
+// page slot i lives at sizeof(meta) + (i - offset) * TLOG_PAGE_SIZE,
+// so every page number in [offset, offset + size) owns a fixed region
+static off_t page_off(uint64_t offset, uint64_t page) {
+  return static_cast<off_t>(sizeof(meta) +
+                            (page - offset) * TLOG_PAGE_SIZE);
 }
 
-static std::string lock_path(const std::string &device) {
-  return (fs::path(device) / ".lock").string();
+static void full_write(int fd, const void *buf, size_t len, off_t at) {
+  const char *p = static_cast<const char *>(buf);
+  while (len > 0) {
+    auto n = pwrite(fd, p, len, at);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      throw std::system_error(errno, std::system_category(), "tlog write");
+    }
+    p += n;
+    len -= static_cast<size_t>(n);
+    at += n;
+  }
 }
 
-class file_lock {
+static void full_read(int fd, void *buf, size_t len, off_t at) {
+  char *p = static_cast<char *>(buf);
+  while (len > 0) {
+    auto n = pread(fd, p, len, at);
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      throw std::system_error(errno, std::system_category(), "tlog read");
+    }
+    if (n == 0) {
+      std::memset(p, 0, len);
+      return;
+    }
+    p += n;
+    len -= static_cast<size_t>(n);
+    at += n;
+  }
+}
+
+class fd_holder {
  public:
-  explicit file_lock(const std::string &device) {
-    for (int i = 0; i < 100; i++) {
-      if (mkdir(lock_path(device).c_str(), 0700) == 0) {
-        locked_ = true;
-        return;
-      }
-      if (errno != EEXIST) {
-        throw std::system_error(errno, std::system_category(),
-                                "tlog lock");
-      }
-      struct stat st;
-      if (stat(lock_path(device).c_str(), &st) == 0 &&
-          time(nullptr) - st.st_mtime > 30) {
-        rmdir(lock_path(device).c_str());
-      }
-      struct timespec ts = {0, 10 * 1000 * 1000};
-      nanosleep(&ts, nullptr);
-    }
-    throw std::runtime_error("tlog lock timeout");
-  }
-  ~file_lock() {
-    if (locked_) {
-      rmdir(lock_path(device_).c_str());
+  explicit fd_holder(int fd) : fd_(fd) {
+    if (fd_ < 0) {
+      throw std::system_error(errno, std::system_category(), "tlog open");
     }
   }
-  void device(const std::string &d) { device_ = d; }
+  ~fd_holder() {
+    if (fd_ >= 0) {
+      close(fd_);
+    }
+  }
+  int get() const { return fd_; }
 
  private:
-  bool locked_ = false;
-  std::string device_;
+  int fd_;
 };
 
 void log::create(const std::string &device, uint64_t offset, uint64_t size) {
   // the platform's crlog expects an empty placeholder file to exist;
-  // replace it instead of failing on the mkdir
+  // replace it instead of failing on the create
   std::error_code ec;
   if (fs::is_regular_file(device, ec) && fs::file_size(device, ec) == 0) {
     fs::remove(device, ec);
   }
-  fs::create_directories(device);
+  if (fs::is_directory(device, ec)) {
+    throw std::runtime_error(device + " is a directory; the device is a file");
+  }
+  auto parent = fs::path(device).parent_path();
+  if (!parent.empty()) {
+    fs::create_directories(parent, ec);
+  }
+  int raw = ::open(device.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+  if (raw < 0) {
+    throw std::system_error(errno, std::system_category(),
+                            "tlog create " + device);
+  }
+  fd_holder fd(raw);
+  // preallocate the whole [offset, offset + size) window so size is
+  // honest and page slots never extend the file mid-transaction
+  auto total = static_cast<off_t>(sizeof(meta) + size * TLOG_PAGE_SIZE);
+  if (ftruncate(fd.get(), total) == -1) {
+    throw std::system_error(errno, std::system_category(), "tlog sizing");
+  }
   meta m = {};
   memcpy(m.magic, MAGIC, sizeof(m.magic));
   m.offset = offset;
   m.size = size;
   m.next = offset;
-
-  std::ofstream out(meta_path(device).c_str(), std::ios::binary | std::ios::trunc);
-  out.write(reinterpret_cast<char *>(&m), sizeof(m));
-  out.flush();
-  if (!out) {
-    throw std::runtime_error("cannot write tlog meta");
-  }
-  int fd = ::open(meta_path(device).c_str(), O_WRONLY);
-  if (fd != -1) {
-    fsync(fd);
-    close(fd);
+  full_write(fd.get(), &m, sizeof(m), 0);
+  if (fsync(fd.get()) == -1) {
+    throw std::system_error(errno, std::system_category(), "tlog sync");
   }
 }
 
 log log::open(const std::string &device) {
-  std::ifstream in(meta_path(device).c_str(), std::ios::binary);
-  if (!in) {
-    throw std::runtime_error(device + " is not a tlog device");
+  std::error_code ec;
+  if (fs::is_directory(device, ec)) {
+    throw std::runtime_error(
+        device +
+        " is a legacy folder tlog device; remove it and re-create the log");
   }
+  fd_holder fd(::open(device.c_str(), O_RDONLY));
   meta m = {};
-  in.read(reinterpret_cast<char *>(&m), sizeof(m));
-  if (!in || memcmp(m.magic, MAGIC, sizeof(m.magic)) != 0) {
+  full_read(fd.get(), &m, sizeof(m), 0);
+  if (memcmp(m.magic, MAGIC, sizeof(m.magic)) != 0) {
     throw std::runtime_error(device + " has a bad tlog meta");
   }
   log l;
@@ -120,55 +154,37 @@ log log::open(const std::string &device) {
 
 log log::open_or_create(const std::string &device, uint64_t size) {
   std::error_code ec;
-  if (fs::exists(meta_path(device), ec)) {
-    return open(device);
+  if (fs::is_regular_file(device, ec)) {
+    try {
+      return open(device);
+    } catch (const std::exception &) {
+      // a stale or corrupt file is reinitialized, matching the folder
+      // device's old create-over-meta behavior
+      fs::remove(device, ec);
+    }
   }
   create(device, 0, size == 0 ? 100 : size);
   return open(device);
-}
-
-std::string log::page_path(uint64_t page) const {
-  char name[32];
-  snprintf(name, sizeof name, "%08llu.page",
-           static_cast<unsigned long long>(page));
-  return (fs::path(device_) / name).string();
-}
-
-uint64_t log::read_next() const {
-  std::ifstream in(meta_path(device_).c_str(), std::ios::binary);
-  meta m = {};
-  in.read(reinterpret_cast<char *>(&m), sizeof(m));
-  return m.next;
-}
-
-void log::write_next(uint64_t next) const {
-  std::fstream f(meta_path(device_), std::ios::binary | std::ios::in |
-                                         std::ios::out);
-  f.seekp(offsetof(meta, next));
-  f.write(reinterpret_cast<char *>(&next), sizeof(next));
-  f.flush();
-  int fd = ::open(meta_path(device_).c_str(), O_WRONLY);
-  if (fd != -1) {
-    fsync(fd);
-    close(fd);
-  }
 }
 
 void log::append(record_type type, const XID *xid) {
   if (xid->gtrid_length > static_cast<long>(XID_MAX)) {
     throw std::invalid_argument("gtrid too long for tlog record");
   }
-  file_lock lock(device_);
-  lock.device(device_);
-  uint64_t page_no = read_next();
+  fd_holder fd(::open(device_.c_str(), O_RDWR));
+  if (flock(fd.get(), LOCK_EX) == -1) {
+    throw std::system_error(errno, std::system_category(), "tlog lock");
+  }
+  meta m = {};
+  full_read(fd.get(), &m, sizeof(m), 0);
+  if (memcmp(m.magic, MAGIC, sizeof(m.magic)) != 0) {
+    throw std::runtime_error(device_ + " has a bad tlog meta");
+  }
+  uint64_t page_no = m.next;
 
   std::vector<char> page(TLOG_PAGE_SIZE, 0);
-  {
-    std::ifstream in(page_path(page_no).c_str(), std::ios::binary);
-    if (in) {
-      in.read(page.data(), page.size());
-    }
-  }
+  full_read(fd.get(), page.data(), page.size(),
+            page_off(m.offset, page_no));
   // find first free slot: records are [type:1][len:1][data:len]
   size_t pos = 0;
   while (pos + 2 < page.size()) {
@@ -182,7 +198,7 @@ void log::append(record_type type, const XID *xid) {
   if (pos + need > page.size()) {
     // page full: move to the next page in the circular window and start
     // it empty - whatever was there belongs to an older lap
-    page_no = offset_ + (page_no + 1 - offset_) % size_;
+    page_no = m.offset + (page_no + 1 - m.offset) % m.size;
     std::fill(page.begin(), page.end(), 0);
     pos = 0;
   }
@@ -191,40 +207,35 @@ void log::append(record_type type, const XID *xid) {
   page[pos + 1] = static_cast<char>(xid->gtrid_length);
   memcpy(page.data() + pos + 2, xid->data, xid->gtrid_length);
 
-  std::string tmp = page_path(page_no) + ".tmp";
-  {
-    std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
-    out.write(page.data(), page.size());
-    out.flush();
-    int fd = ::open(tmp.c_str(), O_WRONLY);
-    if (fd != -1) {
-      fsync(fd);
-      close(fd);
-    }
+  // page first, then the meta pointer to it: a crash in between leaves
+  // the meta pointing at the older page, which is a valid prefix of the
+  // log, exactly like the folder device's ordering
+  full_write(fd.get(), page.data(), page.size(),
+             page_off(m.offset, page_no));
+  if (fdatasync(fd.get()) == -1) {
+    throw std::system_error(errno, std::system_category(), "tlog sync");
   }
-  rename(tmp.c_str(), page_path(page_no).c_str());
-
-  write_next(page_no);
+  m.next = page_no;
+  full_write(fd.get(), &m.next, sizeof(m.next), offsetof(meta, next));
+  if (fsync(fd.get()) == -1) {
+    throw std::system_error(errno, std::system_category(), "tlog sync");
+  }
   next_ = page_no;
 }
 
-static bool page_records(const std::string &path,
+static bool page_records(int fd, uint64_t offset, uint64_t page,
                          std::map<std::string, int> &out) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) {
-    return false;
-  }
-  std::vector<char> page(TLOG_PAGE_SIZE, 0);
-  in.read(page.data(), page.size());
+  std::vector<char> buf(TLOG_PAGE_SIZE, 0);
+  full_read(fd, buf.data(), buf.size(), page_off(offset, page));
 
   size_t pos = 0;
-  while (pos + 2 <= page.size()) {
-    int type = static_cast<uint8_t>(page[pos]);
-    auto len = static_cast<size_t>(static_cast<uint8_t>(page[pos + 1]));
-    if (type == 0 || len == 0 || pos + 2 + len > page.size()) {
+  while (pos + 2 <= buf.size()) {
+    int type = static_cast<uint8_t>(buf[pos]);
+    auto len = static_cast<size_t>(static_cast<uint8_t>(buf[pos + 1]));
+    if (type == 0 || len == 0 || pos + 2 + len > buf.size()) {
       break;
     }
-    out[std::string(page.data() + pos + 2, len)] = type;
+    out[std::string(buf.data() + pos + 2, len)] = type;
     pos += 2 + len;
   }
   return true;
@@ -249,16 +260,15 @@ std::vector<std::pair<std::string, int>> log::recent() const {
   if (size_ == 0) {
     return {};
   }
+  fd_holder fd(::open(device_.c_str(), O_RDONLY));
   uint64_t newest = next_ == offset_ ? offset_ + size_ - 1 : next_ - 1;
-  std::vector<std::string> paths;
   for (uint64_t i = 0; i < size_; i++) {
     uint64_t p = offset_ + (newest + size_ - i - offset_) % size_;
     std::map<std::string, int> recs;
-    if (page_records(page_path(p), recs)) {
-      for (auto &kv : recs) {
-        if (merged.count(kv.first) == 0) {
-          merged[kv.first] = kv.second;
-        }
+    page_records(fd.get(), offset_, p, recs);
+    for (auto &kv : recs) {
+      if (merged.count(kv.first) == 0) {
+        merged[kv.first] = kv.second;
       }
     }
   }

@@ -58,7 +58,6 @@ def test_client_transactional_enqueue_commit():
         ubb = UBB.format(ipckey=48311 + os.getpid() % 500,
                          host=socket.gethostname(), dir=dir,
                          tuxdir=os.environ["TUXDIR"], port=port)
-        (dir / "TLOG").mkdir()
         # qmxa xa_open validates the qspace directory at tpopen
         (dir / "QUE" / "QSPACE").mkdir(parents=True)
         (dir / "ubbconfig").write_text(ubb)

@@ -106,7 +106,6 @@ def boot(dir):
     pre = {"TUXCONFIG": dir / "tuxconfig"}
     run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
     run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
-    (dir / "TLOG").mkdir()
     (dir / "ubbconfig").write_text(ubb)
     (dir / "onlinesvr.py").write_text(SERVER)
     os.chmod(dir / "onlinesvr.py", 0o755)
@@ -200,7 +199,7 @@ def test_online_updates():
 
             # --- crdl/crlog as interactive commands ---
             proc = tmadmin(env, "crdl -b 100 -z %s" % (dir / "TLOG"), dir)
-            assert (dir / "TLOG" / ".tlog").exists(), \
+            assert (dir / "TLOG").is_file(), \
                 "crdl failed: %s %s" % (proc.stdout, proc.stderr)
             proc = tmadmin(env, "crlog -m tuxapp", dir)
             assert "TLOG" in proc.stdout

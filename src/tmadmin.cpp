@@ -659,7 +659,7 @@ static void do_crlog(const std::string &args) {
     return;
   }
   std::error_code ec;
-  if (!fs::exists(fs::path(device) / ".tlog", ec)) {
+  if (!fs::exists(device, ec)) {
     fux::tlog::log::create(device, 0, 100);
   }
   auto log = fux::tlog::log::open(device);
