@@ -28,6 +28,15 @@ jobs:
       run: make check
     - name: make installcheck
       run: make install && make installcheck
+    - name: Upload ULOGs on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ulogs-build-${{ github.run_id }}
+        path: |
+          **/ULOG.*
+          install-tests/*/ubbconfig
+        if-no-files-found: ignore
     - name: API reference examples
       run: make -C docs/api/examples check TUXDIR=/home/runner/fuxbin
     - name: API reference pages are current
@@ -92,6 +101,15 @@ jobs:
             make -j4 && make check && make install && make installcheck
           '
       timeout-minutes: 40
+    - name: Upload ULOGs on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ulogs-rhel${{ matrix.name }}-${{ github.run_id }}
+        path: |
+          install-tests/*/ULOG.*
+          install-tests/*/ubbconfig
+        if-no-files-found: ignore
 
   oracle:
     # Runs the C-API compatibility suites and the behavioral tests
@@ -164,5 +182,18 @@ jobs:
     - name: Clean build and test
       env:
         TUXEDO_PYTHON: ${{ github.workspace }}/tuxedo-python
+        # preserve pytests scratch trees on failure so the artifact upload
+        # below can capture ULOGs and queue state
+        FUXTEST_KEEP: "1"
       run: ./tests/clean-build.sh --all
       timeout-minutes: 30
+    - name: Upload test logs on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ulogs-clean-${{ github.run_id }}
+        path: |
+          tmp/clean-build.*/source/**/ULOG.*
+          tmp/clean-build.*/source/**/ubbconfig
+          tmp/clean-build.*/source/**/DMCONFIG
+        if-no-files-found: ignore

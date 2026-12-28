@@ -326,6 +326,42 @@ def test_two_domains_queue():
             run(["tmshutdown", "-y"], env=env2, cwd=dir2, expect=None)
 
 
+def test_two_domains_queue_error_carries_diagnostic():
+    """A queue failure on the far side reaches the caller as the
+    platform's TPEDIAGNOSTIC + ctl.diagnostic, not a bare TPESVCFAIL:
+    callers parse the QME code. Pins the gateway's failure reply path
+    (rcode plus reply buffer must cross the link)."""
+    base = 30101 + os.getpid() % 500
+    with scratch("dom1") as dir1, scratch("dom2") as dir2:
+        env1 = domain(dir1, 55111 + os.getpid() % 500, base,
+                      "DOM1", "AA.DOM1", "DOM2", "BB.DOM2", base + 1,
+                      "TOUPPER", imp="TOLOWER QSPACE:TMQUEUE", fn="upper")
+        env2 = domain(dir2, 55611 + os.getpid() % 500, base + 1,
+                      "DOM2", "BB.DOM2", "DOM1", "AA.DOM1", base,
+                      "TOLOWER", "TOUPPER", "lower", qm=True)
+        try:
+            wait_for_link(env1, env2)
+            script = """
+import tuxedo as t
+t.tpinit(None)
+try:
+    t.tpenqueue("QSPACE", "STRING",
+                t.TPQCTL(flags=t.TPQDELIVERYQOS, delivery_qos=999),
+                "payload")
+except t.QmException as e:
+    assert e.args[1] == t.QMEINVAL, e.args
+    print("diag ok")
+else:
+    raise SystemExit("expected QmException")
+t.tpterm()
+"""
+            out = run([sys.executable, "-c", script], env=env1, cwd=dir1)
+            assert "diag ok" in out.stdout, out
+        finally:
+            run(["tmshutdown", "-y"], env=env1, cwd=dir1, expect=None)
+            run(["tmshutdown", "-y"], env=env2, cwd=dir2, expect=None)
+
+
 def test_two_domains_transaction():
     base = 26101 + os.getpid() % 500
     with scratch("dom1") as dir1, scratch("dom2") as dir2:

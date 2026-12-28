@@ -63,7 +63,10 @@ class scratch:
                                stderr=subprocess.DEVNULL, timeout=10)
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        shutil.rmtree(self.dir, ignore_errors=True)
+        # FUXTEST_KEEP=1 preserves the tree for post-mortem (ULOGs, queue
+        # files); CI uploads it as an artifact on failure
+        if exc[0] is None or os.environ.get("FUXTEST_KEEP") != "1":
+            shutil.rmtree(self.dir, ignore_errors=True)
         return False
 
 

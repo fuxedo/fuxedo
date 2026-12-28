@@ -37,12 +37,20 @@ All notable changes to Fuxedo are documented here. The format follows
   tpsubscribe flags or evctl->flags (the platform accepts only one
   spelling per release; fuxedo takes the union so both compile) and
   TPEVSERVICE delivery invokes the named service through a tpcall.
+- CI uploads ULOGs and domain configs as artifacts when a job fails, and
+  the pytests keep their scratch trees on failure (FUXTEST_KEEP=1), so a
+  failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- GWTDOMAIN now forwards a remote service failure exactly like a
+  same-domain one: the application return code (tpurcode) and the reply
+  buffer cross the link, so a /Q failure reaches the caller as
+  TPEDIAGNOSTIC with ctl.diagnostic set to the QME code instead of a
+  bare TPESVCFAIL that hid which queue operation failed; pinned by
+  pytests/test_gwtdomain.py
 - pytests/test_gwtdomain.py sets BLOCKTIME=60 on its
-  DM_LOCAL_DOMAINS entries: the gateway forward's 6-second default
-  (the platform default) turned a slow CI runner's cross-domain
-  transactional enqueue into a timeout that surfaced as TPESVCFAIL
+  DM_LOCAL_DOMAINS entries (the platform default is 6) so a slow CI
+  runner cannot turn a slow forward into a reply-timeout failure
 - tests/compat/fuzz builds on platforms where plain char is unsigned
   (AIX): a bare -1 in the boundary-value table narrows in braced init
   under -Werror; written as (char)-1

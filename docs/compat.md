@@ -47,6 +47,7 @@ tests detect the generation at runtime and pin both.
 | `install-tests/blocktime` | Blocking timeout behavior |
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
 | `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
+| `pytests/test_gwtdomain.py` | Two-domain GWTDOMAIN links: cross-domain transactions (commit/abort, in-doubt recovery via DMTLOG), /Q across domains, and queue failures reaching the caller as TPEDIAGNOSTIC + `ctl.diagnostic` (the QME code) rather than a bare TPESVCFAIL |
 | `install-tests/tmadmin` | psr/psc administration output; session modes: boot mode (no board: banner, gated command set, boot-from-session attaches and ungates) and read-only mode (cannot-become-administrator notice, boot/shutdown refused, tables still answer) |
 
 Deliberate divergences, where Oracle has no behavior a user could depend on: fuxedo keeps `printevents` available in `tmadmin -r` as the monitoring entry point (Oracle answers "No such command" there, so no Oracle script can rely on it), and the wording of admin notices is fuxedo's own rather than Oracle's catalog text.

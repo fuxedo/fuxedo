@@ -424,7 +424,10 @@ void handle_request(int fd, fux::link::frame &f) {
       wire = dummy_export();
     }
   } else {
+    // a failed call still carries the application code and reply buffer
+    // (pinned: the /Q diagnostic reaches the caller through both)
     rval = tperrno;
+    rcode = tpurcode;
     if (!export_buf(buf, olen, wire)) {
       wire = dummy_export();
     }
@@ -961,6 +964,21 @@ void forward_service(TPSVCINFO *svcinfo) {
     return;
   }
   if (rval != TPMINVAL) {
+    // same-domain TPFAIL semantics: the service's reply buffer and
+    // application code reach the caller; the queue diagnostic travels
+    // in the reply ctl
+    char *fbuf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
+                         static_cast<long>(payload.size()) + 1024);
+    if (fbuf != nullptr) {
+      long flen = 0;
+      if (tpimport(payload.data(), static_cast<long>(payload.size()), &fbuf,
+                   &flen, 0) != -1) {
+        ::tpreturn(TPFAIL, static_cast<long>(rcode), fbuf,
+                   flen - fux::mem::headersize(), 0);
+        return;
+      }
+      tpfree(fbuf);
+    }
     ::tpreturn(TPFAIL, static_cast<long>(rcode), svcinfo->data, 0, 0);
     return;
   }
