@@ -35,6 +35,9 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- tests/compat/fuzz builds on platforms where plain char is unsigned
+  (AIX): a bare -1 in the boundary-value table narrows in braced init
+  under -Werror; written as (char)-1
 - Solaris 11 x86 portability and test-harness fixes, verified by a full
   green make check and installcheck on the VM: install-tests/mk/domain.mk
   appends to LD_LIBRARY_PATH instead of replacing it (installs with

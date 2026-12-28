@@ -476,7 +476,9 @@ TEST_CASE("boundary values per type round-trip exactly", "[fuzz]") {
   const short s_vals[] = {0, 1, -1, SHRT_MIN, SHRT_MAX};
   const long l_vals[] = {0, 1, -1, INT32_MIN, INT32_MAX};
   const long l_wide[] = {LONG_MIN, LONG_MAX};
-  const char c_vals[] = {0, 1, -1, (char)127, (char)128, (char)255};
+  // (char)-1, not a bare -1: char is unsigned on some platforms (AIX)
+  // and a signed literal narrows in braced init
+  const char c_vals[] = {0, 1, (char)-1, (char)127, (char)128, (char)255};
   const float f_vals[] = {0.0f, -0.0f, 1.5f, -1.5f, FLT_MIN, FLT_MAX,
                           -FLT_MAX, INFINITY, -INFINITY};
   const double d_vals[] = {0.0, -0.0, 1.5, -1.5, DBL_MIN, DBL_MAX,
