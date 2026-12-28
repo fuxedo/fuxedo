@@ -65,6 +65,7 @@ check-spy: spy++ spy-client.norm spy-server.norm spy-serverxx.norm spy-tms.norm
 	@for t in "buildclient -o spy-rm-cl" "buildserver -o spy-rm-srv -s SVC" "buildtms -o spy-rm-tms"; do \
 	  rm -f spy-rm.log; \
 	  env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" TUXDIR="$(TUXDIR)" \
+	    LD_LIBRARY_PATH="$(LD_LIBRARY_PATH)" \
 	    SPY_LOG=$(CURDIR)/spy-rm.log CC="$(abspath spy-cc.sh)" \
 	    CFLAGS="-spy-cflags" LFLAGS="-spy-lflags" $$t -r SPYRM -v; \
 	  grep -q -- '-spy-lflags' spy-rm.log && \
@@ -79,6 +80,7 @@ check-spy: spy++ spy-client.norm spy-server.norm spy-serverxx.norm spy-tms.norm
 	# the platform drops the empty token (12.2.2 stub pinned)
 	@rm -f spy-stub.log spy-stub.log.stub
 	@env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" TUXDIR="$(TUXDIR)" \
+	    LD_LIBRARY_PATH="$(LD_LIBRARY_PATH)" \
 	    SPY_LOG=$(CURDIR)/spy-stub.log CC="$(abspath spy-cc.sh)" \
 	    buildserver -o spy-stub-srv -s "SPYCM1,SPYCM2," -s SPYCM3 -v
 	@! grep -q 'void (TPSVCINFO' spy-stub.log.stub || \
@@ -113,6 +115,7 @@ spy-%.log: spy-cc.sh spy++
 	@rm -f $@
 	@env -i PATH="$(TUXDIR)/bin:/bin:/usr/bin" \
 	    TUXDIR="$(TUXDIR)" \
+	    LD_LIBRARY_PATH="$(LD_LIBRARY_PATH)" \
 	    SPY_LOG=$(abspath $@) \
 	    CC="$(SPY_CC_$*)" CXX="$(SPY)" \
 	    CFLAGS="-spy-cflags" CXXFLAGS="-spy-cxxflags" LFLAGS="-spy-lflags" \
@@ -128,6 +131,8 @@ SPY_SED = -e "s|$$(pwd)/||g" \
 	  -e 's|-Wl,--exclude-libs,ALL||g' \
 	  -e 's| *<-lperfstat>||g' \
 	  -e 's| *<-lstdc++fs>||g' \
+	  -e 's| *<-lstdc++>||g' \
+	  -e 's|< <|<|g' \
 	  -e 's|^spy ||' \
 	  -e 's|  *| |g' -e 's|> <|>\|<|g'
 

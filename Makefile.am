@@ -627,7 +627,23 @@ check-api:
 	$(MAKE) -C docs/api/examples check TUXDIR=$(or $(FUXEDO_TUXDIR),$(CURDIR)/tmp/dest/usr/local)
 	python3 $(srcdir)/docs/api/gen.py
 
+dist-hook:
+	@d=$$(cd $(distdir) && pwd); \
+	if test -d $(srcdir)/.git; then \
+	  (cd $(srcdir) && git ls-files third_party install-tests pytests tests include/tpadm) | while read f; do \
+	    mkdir -p $$d/$$(dirname $$f); \
+	    cp $(srcdir)/$$f $$d/$$f; \
+	  done; \
+	else \
+	  cp -R $(srcdir)/third_party $(srcdir)/install-tests $(srcdir)/pytests $(srcdir)/tests $$d/; \
+	fi; \
+	(cd $(srcdir) && find src -name '*.h' | while read h; do \
+	  mkdir -p $$d/$$(dirname $$h); \
+	  cp $$h $$d/$$h; \
+	done)
+
 EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check_runtime.py \
+	fux.env.in udataobj/buildlibs.in udataobj/Usysfl32 udataobj/Usysflds RM \
 	docs/api/gen.py docs/api/api.css docs/api/index.html docs/jolt/index.html \
 	docs/api/examples/Makefile docs/api/examples/run.sh \
 	docs/api/examples/ubbconfig.in docs/api/examples/apisvr.c \

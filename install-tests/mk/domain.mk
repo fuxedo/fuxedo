@@ -6,6 +6,14 @@
 # pipeline before the include, e.g.:
 #   UBB_EXTRA_SED = | sed 's|@THREADLINE@|$(THREADLINE)|'
 
+# make's built-in CC default is cc, which Studio-less platforms
+# (Solaris) do not have; gcc is the portable choice when the harness
+# did not pick a compiler. exported so the build tools spawned by the
+# suites see it too
+ifeq ($(origin CC),default)
+export CC := gcc
+endif
+
 # clean must work in a bare shell too (the top-level clean runs without
 # TUXDIR; without this the guard left every generated artifact in place,
 # including stale binaries that shadow rebuilds)
@@ -16,7 +24,7 @@ endif
 endif
 
 export PATH := $(TUXDIR)/bin:$(PATH)
-export LD_LIBRARY_PATH := $(TUXDIR)/lib
+export LD_LIBRARY_PATH := $(TUXDIR)/lib:$(LD_LIBRARY_PATH)
 export TUXCONFIG := $(CURDIR)/tuxconfig
 
 # long-blocking clients and boots run under a deadline; GNU timeout(1)

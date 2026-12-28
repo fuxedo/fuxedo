@@ -35,6 +35,18 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- Solaris 11 x86 portability and test-harness fixes, verified by a full
+  green make check and installcheck on the VM: install-tests/mk/domain.mk
+  appends to LD_LIBRARY_PATH instead of replacing it (installs with
+  external library dependencies keep working) and defaults CC to gcc
+  when the harness picked none (Studio-less platforms have no cc
+  driver), the spy suite's scrubbed env carries LD_LIBRARY_PATH and its
+  normalizer folds the Solaris -lstdc++/runpath link-driver additions,
+  and make dist ships everything the build and test trees reference
+  (third_party, install-tests, pytests, tests, include/tpadm, the src
+  headers, fux.env.in, udataobj/buildlibs.in, the field tables, RM)
+  via a dist-hook, validated by a clean-tree configure/build/check
+  from the tarball
 - Portability for the older Solaris toolchain (gcc 7.3, verified on
   Solaris 11.4 x86): the fuxfs POSIX shim's path gains the implicit
   string conversion std::filesystem::path provides, so stream
