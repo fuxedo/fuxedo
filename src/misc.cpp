@@ -28,12 +28,23 @@ void Uunix_err(const char *opname) {
   uunixerr = errno;
 }
 
-static thread_local char usterror_buf[128];
+// namespace scope, like the other TLS scratch in this tree: gcc 7.3 on
+// Solaris mis-serves function-local thread_local arrays (the buffer
+// reads back empty), while namespace-scope TLS with an initializer is
+// the shape proven on that toolchain
+static thread_local char usterror_buf[128] = {0};
 
 char *Ustrerror(int err) {
   auto *msg = strerror(err);
-  std::strncpy(usterror_buf, msg, sizeof(usterror_buf) - 1);
-  usterror_buf[sizeof(usterror_buf) - 1] = '\0';
+  // length-then-copy, not strncpy(dst, msg, sizeof-1): gcc <= 7.3
+  // miscompiles the constant-size strncpy into overlapping stores that
+  // zero over the copied bytes (seen on Solaris, gcc 7.3.0)
+  size_t n = std::strlen(msg);
+  if (n >= sizeof(usterror_buf)) {
+    n = sizeof(usterror_buf) - 1;
+  }
+  std::memcpy(usterror_buf, msg, n);
+  usterror_buf[n] = '\0';
   return usterror_buf;
 }
 

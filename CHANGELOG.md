@@ -35,6 +35,15 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- Portability for the older Solaris toolchain (gcc 7.3, verified on
+  Solaris 11.4 x86): the fuxfs POSIX shim's path gains the implicit
+  string conversion std::filesystem::path provides, so stream
+  constructors taking a path compile again; Ustrerror copies with an
+  explicit length instead of strncpy(dst, msg, sizeof-1), which gcc
+  <= 7.3 miscompiles into overlapping stores that zero over the copied
+  bytes, leaving the buffer empty at runtime
+- make dist ships the view test fixtures (tests/compat/view16test.v,
+  view32test.v)
 - tmloadcf, dmloadcf and tmboot speak the platform's catalog shapes
   on their failure paths, pinned against 12.2.2 and 22.1, so
   load-error and boot-output parsers see the codes they key on:

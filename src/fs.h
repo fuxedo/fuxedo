@@ -74,6 +74,9 @@ class path {
 
   const char *c_str() const { return s_.c_str(); }
   const std::string &string() const { return s_; }
+  // std::filesystem::path converts implicitly to its string type, and
+  // callers rely on that for stream constructors
+  operator const std::string &() const { return s_; }
   bool empty() const { return s_.empty(); }
 
   path filename() const {

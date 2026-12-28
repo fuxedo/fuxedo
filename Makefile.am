@@ -636,7 +636,8 @@ EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check
 	docs/api/examples/buffers.c docs/api/examples/session.c \
 	docs/api/examples/fmldemo.c docs/api/examples/txdemo.c \
 	docs/api/examples/enqueue.c docs/api/examples/dequeue.c \
-	docs/api/examples/demo
+	docs/api/examples/demo \
+	tests/compat/view16test.v tests/compat/view32test.v
 
 EXTRA_DIST += $(JOLT_DIST_FILES)
 
