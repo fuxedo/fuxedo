@@ -71,6 +71,8 @@ size_t occurrences(const std::string &text, const std::string &needle) {
 TEST_CASE("qmadmin preserves empty and quoted arguments", "[qmadmin]") {
   qmadmin_test_dir tmp("qmadmin-args");
   auto out = qmadmin(
+      "crdl \"" +
+      tmp.dir.string() + "\" 0 512\n"
       "qspacecreate MAIN 42101 128 8 4 4 16 \"\" n 8\n"
       "qcreate JOBS fifo none 2 3 90% 10% \"\"\n"
       "qinfo\n"
@@ -99,6 +101,8 @@ TEST_CASE("qmadmin tracks the open queue space through state changes",
           "[qmadmin]") {
   qmadmin_test_dir tmp("qmadmin-state");
   auto out = qmadmin(
+      "crdl \"" +
+      tmp.dir.string() + "\" 0 512\n"
       "qclose\n"
       "qcreate BEFORE fifo none 0 0 100% 0% \"\"\n"
       "qspacecreate ALPHA 42102 128 8 4 4 16 '' n 16\n"

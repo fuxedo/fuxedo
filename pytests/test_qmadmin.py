@@ -30,7 +30,9 @@ def output_lines(proc):
 
 def test_create_open_close_delete():
     with scratch("qmadmin-space") as dir:
+        device = dir / "qdevice"
         proc = qmadmin(dir, "\n".join([
+            f"crdl {device} 0 5000",
             "qspacecreate QS1 42000 5000 30 20 30 20000 ERRORQ y 16",
             "qspacelist QS1",
             "ipcs QS1",
@@ -52,7 +54,8 @@ def test_create_open_close_delete():
 
 def test_destroy_aliases():
     with scratch("qmadmin-destroy") as dir:
-        proc = qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ n 16\nqcreate Q1 fifo none 0 0 100% 0% ""\nqopen QS1\nqdestroy -y Q1\nqclose\nqspacedestroy -f -y QS1\nq\n")
+        device = dir / "qdevice"
+        proc = qmadmin(dir, f"crdl {device} 0 500\nqspacecreate QS1 42000 500 10 5 5 100 ERRORQ n 16\nqcreate Q1 fifo none 0 0 100% 0% ""\nqopen QS1\nqdestroy -y Q1\nqclose\nqspacedestroy -f -y QS1\nq\n")
         assert "not found" not in proc.stdout, proc.stdout
         assert "Queue Q1 deleted" in proc.stdout, proc.stdout
         assert "Queue space QS1 deleted" in proc.stdout
@@ -61,7 +64,8 @@ def test_destroy_aliases():
 
 def test_queue_lifecycle():
     with scratch("qmadmin-queue") as dir:
-        qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\nqopen QS1\nqcreate Q1 priority top,msgid 1 30 100m 50m\nq\n")
+        device = dir / "qdevice"
+        qmadmin(dir, f"crdl {device} 0 500\nqspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\nqopen QS1\nqcreate Q1 priority top,msgid 1 30 100m 50m\nq\n")
         assert (dir / "qdevice" / "QS1" / "Q1" / ".meta").exists()
         proc = qmadmin(dir, "qopen QS1\nqset Q1\nqinfo\nqlist\nq\n")
         assert output_lines(proc) == [
@@ -98,7 +102,8 @@ def test_device_list_persists_across_sessions():
 
 def test_message_written_by_python_is_visible():
     with scratch("qmadmin-py") as dir:
-        qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ\nqopen QS1\nqcreate Q1\nq\n")
+        device = dir / "qdevice"
+        qmadmin(dir, f"crdl {device} 0 500\nqspacecreate QS1 42000 500 10 5 5 100 ERRORQ\nqopen QS1\nqcreate Q1\nq\n")
         device = dir / "qdevice"
         os.environ["QMCONFIG"] = str(device)
 
@@ -133,7 +138,8 @@ def test_message_written_by_python_is_visible():
 
 def test_scan_filters_message_listing():
     with scratch("qmadmin-scan") as dir:
-        qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ\nqopen QS1\nqcreate Q1\nq\n")
+        device = dir / "qdevice"
+        qmadmin(dir, f"crdl {device} 0 500\nqspacecreate QS1 42000 500 10 5 5 100 ERRORQ\nqopen QS1\nqcreate Q1\nq\n")
         os.environ["QMCONFIG"] = str(dir / "qdevice")
         t.tpenqueue("QS1", "Q1", t.TPQCTL(), "selected")
         msgid = next(f.name for f in (dir / "qdevice" / "QS1" / "Q1").iterdir()
@@ -149,7 +155,8 @@ def test_scan_filters_message_listing():
 
 def test_dot_prefixed_names_rejected():
     with scratch("qmadmin-dot") as dir:
-        proc = qmadmin(dir, "qspacecreate .bad 1 1 1 1 1 1\nq\n")
+        device = dir / "qdevice"
+        proc = qmadmin(dir, f"crdl {device} 0 500\nqspacecreate .bad 1 1 1 1 1 1\nq\n")
         assert "QMEINVAL" in proc.stdout or "created" not in proc.stdout
 
 
@@ -163,7 +170,7 @@ def test_error_codes_match_oracle():
         assert (f"Q_CAT:1241: ERROR: Failed to open queue space NOSUCH "
                 f"on config {device}") in proc.stdout
 
-        proc = qmadmin(dir, "qspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\n"
+        proc = qmadmin(dir, f"crdl {device} 0 500\nqspacecreate QS1 42000 500 10 5 5 100 ERRORQ y 16\n"
                             "qspacecreate QS2 42000 500 10 5 5 100 ERRORQ y 16\nq\n")
         assert "Queue space QS1 created" in proc.stdout
         assert ("Q_CAT:1473: ERROR: Queue space creation - ipckey is already "

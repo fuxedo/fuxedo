@@ -822,7 +822,10 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     }
     out.put(TA_SRVGRP, oc, grpname);
     out.put(TA_SRVID, oc, (long)s.srvid);
+    out.put(TA_BASESRVID, oc, (long)s.basesrvid);
+    out.put(TA_MIN, oc, (long)s.min);
     out.put(TA_SERVERNAME, oc, s.servername);
+    out.put(TA_CLOPT, oc, s.clopt);
     out.put(TA_STATE, oc, state);
     out.put(TA_GENERATION, oc, (long)s.generation);
     out.put(TA_MAXGEN, oc, (long)s.maxgen);
@@ -874,7 +877,20 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
   }
 
   bool updated = false;
+  const char *result_state = nullptr;
   auto state = in.get<std::string>(TA_STATE, 0, "");
+  // the MIB documents the long forms (ACTIVE/INACTIVE/DEACTIVATED) and
+  // the short ones (ACT/INA/DEA); the platform takes either, pinned on
+  // 12.2.2 - application tooling SETs T_SERVER with the long form
+  if (!state.empty()) {
+    if (state == "ACTIVE") {
+      state = "ACT";
+    } else if (state == "INACTIVE") {
+      state = "INA";
+    } else if (state == "DEACTIVATED") {
+      state = "DEA";
+    }
+  }
   if (!state.empty()) {
     if (state == "ACT") {
       if (srv.state != state_t::ACTive || !alive(srv.pid)) {
@@ -946,6 +962,7 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
           }
         }
         updated = true;
+        result_state = "ACTIVE";
       }
     } else if (state == "INA") {
       if (srv.state == state_t::ACTive && alive(srv.pid)) {
@@ -980,6 +997,7 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
         tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
                   TPNOTIME | TPNOBLOCK);
         updated = true;
+        result_state = "INACTIVE";
       }
     } else if (state == "DEA") {
       if (srv.state == state_t::ACTive && alive(srv.pid)) {
@@ -1017,6 +1035,9 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
 
   out.put(TA_OCCURS, 0, 1L);
   out.put(TA_ERROR, 0, updated ? TAUPDATED : TAOK);
+  if (result_state != nullptr) {
+    out.put(TA_STATE, 0, result_state);
+  }
 }
 
 // current bytes in a SysV queue: msgctl does not expose it, but the

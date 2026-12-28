@@ -222,7 +222,8 @@ def domain(dir, ipckey, port, name, apid, remote, rapid, rport, export,
             cwd=dir)
         (dir / "QS").mkdir(exist_ok=True)
         run(["qmadmin"],
-            input="qspacecreate QSPACE 47695 100 6 4 9 3 errque n 16\n"
+            input='crdl "{}" 0 200\n'.format(dir / "QS") +
+                  "qspacecreate QSPACE 47695 100 6 4 9 3 errque n 16\n"
                   "qopen QSPACE\n"
                   "qcreate STRING fifo none 2 30 80% 0% -\n",
             env={**env, "QMCONFIG": dir / "QS"}, cwd=dir)

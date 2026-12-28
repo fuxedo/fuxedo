@@ -51,7 +51,8 @@ def test_exit_on_empty():
         run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
         run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
         run(["qmadmin"],
-            input="qspacecreate QSPACE 56312 100 6 4 9 3 errque n 16\n"
+            input='crdl "{}" 0 200\n'.format(dir / "QUE") +
+                  "qspacecreate QSPACE 56312 100 6 4 9 3 errque n 16\n"
                   "qopen QSPACE\nqcreate NOFWD fifo none 2 30 80% 0% -\nq\n",
             env={"QMCONFIG": dir / "QUE"}, cwd=dir)
         run(["tmloadcf", "-y", dir / "ubbconfig"], env=pre, cwd=dir)

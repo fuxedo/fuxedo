@@ -123,6 +123,7 @@ def prepare(dir):
     run(["tmadmin"], env=env, cwd=dir,
         input="crdl -z %s -b 200\ncrlog -m SITE1\nq\n" % (dir / "TLOG"))
     run(["qmadmin"], env=env, cwd=dir, input=(
+        'crdl "{}" 0 2000\n'.format(dir / "QUE") +
         "qspacecreate QSPACE 63890 400 8 10 10 100 \"\" n 16\n"
         "qcreate QNAME time none 3 5 100% 0% \"\"\nq\n"))
     return env

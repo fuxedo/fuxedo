@@ -283,6 +283,18 @@ void cmd_qspacecreate(const std::vector<std::string> &args) {
   std::string inityn = next(8, "Initialize extents (y/n) [n]: ", "n");
   std::string blocking = next(9, "Blocking factor [16]: ", "16");
 
+  // at least one device must exist before a queue space can be created
+  // (crdl registers it); pinned on 12.2.2: Q_CAT:1428 names the failed
+  // table, Q_CAT:1295 reports the failed creation, and tooling maps
+  // 1428 to its no-device exception
+  if (devices.empty()) {
+    qcat_error(1428, "Queue space creation - failed to create table " +
+                         name + ".00, size " + pages + " on config " +
+                         fux::qm::qmconfig().string());
+    qcat_error(1295, "Queue space creation failed");
+    return;
+  }
+
   try {
     if (ipckey_in_use(ipckey)) {
       qcat_error(1473, "Queue space creation - ipckey is already used -- "
@@ -489,6 +501,16 @@ void queue_prompted(const std::vector<std::string> &args, bool change) {
   size_t n = change ? 1 : 0;  // qchange takes queue_name as args[0]
   std::string name = change ? (args.empty() ? ask("Queue name: ") : args[0])
                             : next(n++, "Queue name: ");
+  // qcreate on an existing queue fails; qchange requires it (pinned on
+  // 12.2.2: Q_CAT:1437 names the duplicate, Q_CAT:1216 reports the
+  // failed creation, and the queue is left untouched)
+  if (!change && fs::exists(fux::qm::queue_dir(current_qspace, name) /
+                            fux::qm::META_FILE)) {
+    qcat_error(1437,
+               "Create queue - duplicate queue name '" + name + "'");
+    qcat_error(1216, "Queue creation failed for queue " + name);
+    return;
+  }
   fux::qm::kv meta = change ? fux::qm::read_meta(fux::qm::queue_dir(
                                   current_qspace, name) / fux::qm::META_FILE)
                             : queue_defaults();

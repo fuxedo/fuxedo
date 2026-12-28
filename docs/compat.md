@@ -39,16 +39,16 @@ tests detect the generation at runtime and pin both.
 
 | Suite | Pins |
 |---|---|
-| `tests/impl/mib` | TM_MIB classes, tpadmcall |
+| `tests/impl/mib` | TM_MIB classes, tpadmcall; runtime T_SERVER answers TA_BASESRVID/TA_MIN/TA_CLOPT and SET takes the long TA_STATE forms (ACTIVE/INACTIVE/DEACTIVATED, TA_STATE in the reply) |
 | `install-tests/tools` (with `pytests/test_tmloadcf.py`) | tmloadcf/dmloadcf CLI: piped stdin loads, parser failures in the platform's shape (offending line, caret, "syntax error") plus the catalog trailer (`CMDTUX_CAT:866` / `CMDGW_CAT:1545`) load-error parsers key on, semantic refusals with the platform's codes (`CMDTUX_CAT:883` active node, `CMDTUX_CAT:868` non-master, `CMDTUX_CAT:8422` missing SECURITY) |
 | `pytests/test_tmboot.py` | tmboot per-server status lines: `CMDTUX_CAT:1685` initialization failure in place of the process-id line, `CMDTUX_CAT:821` duplicate-server INFO on re-boot (codes pinned on 12.2.2 and 22.1) |
 | `install-tests/tpcall`, `tpacall`, `tpforward`, `tpinit`, `tpadvertise` | End-to-end call semantics on a booted domain |
 | `install-tests/restart` | Server respawn races, shutdown semantics |
 | `install-tests/blocktime` | Blocking timeout behavior; TPNOBLOCK on `tpcall` is send-side only (a queued call still waits out its reply, pinned on 12.2.2/22.1) |
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
-| `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI |
+| `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI; duplicate qcreate fails (Q_CAT:1437 + Q_CAT:1216), qspacecreate requires a device (Q_CAT:1428 + Q_CAT:1295), pinned on 12.2.2 |
 | `pytests/test_gwtdomain.py` | Two-domain GWTDOMAIN links: cross-domain transactions (commit/abort, in-doubt recovery via DMTLOG), /Q across domains, and queue failures reaching the caller as TPEDIAGNOSTIC + `ctl.diagnostic` (the QME code) rather than a bare TPESVCFAIL |
-| `install-tests/tmadmin` | psr/psc administration output; session modes: boot mode (no board: banner, gated command set, boot-from-session attaches and ungates) and read-only mode (cannot-become-administrator notice, boot/shutdown refused, tables still answer) |
+| `install-tests/tmadmin` | psr/psc administration output; session modes: boot mode (no board: banner on stderr, gated command set, boot-from-session attaches and ungates) and read-only mode (cannot-become-administrator notice, boot/shutdown refused, tables still answer) |
 
 Deliberate divergences, where Oracle has no behavior a user could depend on: fuxedo keeps `printevents` available in `tmadmin -r` as the monitoring entry point (Oracle answers "No such command" there, so no Oracle script can rely on it), and the wording of admin notices is fuxedo's own rather than Oracle's catalog text.
 | `install-tests/limits` | tpadvertise name rules pinned on a booted 12.2.2 domain: success returns 1, leading '.' refused with TPEINVAL, punctuation/spaces/long names advertise fine well past the 128-byte API struct size (255 on both, fuxedo refuses 256+ with TPEINVAL; TPSVCINFO.name truncates to 127 chars while full-name matching dispatches) |

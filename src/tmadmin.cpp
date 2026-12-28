@@ -1261,7 +1261,9 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
     }
 
     if (g_bootmode) {
-      std::cout << "No bulletin board exists. Entering boot mode."
+      // the platform prints the boot-mode notice on stderr: admin
+      // scripts detect a down domain by grepping tmadmin's stderr
+      std::cerr << "No bulletin board exists. Entering boot mode."
                 << std::endl;
     } else if (g_readonly) {
       std::cout << "tmadmin: cannot become administrator, limited to "

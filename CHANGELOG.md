@@ -42,6 +42,15 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- the application installer suite drives fuxedo end to end now: the
+  boot-mode notice moved to stderr (their tuxedoUp() greps tmadmin's
+  stderr for it, matching Oracle), runtime T_SERVER answers
+  TA_BASESRVID/TA_MIN/TA_CLOPT and its SET takes the documented long
+  TA_STATE forms (ACTIVE/INACTIVE/DEACTIVATED, replying with TA_STATE),
+  qcreate rejects a duplicate queue with Q_CAT:1437 + Q_CAT:1216, and
+  qspacecreate requires a device with Q_CAT:1428 + Q_CAT:1295 when none
+  exists (all pinned on 12.2.2 shapes; their unittests/test_tps_api.py
+  passes against fuxedo)
 - tpcall() no longer forwards TPNOBLOCK into its internal reply wait:
   the flag governs request queueing only, and a queued call still
   blocks for its reply, so .TMIB calls made with

@@ -28,7 +28,7 @@ def test_boot_mode_and_readonly_gating():
     # board and ungates the session
     proc = run(["tmadmin"], input="psr\nboot -y\npsr\nquit\n",
                env=env, cwd=dir)
-    assert "No bulletin board exists. Entering boot mode." in proc.stdout
+    assert "No bulletin board exists. Entering boot mode." in proc.stderr
     assert "psr: invalid command" in proc.stderr
     assert "Attaching to active bulletin board." in proc.stdout
     assert "Prog Name" in proc.stdout  # the second psr answers

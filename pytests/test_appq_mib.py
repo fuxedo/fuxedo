@@ -67,9 +67,10 @@ def test_appq_mib():
         device = str(dir / "QUE")
 
         # one session: qopen state lives only within a qmadmin process
-        qmadmin(device, """qspacecreate QS1 4445 200 12 7 5 11 errq n 16
+        qmadmin(device, """crdl "{}" 0 2000
+qspacecreate QS1 4445 200 12 7 5 11 errq n 16
 qopen QS1
-qcreate JOBS fifo none 2 30 100% 0% -""")
+qcreate JOBS fifo none 2 30 100% 0% -""".format(device))
 
         os.environ["QMCONFIG"] = device
         t.tpenqueue("QS1", "JOBS", t.TPQCTL(), "run-now")
