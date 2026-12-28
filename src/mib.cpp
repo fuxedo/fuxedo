@@ -28,6 +28,17 @@
 
 #include "fs.h"
 
+// The board lock semaphore is keyed like the board itself, not
+// IPC_PRIVATE: a domain killed without tmipcrm leaves it behind, and a
+// bare id recycled by the kernel is indistinguishable from a live one,
+// so cleaning up by id races. A key derived from the board key is owned
+// deterministically; semforce validates and replaces the leftover, so
+// one array stops leaking per killed-and-recycled board (SEMMNI is a
+// small, fixed pool)
+static key_t mainsem_key(uint32_t ipckey) {
+  return static_cast<key_t>(ipckey) ^ 0x53454d4d /* 'SEMM' */;
+}
+
 void mib::validate() {
   if (strlen(mach().tlogdevice) > 0) {
     if (!fs::is_directory(mach().tlogdevice)) {
@@ -841,7 +852,7 @@ mib::mib(const fux::cfg::domain &domain) : cfg_(domain) {
       if (mem_->state_pid.compare_exchange_strong(
               snap, mibmem::in_progress(getpid()),
               std::memory_order_acq_rel)) {
-        mem_->mainsem = fux::ipc::seminit(IPC_PRIVATE, 1);
+        mem_->mainsem = fux::ipc::semforce(mainsem_key(cfg_.ipckey), 1);
         memcpy(mem_->conf.magic, TUXCONFIG_MAGIC, sizeof(mem_->conf.magic));
         mem_->conf.hdr_size = sizeof(mem_->conf);
         mem_->conf.version = TUXCONFIG_VERSION;
@@ -867,7 +878,7 @@ mib::mib(const fux::cfg::domain &domain) : cfg_(domain) {
               std::memory_order_acq_rel)) {
         userlog("Previous bulletin board initializer died, taking over pid=%d",
                 getpid());
-        mem_->mainsem = fux::ipc::seminit(IPC_PRIVATE, 1);
+        mem_->mainsem = fux::ipc::semforce(mainsem_key(cfg_.ipckey), 1);
         memcpy(mem_->conf.magic, TUXCONFIG_MAGIC, sizeof(mem_->conf.magic));
         mem_->conf.hdr_size = sizeof(mem_->conf);
         mem_->conf.version = TUXCONFIG_VERSION;

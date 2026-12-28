@@ -83,6 +83,52 @@ int seminit(key_t key, int nsems) {
   return semid;
 }
 
+int semforce(key_t key, int nsems) {
+  for (;;) {
+    int semid = semget(key, nsems, IPC_CREAT | IPC_EXCL | 0666);
+
+    if (semid >= 0) { /* we got it first */
+      struct sembuf sb;
+      sb.sem_op = 1;
+      sb.sem_flg = 0;
+
+      for (sb.sem_num = 0; sb.sem_num < nsems; sb.sem_num++) {
+        if (semop(semid, &sb, 1) == -1) {
+          auto e = errno;
+          semctl(semid, 0, IPC_RMID);
+          throw std::system_error(e, std::generic_category(),
+                                  "Semaphore creation/init failed");
+        }
+      }
+      return semid;
+    }
+
+    if (errno != EEXIST) {
+      throw std::system_error(errno, std::generic_category(),
+                              "Semaphore creation failed");
+    }
+
+    // a leftover from a killed predecessor at a key we own; validate
+    // shape and ownership, then drop it and loop to create fresh
+    int stale = semget(key, nsems, 0);
+    if (stale == -1) {
+      continue; /* raced with another cleaner */
+    }
+    union semun arg;
+    struct semid_ds ds = {};
+    arg.buf = &ds;
+    if (semctl(stale, 0, IPC_STAT, arg) == -1) {
+      continue; /* vanished mid-check */
+    }
+    if (ds.sem_nsems != static_cast<unsigned int>(nsems) ||
+        ds.sem_perm.uid != geteuid()) {
+      throw std::system_error(EPERM, std::system_category(),
+                              "Semaphore key held by a foreign set");
+    }
+    semctl(stale, 0, IPC_RMID);
+  }
+}
+
 static void semop(int semid, struct sembuf sop) {
   if (semop(semid, &sop, 1) == -1) {
     throw std::system_error(errno, std::generic_category(),

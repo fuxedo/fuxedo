@@ -24,6 +24,11 @@ namespace fux {
 namespace ipc {
 
 int seminit(key_t key, int nsems);
+// Creates a fresh semaphore set at key, replacing a leftover first.
+// Only for keys fuxedo owns deterministically (derived from the board
+// key): a leftover can then only be a killed predecessor's, never a
+// recycled foreign id, so removing it is safe
+int semforce(key_t key, int nsems);
 void semlock(int semid, int num);
 void semunlock(int semid, int num);
 void semrm(int semid);

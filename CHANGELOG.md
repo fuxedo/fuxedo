@@ -42,6 +42,13 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- the bulletin board lock semaphore no longer leaks one array per
+  killed or recycled domain: it is keyed like the board (derived from
+  IPCKEY) instead of IPC_PRIVATE, and board creation validates and
+  replaces a leftover at that key, so a domain reusing a key cleans up
+  after a killed predecessor. On a shared machine enough killed
+  domains exhausted the kernel SEMMNI pool and boots began failing
+  with "Semaphore creation failed: No space left on device"
 - tests/compat/fuzz models the export's 32-bit narrowing of longs
   value-wise, not by copying the first four bytes of the native
   representation (the high half on 64-bit big-endian): on AIX every
