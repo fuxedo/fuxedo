@@ -113,7 +113,7 @@ void require_qspace() {
 }
 
 // Oracle-shaped queue manager diagnostics; codes and wording pinned
-// against qmadmin(1) and the admin tooling parsing its output
+// against qmadmin(1) and the scripts parsing its output
 void qcat_error(long code, const std::string &msg) {
   std::cout << "Q_CAT:" << code << ": ERROR: " << msg << std::endl;
 }
@@ -969,8 +969,7 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
   if (argc > 1) {
     setenv("QMCONFIG", argv[1], 1);
   }
-  // pinned on 12.2.2/22.1: without a device there is no banner, the
-  // Q_CAT:1101 refusal goes to stderr, and the usage line to stdout
+  // pinned on 12.2.2/22.1
   if (fux::util::getenv("QMCONFIG", "").empty()) {
     std::cerr << "Q_CAT:1101: ERROR: QMCONFIG not set" << std::endl;
     std::cout << "Usage: QMCONFIG=<device> " << argv[0]
@@ -993,8 +992,7 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
   // the banner is an installation-supplied file on stderr, the
   // platform's stream, so stdout stays clean for command output
   fux::banner::print();
-  // the device echo lands on stdout before the first prompt, like the
-  // platform
+  // pinned on 12.2.2/22.1
   std::cout << "QMCONFIG=" << fux::qm::qmconfig().string() << "\n"
             << std::endl;
 

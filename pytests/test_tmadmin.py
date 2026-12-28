@@ -139,10 +139,9 @@ def test_crdl_quoted_device():
 
 
 def test_banner_file_stderr():
-    # an installation-supplied $TUXDIR/udataobj/banner.txt is printed
-    # to stderr, the platform's banner stream, and a missing file
-    # prints nothing - so a site can drop in the banner its tooling
-    # recognizes and stdout stays clean either way
+    # an installation-supplied $TUXDIR/udataobj/banner.txt goes to
+    # stderr, the platform's banner stream; a missing file prints
+    # nothing
     if not is_fuxedo():
         print("skipping banner file pin on this platform")
         return

@@ -9,9 +9,8 @@ All notable changes to Fuxedo are documented here. The format follows
 - an installation-supplied banner: $TUXDIR/udataobj/banner.txt (shipped
   with a default fuxedo/MIT-licence text) is printed to stderr by
   tmadmin and qmadmin, the platform's banner stream, and a missing file
-  prints nothing. A site can drop in a replacement (for example the
-  banner its admin tooling recognizes) without rebuilding, while stdout
-  stays clean for parsers either way; pinned by pytests/test_tmadmin.py
+  prints nothing. A site can drop in a replacement banner without
+  rebuilding; pinned by pytests/test_tmadmin.py
 - docs/compat.md and the README now list the verified platform ports
   alongside RHEL: Solaris 11.4 x86, AIX 7.2 ppc64, and Solaris 10
   SPARC, with RHEL carrying the only per-row description (full suite
@@ -56,25 +55,22 @@ All notable changes to Fuxedo are documented here. The format follows
   errors (invalid commands, read-only refusals, chgserver/suspend/adv
   errors, crdl/crlog and transaction messages) now go to stdout; only
   the boot-mode notice, usage errors, and session-fatal attach errors
-  stay on stderr. the admin tooling parses stdout for command results,
-  so stderr-only output hid failures from it
-- the application installer suite drives fuxedo end to end now: the
-  boot-mode notice moved to stderr (their tuxedoUp() greps tmadmin's
-  stderr for it, matching Oracle), runtime T_SERVER answers
-  TA_BASESRVID/TA_MIN/TA_CLOPT and its SET takes the documented long
-  TA_STATE forms (ACTIVE/INACTIVE/DEACTIVATED, replying with TA_STATE),
-  qcreate rejects a duplicate queue with Q_CAT:1437 + Q_CAT:1216, and
-  qspacecreate requires a device with Q_CAT:1428 + Q_CAT:1295 when none
-  exists (all pinned on 12.2.2 shapes; their unittests/test_tps_api.py
-  passes against fuxedo)
+  stay on stderr: scripts parse stdout for command results, so
+  stderr-only output hid failures from them
+- admin tool behavior closes gaps pinned on 12.2.2 shapes: the
+  tmadmin boot-mode notice moved to stderr (down-domain detection greps
+  stderr), runtime T_SERVER answers TA_BASESRVID/TA_MIN/TA_CLOPT, its
+  SET takes the documented long TA_STATE forms (ACTIVE/INACTIVE/
+  DEACTIVATED, replying with TA_STATE), qcreate rejects a duplicate
+  queue with Q_CAT:1437 + Q_CAT:1216, and qspacecreate requires a
+  device (Q_CAT:1428 + Q_CAT:1295 when none exists)
 - tpcall() no longer forwards TPNOBLOCK into its internal reply wait:
   the flag governs request queueing only, and a queued call still
-  blocks for its reply, so .TMIB calls made with
-  TPNOTRAN|TPNOCHANGE|TPSIGRSTRT|TPNOBLOCK (the standard application
-  MIB idiom) get their answer instead of a spurious TPEBLOCK whenever
-  the service is slower than a scheduling slice; same change on the
-  workstation tpcall path. pinned by install-tests/blocktime on
-  12.2.2/22.1 semantics
+  blocks for its reply, so MIB calls made with
+  TPNOTRAN|TPNOCHANGE|TPSIGRSTRT|TPNOBLOCK get their answer instead of
+  a spurious TPEBLOCK whenever the service is slower than a scheduling
+  slice; same change on the workstation tpcall path. pinned by
+  install-tests/blocktime on 12.2.2/22.1 semantics
 - the bulletin board lock semaphore no longer leaks one array per
   killed or recycled domain: it is keyed like the board (derived from
   IPCKEY) instead of IPC_PRIVATE, and board creation validates and

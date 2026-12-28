@@ -81,10 +81,8 @@ inline std::string getenv(const char *name, const char *defval) {
 }  // namespace fux::util
 
 namespace fux::banner {
-// Prints $TUXDIR/udataobj/banner.txt to stderr when it exists,
-// nothing otherwise: an installation can drop in a replacement to
-// match a banner its tooling recognizes, and a missing file stays
-// silent, like the platform's compiled-in banner shape
+// prints $TUXDIR/udataobj/banner.txt to stderr; silent when the file
+// is missing. Sites can replace the file with their own banner.
 void print();
 }  // namespace fux::banner
 

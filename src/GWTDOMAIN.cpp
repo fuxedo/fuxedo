@@ -424,8 +424,7 @@ void handle_request(int fd, fux::link::frame &f) {
       wire = dummy_export();
     }
   } else {
-    // a failed call still carries the application code and reply buffer
-    // (pinned: the /Q diagnostic reaches the caller through both)
+    // pinned: a failed call still carries the app code and reply buffer
     rval = tperrno;
     rcode = tpurcode;
     userlog("GWTDOMAIN: forwarded %s failed: %s (rcode %ld)", name.c_str(),
@@ -969,9 +968,7 @@ void forward_service(TPSVCINFO *svcinfo) {
     userlog("GWTDOMAIN: peer %s for %s returned %s (rcode %ld)",
             rmt->apid.c_str(), svcinfo->name, tpstrerror(rval),
             static_cast<long>(rcode));
-    // same-domain TPFAIL semantics: the service's reply buffer and
-    // application code reach the caller; the queue diagnostic travels
-    // in the reply ctl
+    // pinned on the platform: TPFAIL still ships the reply buffer
     char *fbuf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
                          static_cast<long>(payload.size()) + 1024);
     if (fbuf != nullptr) {

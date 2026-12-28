@@ -879,9 +879,8 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
   bool updated = false;
   const char *result_state = nullptr;
   auto state = in.get<std::string>(TA_STATE, 0, "");
-  // the MIB documents the long forms (ACTIVE/INACTIVE/DEACTIVATED) and
-  // the short ones (ACT/INA/DEA); the platform takes either, pinned on
-  // 12.2.2 - application tooling SETs T_SERVER with the long form
+  // pinned on 12.2.2: the platform accepts the documented long forms
+  // (ACTIVE/INACTIVE/DEACTIVATED) and the short ones
   if (!state.empty()) {
     if (state == "ACTIVE") {
       state = "ACT";

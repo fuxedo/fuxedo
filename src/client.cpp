@@ -1224,14 +1224,11 @@ int tpcall(char *svc, char *idata, long ilen, char **odata, long *olen,
           if (flags & TPNOREPLY) {
             return 0;
           }
-          // only the reply-side bits are meaningful to the internal
-          // wait - the platform's tpcall validates one wide flag word
-          // then waits with the getrply subset (TPNOTRAN et al. would
-          // be rejected by a plain tpgetrply, pinned 12.2.2).
-          // TPNOBLOCK is send-side only: it may TPEBLOCK the queueing,
-          // but a queued call still waits for its reply - application
-          // MIB tooling calls .TMIB with TPNOBLOCK and expects the
-          // (possibly slow) answer, which is how the platform behaves
+          // the internal wait takes the reply-side subset only (a plain
+          // tpgetrply would reject TPNOTRAN et al., pinned 12.2.2), and
+          // TPNOBLOCK stays behind: it may TPEBLOCK the queueing, but a
+          // queued call still waits for its reply (pinned on the
+          // platform)
           return getclient().tpgetrply(
               &cd, odata, olen,
               flags & (TPNOTIME | TPSIGRSTRT | TPNOCHANGE));

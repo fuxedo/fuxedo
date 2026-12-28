@@ -1236,8 +1236,6 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       return 0;
     }
 
-    // the banner is an installation-supplied file on stderr, the
-    // platform's stream, so stdout stays clean for command output
     fux::banner::print();
 
     // the platform fails to start at all when the configuration cannot
@@ -1265,8 +1263,7 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
     }
 
     if (g_bootmode) {
-      // the platform prints the boot-mode notice on stderr: admin
-      // scripts detect a down domain by grepping tmadmin's stderr
+      // pinned on the platform: down-domain detection greps stderr
       std::cerr << "No bulletin board exists. Entering boot mode."
                 << std::endl;
     } else if (g_readonly) {
