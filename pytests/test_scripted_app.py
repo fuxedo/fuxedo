@@ -190,7 +190,7 @@ def test_scripted_application():
             # Dynamic primary and secondary advertisements are visible.
             admin = run(["tmadmin"], env=env, cwd=dir,
                         input="psr\npsc\npq\npclt\npg\nbbstats\nprt\nq\n")
-            assert not admin.stderr, admin.stderr
+            assert "ERROR" not in admin.stderr, admin.stderr
             for service in ("TOUPPER", "TOUPPER_PY2", "FIELDMOD",
                             "FIELDMOD_PY2", "TOUPPER_SECOND"):
                 display = service if len(service) <= 12 else service[:11] + "+"

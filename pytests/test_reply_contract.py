@@ -149,7 +149,7 @@ def test_reply_contract():
             except t.XatmiException as e:
                 assert e.code == t.TPENOENT, e.code
             proc = tou.tmadmin(env, "adv -g G1 -i 1 LATENT", dir)
-            assert "LATENT" in proc.stderr
+            assert "LATENT" in proc.stdout
             try:
                 t.tpcall("LATENT", b"hi")
                 raise AssertionError("LATENT must stay invisible")
