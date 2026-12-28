@@ -39,6 +39,10 @@ All notable changes to Fuxedo are documented here. The format follows
   TPEVSERVICE delivery invokes the named service through a tpcall.
 
 ### Fixed
+- pytests/test_gwtdomain.py sets BLOCKTIME=60 on its
+  DM_LOCAL_DOMAINS entries: the gateway forward's 6-second default
+  (the platform default) turned a slow CI runner's cross-domain
+  transactional enqueue into a timeout that surfaced as TPESVCFAIL
 - tests/compat/fuzz builds on platforms where plain char is unsigned
   (AIX): a bare -1 in the boundary-value table narrows in braced init
   under -Werror; written as (char)-1
@@ -1312,3 +1316,4 @@ All notable changes to Fuxedo are documented here. The format follows
 
 - First public patch release: ATMI core, FML32/VIEW32, transactions
   with a folder TLOG, tmadmin/tmloadcf/tmboot toolchain.
+
