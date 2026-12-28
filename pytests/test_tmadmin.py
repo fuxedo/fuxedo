@@ -138,6 +138,29 @@ def test_crdl_quoted_device():
     queues.stop_domain()
 
 
+def test_banner_file_stderr():
+    # an installation-supplied $TUXDIR/udataobj/banner.txt is printed
+    # to stderr, the platform's banner stream, and a missing file
+    # prints nothing - so a site can drop in the banner its tooling
+    # recognizes and stdout stays clean either way
+    if not is_fuxedo():
+        print("skipping banner file pin on this platform")
+        return
+    state = queues.domain()
+    env, dir = state["env"], state["dir"]
+    fake_tuxdir = dir / "fake-tuxdir"
+    (fake_tuxdir / "udataobj").mkdir(parents=True)
+    proc = run(["tmadmin", "-r"], input="q\n",
+               env={**env, "TUXDIR": str(fake_tuxdir)}, cwd=dir)
+    assert proc.stderr == "", proc.stderr
+    (fake_tuxdir / "udataobj" / "banner.txt").write_text(
+        "custom installation banner\n")
+    proc = run(["tmadmin", "-r"], input="q\n",
+               env={**env, "TUXDIR": str(fake_tuxdir)}, cwd=dir)
+    assert proc.stderr == "custom installation banner\n", proc.stderr
+    queues.stop_domain()
+
+
 def test_transaction_resolution():
     if not is_fuxedo():
         print("skipping prepared transaction administration on this platform")

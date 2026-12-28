@@ -159,3 +159,17 @@ std::vector<std::string> split_clopt(const std::string &clopt) {
   }
   return tokens;
 }
+
+namespace fux::banner {
+void print() {
+  auto tuxdir = fux::util::getenv("TUXDIR", "");
+  if (tuxdir.empty()) {
+    return;
+  }
+  std::ifstream in(tuxdir + "/udataobj/banner.txt");
+  if (!in) {
+    return;
+  }
+  std::cerr << in.rdbuf();
+}
+}  // namespace fux::banner

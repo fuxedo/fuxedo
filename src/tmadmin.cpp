@@ -1236,6 +1236,10 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       return 0;
     }
 
+    // the banner is an installation-supplied file on stderr, the
+    // platform's stream, so stdout stays clean for command output
+    fux::banner::print();
+
     // the platform fails to start at all when the configuration cannot
     // be opened or the bulletin board cannot be attached; interactive
     // command errors after a good attach keep the session alive

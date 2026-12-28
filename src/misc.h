@@ -80,6 +80,14 @@ inline std::string getenv(const char *name, const char *defval) {
 }
 }  // namespace fux::util
 
+namespace fux::banner {
+// Prints $TUXDIR/udataobj/banner.txt to stderr when it exists,
+// nothing otherwise: an installation can drop in a replacement to
+// match a banner its tooling recognizes, and a missing file stays
+// silent, like the platform's compiled-in banner shape
+void print();
+}  // namespace fux::banner
+
 namespace fux {
 // Global Transaction Table ID
 typedef uint16_t gttid;

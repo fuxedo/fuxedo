@@ -982,7 +982,9 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
     return -1;
   }
 
-  std::cout << "qmadmin - fuxedo queue administration" << std::endl;
+  // the banner is an installation-supplied file on stderr, the
+  // platform's stream, so stdout stays clean for command output
+  fux::banner::print();
 
   std::string line;
   for (;;) {

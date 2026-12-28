@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- an installation-supplied banner: $TUXDIR/udataobj/banner.txt (shipped
+  with a default fuxedo/MIT-licence text) is printed to stderr by
+  tmadmin and qmadmin, the platform's banner stream, and a missing file
+  prints nothing. A site can drop in a replacement (for example the
+  banner its admin tooling recognizes) without rebuilding, while stdout
+  stays clean for parsers either way; pinned by pytests/test_tmadmin.py
 - docs/compat.md and the README now list the verified platform ports
   alongside RHEL: Solaris 11.4 x86, AIX 7.2 ppc64, and Solaris 10
   SPARC, with RHEL carrying the only per-row description (full suite
