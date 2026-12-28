@@ -46,7 +46,7 @@ tests detect the generation at runtime and pin both.
 | `install-tests/restart` | Server respawn races, shutdown semantics |
 | `install-tests/blocktime` | Blocking timeout behavior; TPNOBLOCK on `tpcall` is send-side only (a queued call still waits out its reply, pinned on 12.2.2/22.1) |
 | `install-tests/eventbr` | Event broker: subscriptions, .SysServer* events, wildcard expressions, service delivery |
-| `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI; duplicate qcreate fails (Q_CAT:1437 + Q_CAT:1216), qspacecreate requires a device (Q_CAT:1428 + Q_CAT:1295), pinned on 12.2.2 |
+| `install-tests/qm`, `tests/impl/qm`, `qmadmin` | Persistent queues, qmadmin CLI; duplicate qcreate fails (Q_CAT:1437 + Q_CAT:1216), qspacecreate requires a device (Q_CAT:1428 + Q_CAT:1295), the QMCONFIG device echoes on stdout and a missing device answers Q_CAT:1101 on stderr plus usage on stdout, pinned on 12.2.2/22.1 |
 | `pytests/test_gwtdomain.py` | Two-domain GWTDOMAIN links: cross-domain transactions (commit/abort, in-doubt recovery via DMTLOG), /Q across domains, and queue failures reaching the caller as TPEDIAGNOSTIC + `ctl.diagnostic` (the QME code) rather than a bare TPESVCFAIL |
 | `install-tests/tmadmin` | psr/psc administration output; session modes: boot mode (no board: banner on stderr, gated command set, boot-from-session attaches and ungates) and read-only mode (cannot-become-administrator notice, mutations refused, tables still answer); the stream split matches the platform - command output and errors on stdout; only the boot notice, the installation-supplied udataobj/banner.txt, and usage/fatal errors go to stderr |
 

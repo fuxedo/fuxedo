@@ -48,6 +48,10 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- qmadmin matches the platform's startup shape (pinned on 12.2.2 and
+  22.1): the device echoes as QMCONFIG=<device> on stdout before the
+  first prompt, and a missing device answers Q_CAT:1101 on stderr plus
+  the usage line on stdout with no banner
 - tmadmin matches the platform's stream split: all command output and
   errors (invalid commands, read-only refusals, chgserver/suspend/adv
   errors, crdl/crlog and transaction messages) now go to stdout; only

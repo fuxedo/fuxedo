@@ -69,6 +69,7 @@ def test_queue_lifecycle():
         assert (dir / "qdevice" / "QS1" / "Q1" / ".meta").exists()
         proc = qmadmin(dir, "qopen QS1\nqset Q1\nqinfo\nqlist\nq\n")
         assert output_lines(proc) == [
+            f"QMCONFIG={dir / 'qdevice'}",
             "Queue set to Q1",
             "Queue Q1: 0 Persistent Messages using 0 pages.",
             "                      0 Nonpersistent Messages using 0 bytes.",
@@ -93,6 +94,7 @@ def test_device_list_persists_across_sessions():
         qmadmin(dir, f"crdl {dir / 'qdevice'} 0 2000\nq\n")
         proc = qmadmin(dir, "lidl\nq\n")
         assert output_lines(proc) == [
+            f"QMCONFIG={dir / 'qdevice'}",
             "device 0:",
             f"        name: {dir / 'qdevice'}",
             "        start: 0",

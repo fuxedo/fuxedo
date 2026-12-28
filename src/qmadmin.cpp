@@ -969,6 +969,14 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
   if (argc > 1) {
     setenv("QMCONFIG", argv[1], 1);
   }
+  // pinned on 12.2.2/22.1: without a device there is no banner, the
+  // Q_CAT:1101 refusal goes to stderr, and the usage line to stdout
+  if (fux::util::getenv("QMCONFIG", "").empty()) {
+    std::cerr << "Q_CAT:1101: ERROR: QMCONFIG not set" << std::endl;
+    std::cout << "Usage: QMCONFIG=<device> " << argv[0]
+              << "   or  " << argv[0] << " <device>" << std::endl;
+    return -1;
+  }
   try {
     auto config = fux::qm::qmconfig();
     auto device_meta = config / ".device";
@@ -985,6 +993,10 @@ extern "C" int _qmadmin_main(int argc, char *argv[]) {
   // the banner is an installation-supplied file on stderr, the
   // platform's stream, so stdout stays clean for command output
   fux::banner::print();
+  // the device echo lands on stdout before the first prompt, like the
+  // platform
+  std::cout << "QMCONFIG=" << fux::qm::qmconfig().string() << "\n"
+            << std::endl;
 
   std::string line;
   for (;;) {
