@@ -1,0 +1,3 @@
+Fuxedo messages are built in English; there are no message catalogs to
+select. This directory exists so admin tooling that probes for the
+platform's locale fallback ($TUXDIR/locale/C) finds it and stays quiet.

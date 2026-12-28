@@ -429,6 +429,8 @@ nodist_jolt_DATA = $(JOLT_JAR)
 endif
 
 udataobjdir = $(prefix)/udataobj
+fuxlocaledir = $(prefix)/locale/C
+fuxlocale_DATA = locale/C/README
 udataobj_DATA = RM include/tpadm udataobj/Usysfl32 udataobj/Usysflds udataobj/evt_mib udataobj/banner.txt
 nodist_udataobj_DATA = udataobj/buildlibs
 
@@ -645,6 +647,7 @@ dist-hook:
 EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check_runtime.py \
 	fux.env.in udataobj/buildlibs.in udataobj/Usysfl32 udataobj/Usysflds udataobj/evt_mib udataobj/banner.txt RM \
 	docs/api/gen.py docs/api/api.css docs/api/index.html docs/jolt/index.html \
+	locale/C/README \
 	docs/api/examples/Makefile docs/api/examples/run.sh \
 	docs/api/examples/ubbconfig.in docs/api/examples/apisvr.c \
 	docs/api/examples/advsvr.c docs/api/examples/tpcall.c \

@@ -9,6 +9,10 @@ All notable changes to Fuxedo are documented here. The format follows
 - the evt_mib field table is shipped in udataobj so clients that list
   it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event
   payload fields by name
+- a minimal $TUXDIR/locale/C (README only): fuxedo messages are built
+  in English, and the directory exists so admin tooling that probes for
+  the platform's locale fallback finds it instead of printing a
+  not-found warning
 
 ### Fixed
 - TM_MIB runtime views used by third-party status tooling: T_SERVER GET
