@@ -120,6 +120,40 @@ def test_runtime_filter_keys():
                 check_key("T_CLIENT", client, key)
         finally:
             run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+            # detach the in-process client so a later test in this
+            # process can attach to a fresh board
+            try:
+                t.tpterm()
+            except t.XatmiException:
+                pass
+
+
+def test_serverctxt_and_currservice():
+    # pinned on a booted 12.2.2 domain: T_SERVERCTXT lists only
+    # multithreaded servers (all fuxedo servers are single-context, so
+    # the class answers zero rows), and T_SERVER reports TA_CURRSERVICE
+    # only with MIB_LOCAL - without the flag the field is omitted
+    with scratch("mib-serverctxt-live") as dir:
+        env = boot_domain(dir)
+        try:
+            plain = mib_get("T_SERVER")
+            assert occurs(plain) >= 2, plain
+            assert "TA_CURRSERVICE" not in plain
+
+            local = mib_get("T_SERVER", TA_FLAGS=t.MIB_LOCAL)
+            assert occurs(local) == occurs(plain)
+            assert "TA_CURRSERVICE" in local
+            assert all(isinstance(v, str) for v in local["TA_CURRSERVICE"])
+
+            ctxt = mib_get("T_SERVERCTXT")
+            assert ctxt["TA_ERROR"] == [0], ctxt
+            assert occurs(ctxt) == 0, ctxt
+        finally:
+            run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+            try:
+                t.tpterm()
+            except t.XatmiException:
+                pass
 
 
 def records(page):

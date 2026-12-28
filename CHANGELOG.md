@@ -13,7 +13,8 @@ All notable changes to Fuxedo are documented here. The format follows
   "Unsupported TA_CLASS" - only multithreaded servers appear in that
   class, one row per active dispatch context with TA_CURRSERVICE
   showing the in-flight service, so an all-single-context domain reads
-  zero rows
+  zero rows; T_SERVER GET now reports TA_CURRSERVICE only with
+  MIB_LOCAL, matching the platform's field gating
 
 ## [1.0.23] - 2026-12-28
 

@@ -795,6 +795,9 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   // asks for the local view, which is the only view there is
   auto flags = in.get<long>(TA_FLAGS, 0, 0L);
   bool self_only = (flags & MIB_SELF) != 0 && selfpid != 0;
+  // TA_CURRSERVICE answers only with MIB_LOCAL; without the flag the
+  // platform omits the field from T_SERVER (pinned on 12.2.2)
+  bool local = (flags & MIB_LOCAL) != 0;
 
   FLDOCC32 oc = 0;
   for (size_t i = 0; i < servers.length(); i++) {
@@ -844,7 +847,9 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     out.put(TA_NUMTRAN, oc, s.numtran);
     out.put(TA_NUMTRANABT, oc, s.numtranabt);
     out.put(TA_NUMTRANCMT, oc, s.numtrancmt);
-    out.put(TA_CURRSERVICE, oc, s.currservice);
+    if (local) {
+      out.put(TA_CURRSERVICE, oc, s.currservice);
+    }
     out.put(TA_TOTREQC, oc, s.numreq);
     oc++;
   }
