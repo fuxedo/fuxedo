@@ -29,7 +29,7 @@ def test_boot_mode_and_readonly_gating():
     proc = run(["tmadmin"], input="psr\nboot -y\npsr\nquit\n",
                env=env, cwd=dir)
     assert "No bulletin board exists. Entering boot mode." in proc.stderr
-    assert "psr: invalid command" in proc.stderr
+    assert "psr: invalid command" in proc.stdout
     assert "Attaching to active bulletin board." in proc.stdout
     assert "Prog Name" in proc.stdout  # the second psr answers
 
@@ -39,8 +39,8 @@ def test_boot_mode_and_readonly_gating():
                env=env, cwd=dir)
     assert ("tmadmin: cannot become administrator, limited to "
             "read-only commands") in proc.stdout
-    assert "boot: not allowed in read-only mode" in proc.stderr
-    assert "shutdown: not allowed in read-only mode" in proc.stderr
+    assert "boot: not allowed in read-only mode" in proc.stdout
+    assert "shutdown: not allowed in read-only mode" in proc.stdout
     run(["pgrep", "-x", "BBL"], expect=0)
     queues.stop_domain()
 

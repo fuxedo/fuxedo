@@ -42,6 +42,12 @@ All notable changes to Fuxedo are documented here. The format follows
   failed run leaves a post-mortem instead of nothing
 
 ### Fixed
+- tmadmin matches the platform's stream split: all command output and
+  errors (invalid commands, read-only refusals, chgserver/suspend/adv
+  errors, crdl/crlog and transaction messages) now go to stdout; only
+  the boot-mode notice, usage errors, and session-fatal attach errors
+  stay on stderr. the admin tooling parses stdout for command results,
+  so stderr-only output hid failures from it
 - the application installer suite drives fuxedo end to end now: the
   boot-mode notice moved to stderr (their tuxedoUp() greps tmadmin's
   stderr for it, matching Oracle), runtime T_SERVER answers

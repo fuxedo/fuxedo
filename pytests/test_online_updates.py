@@ -168,9 +168,9 @@ def test_online_updates():
 
             # --- unknown targets fail ---
             proc = tmadmin(env, "suspend -g G1 -i 99", dir)
-            assert "no such server" in proc.stderr
+            assert "no such server" in proc.stdout
             proc = tmadmin(env, "adv -g G1 -i 1 NOSUCHSVC", dir)
-            assert "NOSUCHSVC" in proc.stderr
+            assert "NOSUCHSVC" in proc.stdout
 
             # --- MIB SET from a client is TPEPROTO while running ---
             try:
@@ -195,7 +195,7 @@ def test_online_updates():
                        env=env, cwd=dir)
             assert "cannot become administrator" in proc.stdout
             assert "Prog Name" in proc.stdout  # psr still works
-            assert "not allowed in read-only mode" in proc.stderr
+            assert "not allowed in read-only mode" in proc.stdout
             assert call("ECHO") == t.TPENOENT  # resume was refused
 
             # --- crdl/crlog as interactive commands ---
@@ -205,7 +205,7 @@ def test_online_updates():
             proc = tmadmin(env, "crlog -m tuxapp", dir)
             assert "TLOG" in proc.stdout
             proc = tmadmin(env, "crlog -m NOPE", dir)
-            assert "not found" in proc.stderr
+            assert "not found" in proc.stdout
 
             # --- runtime changes are temporary: gone after a reboot ---
             tmadmin(env, "unadv -g G1 -i 1 ECHO", dir)

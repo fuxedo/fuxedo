@@ -250,7 +250,7 @@ static size_t find_target_server(mib &m, const target_opts &t) {
 static void do_advertise(const std::string &args, bool advertise) {
   target_opts t = parse_targets(args);
   if (t.positional.empty()) {
-    std::cerr << (advertise ? "adv" : "unadv") << ": service name required"
+    std::cout << (advertise ? "adv" : "unadv") << ": service name required"
               << std::endl;
     return;
   }
@@ -258,14 +258,14 @@ static void do_advertise(const std::string &args, bool advertise) {
   size_t srv = find_target_server(m, t);
   auto &server = m.servers().at(srv);
   if (server.state != state_t::ACTive || !alive(server.pid)) {
-    std::cerr << (advertise ? "adv" : "unadv")
+    std::cout << (advertise ? "adv" : "unadv")
               << ": server is not active" << std::endl;
     return;
   }
   size_t flipped =
       m.set_service_advertised(t.positional[0], srv, advertise);
   if (flipped == 0) {
-    std::cerr << (advertise ? "adv" : "unadv") << ": service "
+    std::cout << (advertise ? "adv" : "unadv") << ": service "
               << t.positional[0] << " not known on this server" << std::endl;
     return;
   }
@@ -278,7 +278,7 @@ static void do_advertise(const std::string &args, bool advertise) {
 static void do_chgserver(const std::string &args) {
   target_opts t = parse_targets(args);
   if (t.grpname.empty() || t.srvid == -1) {
-    std::cerr << "chgserver: -g group and -i srvid are required"
+    std::cout << "chgserver: -g group and -i srvid are required"
               << std::endl;
     return;
   }
@@ -286,7 +286,7 @@ static void do_chgserver(const std::string &args) {
   size_t srv = find_target_server(m, t);
   auto &server = m.servers().at(srv);
   if (server.state != state_t::ACTive || !alive(server.pid)) {
-    std::cerr << "chgserver: server is not active" << std::endl;
+    std::cout << "chgserver: server is not active" << std::endl;
     return;
   }
   bool changed = false;
@@ -297,7 +297,7 @@ static void do_chgserver(const std::string &args) {
       if (key == "MAXGEN") {
         auto v = std::stoul(kv.second);
         if (v == 0 || v > 255) {
-          std::cerr << "chgserver: MAXGEN must be 1..255" << std::endl;
+          std::cout << "chgserver: MAXGEN must be 1..255" << std::endl;
           continue;
         }
         server.maxgen = static_cast<uint16_t>(v);
@@ -308,7 +308,7 @@ static void do_chgserver(const std::string &args) {
         std::transform(v.begin(), v.end(), v.begin(), ::toupper);
         server.restart = (v == "Y" || v == "YES");
       } else {
-        std::cerr << "chgserver: unknown field " << kv.first
+        std::cout << "chgserver: unknown field " << kv.first
                   << " (MAXGEN, GRACE, RESTART)" << std::endl;
         continue;
       }
@@ -317,7 +317,7 @@ static void do_chgserver(const std::string &args) {
               server.srvid, key.c_str(), kv.second.c_str());
       std::cout << "\t" << key << " = " << kv.second << std::endl;
     } catch (const std::exception &e) {
-      std::cerr << "chgserver: " << kv.first << ": " << e.what()
+      std::cout << "chgserver: " << kv.first << ": " << e.what()
                 << std::endl;
     }
   }
@@ -330,7 +330,7 @@ static void do_suspend(const std::string &args, bool suspend) {
   size_t srv = find_target_server(m, t);
   auto &server = m.servers().at(srv);
   if (server.state != state_t::ACTive || !alive(server.pid)) {
-    std::cerr << (suspend ? "suspend" : "resume") << ": no such server"
+    std::cout << (suspend ? "suspend" : "resume") << ": no such server"
               << std::endl;
     return;
   }
@@ -631,7 +631,7 @@ static void do_crdl(const std::string &args) {
     }
   }
   if (device.empty()) {
-    std::cerr << "crdl: -z device is required" << std::endl;
+    std::cout << "crdl: -z device is required" << std::endl;
     return;
   }
   fux::tlog::log::create(device, 0, blocks);
@@ -650,12 +650,12 @@ static void do_crlog(const std::string &args) {
   }
   mib &m = getmib();
   if (!lmid.empty() && lmid != m.mach().lmid) {
-    std::cerr << "crlog: machine " << lmid << " not found" << std::endl;
+    std::cout << "crlog: machine " << lmid << " not found" << std::endl;
     return;
   }
   std::string device = m.mach().tlogdevice;
   if (device.empty()) {
-    std::cerr << "crlog: TLOGDEVICE is not configured" << std::endl;
+    std::cout << "crlog: TLOGDEVICE is not configured" << std::endl;
     return;
   }
   std::error_code ec;
@@ -732,23 +732,23 @@ static void do_log_change(const std::string &args, bool destroy) {
   }
   if (device.empty()) device = configured_tlog_device();
   if (!yes) {
-    std::cerr << "log change requires -y confirmation" << std::endl;
+    std::cout << "log change requires -y confirmation" << std::endl;
     return;
   }
   if (!g_config) {
-    std::cerr << "log change requires offline configuration mode (-c)"
+    std::cout << "log change requires offline configuration mode (-c)"
               << std::endl;
     return;
   }
   if (device.empty()) {
-    std::cerr << "log change: -z device is required" << std::endl;
+    std::cout << "log change: -z device is required" << std::endl;
     return;
   }
   if (destroy) {
     std::error_code ec;
     fs::remove(fs::path(device) / ".tlog", ec);
     if (ec) {
-      std::cerr << "log change: " << ec.message() << std::endl;
+      std::cout << "log change: " << ec.message() << std::endl;
       return;
     }
     std::cout << "Transaction log " << device << " removed" << std::endl;
@@ -766,7 +766,7 @@ static void do_log_change(const std::string &args, bool destroy) {
 
 static bool refuse_readonly(const char *cmd) {
   if (g_readonly) {
-    std::cerr << cmd << ": not allowed in read-only mode" << std::endl;
+    std::cout << cmd << ": not allowed in read-only mode" << std::endl;
     return true;
   }
   return false;
@@ -791,13 +791,13 @@ static void do_changetrace(const std::string &args) {
     }
   }
   if (spec.empty()) {
-    std::cerr << "changetrace: tracelevel or off required" << std::endl;
+    std::cout << "changetrace: tracelevel or off required" << std::endl;
     return;
   }
   if (!machine.empty() && machine != "all") {
     mib &m = getmib();
     if (machine != m.mach().lmid) {
-      std::cerr << "changetrace: machine " << machine << " not found"
+      std::cout << "changetrace: machine " << machine << " not found"
                 << std::endl;
       return;
     }
@@ -808,7 +808,7 @@ static void do_changetrace(const std::string &args) {
   mib &m = getmib();
   auto bbl = m.find_server(0, 0);
   if (bbl == mib::badoff || !alive(m.servers().at(bbl).pid)) {
-    std::cerr << "changetrace: bulletin board is not active" << std::endl;
+    std::cout << "changetrace: bulletin board is not active" << std::endl;
     return;
   }
 
@@ -816,7 +816,7 @@ static void do_changetrace(const std::string &args) {
   if (!grpname.empty()) {
     grpfilter = m.group_index(grpname);
     if (grpfilter == mib::badoff) {
-      std::cerr << "changetrace: group " << grpname << " not found"
+      std::cout << "changetrace: group " << grpname << " not found"
                 << std::endl;
       return;
     }
@@ -848,7 +848,7 @@ static void do_changetrace(const std::string &args) {
     changed++;
   }
   if (changed == 0) {
-    std::cerr << "changetrace: no active servers matched"
+    std::cout << "changetrace: no active servers matched"
               << (inactive ? " (target server is not active)" : "")
               << std::endl;
   }
@@ -885,7 +885,7 @@ static void do_dumptlog() {
       std::cout << outcome << "\t" << rec.first << std::endl;
     }
   } catch (const std::exception &e) {
-    std::cerr << "dumptlog: " << e.what() << std::endl;
+    std::cout << "dumptlog: " << e.what() << std::endl;
   }
 }
 
@@ -1063,7 +1063,7 @@ static void do_changepriority(const std::string &args) {
     matched++;
   }
   if (matched == 0) {
-    std::cerr << "changepriority: no matching server" << std::endl;
+    std::cout << "changepriority: no matching server" << std::endl;
     return;
   }
   std::cout << "changepriority: " << matched << " server(s) noted; fuxedo "
@@ -1088,12 +1088,12 @@ static void do_resolve_trans(const std::string &args, bool commit) {
     }
   }
   if (!yes) {
-    std::cerr << (commit ? "committrans" : "aborttrans")
+    std::cout << (commit ? "committrans" : "aborttrans")
               << ": -y confirmation is required" << std::endl;
     return;
   }
   if (index < 0) {
-    std::cerr << (commit ? "committrans" : "aborttrans")
+    std::cout << (commit ? "committrans" : "aborttrans")
               << ": transaction index is required" << std::endl;
     return;
   }
@@ -1101,14 +1101,14 @@ static void do_resolve_trans(const std::string &args, bool commit) {
   auto &table = m.transactions();
   if (static_cast<size_t>(index) >= table.len ||
       table[index].xid.formatID == -1) {
-    std::cerr << (commit ? "committrans" : "aborttrans")
+    std::cout << (commit ? "committrans" : "aborttrans")
               << ": no transaction at index " << index << std::endl;
     return;
   }
   auto xid = table[index].xid;
   if (commit) {
     if (!fux::tm::drive(&xid)) {
-      std::cerr << "committrans: transaction was rolled back" << std::endl;
+      std::cout << "committrans: transaction was rolled back" << std::endl;
       return;
     }
     fux::tx::stat_tx(1);
@@ -1117,7 +1117,7 @@ static void do_resolve_trans(const std::string &args, bool commit) {
   }
   auto rc = fux::tm::coordinate(&xid, fux::tm::rollback);
   if (rc != XA_OK && rc != XA_RDONLY) {
-    std::cerr << "aborttrans: rollback failed with XA result " << rc
+    std::cout << "aborttrans: rollback failed with XA result " << rc
               << std::endl;
     return;
   }
@@ -1283,7 +1283,7 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       if (g_echo) std::cout << line << std::endl;
       try {
         if (g_bootmode && !boot_mode_allowed(line)) {
-          std::cerr << line.substr(0, line.find(' ')) << ": invalid command"
+          std::cout << line.substr(0, line.find(' ')) << ": invalid command"
                     << std::endl;
         } else if (line == "help" || line == "h") {
           do_help();
@@ -1318,7 +1318,7 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
             std::cout << "device " << tables.mach.tlogdevice << " offset "
                       << log.offset() << " size " << log.size() << std::endl;
           } catch (const std::exception &e) {
-            std::cerr << "livtoc: " << e.what() << std::endl;
+            std::cout << "livtoc: " << e.what() << std::endl;
           }
         } else if (line == "lidl") {
           do_lidl();
@@ -1440,16 +1440,16 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
             do_changepriority(line.substr(strlen("changepriority")));
           }
         } else {
-          std::cerr << line << ": invalid command" << std::endl;
+          std::cout << line << ": invalid command" << std::endl;
         }
       } catch (const std::exception &e) {
         std::string cmd = line.substr(0, line.find(' '));
-        std::cerr << cmd << ": " << e.what() << std::endl;
+        std::cout << cmd << ": " << e.what() << std::endl;
       }
       std::cout << "> " << std::flush;
     }
   } catch (const std::exception &e) {
-    std::cerr << e.what() << std::endl;
+    std::cout << e.what() << std::endl;
     return -1;
   }
 
