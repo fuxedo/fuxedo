@@ -1,0 +1,12 @@
+# Fuxedo event field table: the FML32 payloads delivered to event
+# subscribers by the system event server for .SysServer* postings.
+# Field names, numbers and types are fixed compatibility constants
+# shared with the platform ABI; applications resolve them by name
+# through FIELDTBLS32=evt_mib alongside the tpadm table.
+TA_EVENT_NAME		7000	string
+TA_EVENT_SEVERITY	7001	string
+TA_EVENT_LMID		7002	string
+TA_EVENT_TIME		7003	long
+TA_EVENT_USEC		7004	long
+TA_EVENT_DESCRIPTION	7005	string
+TA_ERROR_STRING		7006	string

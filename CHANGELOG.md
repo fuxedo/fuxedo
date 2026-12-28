@@ -5,6 +5,11 @@ All notable changes to Fuxedo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- the evt_mib field table is shipped in udataobj so clients that list
+  it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event
+  payload fields by name
+
 ### Fixed
 - TM_MIB runtime views used by third-party status tooling: T_SERVER GET
   now always carries TA_GRPNO (the filtered views ask for it and the
