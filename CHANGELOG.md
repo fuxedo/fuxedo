@@ -6,6 +6,10 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- docs/compat.md and the README now list the verified platform ports
+  alongside RHEL: Solaris 11.4 x86, AIX 7.2 ppc64, and Solaris 10
+  SPARC, with RHEL carrying the only per-row description (full suite
+  per release)
 - docs/compat.md: the public inventory of Oracle Tuxedo compatibility
   coverage, grouped by area with one row per suite and what it pins;
   linked from the README, and new compat tests must extend it in the

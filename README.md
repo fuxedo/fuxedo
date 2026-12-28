@@ -24,6 +24,10 @@ can move up on request.
 
 Currently C++17 is used as implementation language mostly to learn what the new standard offers. This choice makes some of XATMI C-style interfaces weird to implement but life is too short to write everything in C.
 
+Platforms: Linux (RHEL 8-10 and others), Solaris 11 x86, AIX 7.2
+ppc64, with Solaris 10 SPARC following; the per-platform test
+coverage lives in [docs/compat.md](docs/compat.md).
+
 Currently implemented:
 
 - Typed buffers API

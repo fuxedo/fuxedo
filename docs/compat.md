@@ -56,9 +56,10 @@ Deliberate divergences, where Oracle has no behavior a user could depend on: fux
 
 | Job | Covers |
 |---|---|
-| RHEL 8/9/10 (UBI matrix) | Enterprise Linux builds and the full suite per release |
-| AIX | ppc64 build and suite |
-| Solaris 10 (SPARC) | Slowest port; full suite under the gcc 9.5 bootstrap |
+| RHEL 8/9/10 (UBI matrix) | Full suite per release |
+| Solaris 11.4 x86 | |
+| AIX 7.2 ppc64 | |
+| Solaris 10 SPARC | |
 
 ## Adding to this page
 
