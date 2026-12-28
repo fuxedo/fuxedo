@@ -1063,7 +1063,7 @@ static int gwtdomain_svrinit(int argc, char *argv[]) {
   if (!local->dmtlogdev.empty()) {
     try {
       dmtlog = fux::tlog::log::open_or_create(
-          local->dmtlogdev + "/" + local->dmtlogname, local->dmtlogsize);
+          local->dmtlogdev, local->dmtlogname, local->dmtlogsize);
       userlog("GWTDOMAIN: domain transaction log %s open in %s "
               "(%zu outstanding record(s))",
               local->dmtlogname.c_str(), local->dmtlogdev.c_str(),

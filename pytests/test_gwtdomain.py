@@ -213,9 +213,9 @@ def domain(dir, ipckey, port, name, apid, remote, rapid, rport, export,
     # stale IPC poisons the next boot; scrub before, always
     run(["tmshutdown", "-y"], env=env, cwd=dir, expect=-1)
     run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    # the DMTLOG device directory must exist before dmloadcf validates
-    # it; named log files are auto-created at gateway boot
-    (dir / "DMTLOG").mkdir(exist_ok=True)
+    # the DMTLOG device must exist before dmloadcf validates it; the
+    # access point's named log inside it is auto-created at gateway boot
+    run(["crdl", "-o", "0", "-s", "100", dir / "DMTLOG"], env=env, cwd=dir)
     if tlog:
         run(["crdl", "-s", "100", dir / "TLOG"], env=env, cwd=dir)
     if qm:
@@ -410,33 +410,40 @@ def kill_server(dir, name):
 
 
 def seed_prepared(device, name, gtrid_raw):
-    # write a PREPARED record the way a crash would leave it: meta
-    # pointing at page 0, one record slot [type=4][len][gtrid bytes]
-    logdir = pathlib.Path(device)
-    logdir.mkdir(parents=True, exist_ok=True)
-    # single-file layout: 32-byte meta header, page 0 in the first slot
-    (logdir / name).write_bytes(
-        struct.pack("<8sQQQ", b"FUXTLOG1", 0, 100, 0) +
-        bytes([4, len(gtrid_raw)]) + gtrid_raw +
-        bytes(512 - 2 - len(gtrid_raw)) +
-        bytes(512 * 99))
+    # write a PREPARED record the way a crash would leave it: one
+    # directory entry for the named log, its first page holding a single
+    # record slot [type=4][len][gtrid bytes]
+    meta = struct.pack("<8sQQQ", b"FUXTLOG2", 4096, 200, 1)
+    entry = struct.pack("<32sQQQ", name.encode(), 100, 100, 100)
+    page = bytearray(512)
+    page[0] = 4
+    page[1] = len(gtrid_raw)
+    page[2:2 + len(gtrid_raw)] = gtrid_raw
+    data = (meta + entry + bytes(4096 - len(meta) - len(entry)) +
+            bytes(100 * 512) + bytes(page) + bytes(99 * 512))
+    pathlib.Path(device).write_bytes(data)
 
 
 def tlog_has(device, name, rtype, gtrid_raw):
-    data = (pathlib.Path(device) / name).read_bytes()
-    # skip the 32-byte meta header, walk every 512-byte page slot
-    for base in range(32, len(data), 512):
-        page = data[base:base + 512]
-        if len(page) < 512:
-            break
-        pos = 0
-        while pos + 2 <= len(page):
-            t, ln = page[pos], page[pos + 1]
-            if t == 0 or ln == 0 or pos + 2 + ln > len(page):
+    data = pathlib.Path(device).read_bytes()
+    _, page_area, _, entries = struct.unpack("<8sQQQ", data[:32])
+    for i in range(entries):
+        base = 32 + i * 56
+        ename, offset, size, _ = struct.unpack("<32sQQQ", data[base:base + 56])
+        if ename.rstrip(b"\0").decode() != name:
+            continue
+        for p in range(offset, offset + size):
+            page = data[page_area + p * 512:page_area + (p + 1) * 512]
+            if len(page) < 512:
                 break
-            if t == rtype and page[pos + 2:pos + 2 + ln] == gtrid_raw:
-                return True
-            pos += 2 + ln
+            pos = 0
+            while pos + 2 <= len(page):
+                t, ln = page[pos], page[pos + 1]
+                if t == 0 or ln == 0 or pos + 2 + ln > len(page):
+                    break
+                if t == rtype and page[pos + 2:pos + 2 + ln] == gtrid_raw:
+                    return True
+                pos += 2 + ln
     return False
 
 

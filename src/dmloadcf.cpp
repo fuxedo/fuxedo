@@ -58,13 +58,16 @@ static int load(const std::string &text, const std::string &outfile,
         return 1;
       }
       if (!dom.dmtlogdev.empty()) {
-        // DMTLOGDEV is a directory holding one named log file per
-        // access point (DMTLOGDEV/DMTLOGNAME), auto-created at gateway
-        // boot; the directory must exist before the config loads
-        std::error_code ec;
-        if (!fs::is_directory(dom.dmtlogdev, ec)) {
+        // like the platform: DMTLOGDEV names an existing transaction log
+        // device file created with crdl; the access point's named log
+        // lives inside it and is auto-created at gateway boot
+        try {
+          (void)fux::tlog::log::open(dom.dmtlogdev);
+        } catch (const std::exception &) {
           std::cerr << "dmloadcf: ERROR: " << dom.dmtlogdev
-                    << " is not a directory (create it first)" << std::endl;
+                    << " is not a transaction log device (create it with "
+                       "crdl first)"
+                    << std::endl;
           return 1;
         }
       }

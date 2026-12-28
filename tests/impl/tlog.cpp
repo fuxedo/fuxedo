@@ -2,9 +2,11 @@
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <cstring>
 #include <cstdlib>
+#include <fstream>
 
 #include <string>
 
@@ -111,8 +113,8 @@ TEST_CASE("offset shifts the page numbering") {
   log.append(fux::tlog::record_type::commit, &xid);
   struct stat st;
   CHECK(stat(dir.c_str(), &st) == 0);
-  // header plus one slot per page in [offset, offset + size)
-  CHECK(st.st_size == static_cast<off_t>(32 + 5 * 512));
+  // directory region plus one slot per page in [offset, offset + size)
+  CHECK(st.st_size == static_cast<off_t>(4096 + (100 + 5) * 512));
   CHECK(log.outcome(&xid) == 1);
   (void)device("offset");
 }
@@ -149,16 +151,16 @@ TEST_CASE("heuristic records are terminal outcomes") {
 }
 
 TEST_CASE("named logs share one device, DMTLOG style") {
-  // DMTLOGDEV is a directory holding one named log file per access
-  // point (DMTLOGDEV/DMTLOGNAME); each named log appends independently
+  // DMTLOGDEV is one device file; each access point owns a named entry
+  // with its own page window inside it (the platform's named logs in a
+  // single raw device)
   auto dir = device("named");
-  mkdir(dir.c_str(), 0700);
-  fux::tlog::log::create(dir + "/TLOG", 0, 20);
+  fux::tlog::log::create(dir, 0, 20);
 
-  auto one = fux::tlog::log::open_or_create(dir + "/DMTLOG_DOM1", 10);
-  auto two = fux::tlog::log::open_or_create(dir + "/DMTLOG_DOM2", 10);
-  // opening again finds the existing log, size preserved
-  auto again = fux::tlog::log::open_or_create(dir + "/DMTLOG_DOM1", 99);
+  auto one = fux::tlog::log::open_or_create(dir, "DMTLOG_DOM1", 10);
+  auto two = fux::tlog::log::open_or_create(dir, "DMTLOG_DOM2", 10);
+  // opening again finds the existing entry, size preserved
+  auto again = fux::tlog::log::open_or_create(dir, "DMTLOG_DOM1", 99);
   CHECK(again.size() == 10);
 
   auto x1 = mkxid("dom1-tx");
@@ -172,7 +174,87 @@ TEST_CASE("named logs share one device, DMTLOG style") {
   CHECK(two.outcome(&x1) == 0);
 
   // the device meta stays the crdl-created one
-  auto dev = fux::tlog::log::open(dir + "/TLOG");
+  auto dev = fux::tlog::log::open(dir);
   CHECK(dev.size() == 20);
   (void)device("named");
+}
+
+TEST_CASE("a named log on a corrupt device reinitializes it") {
+  auto dir = device("corrupt");
+  {
+    std::ofstream out(dir, std::ios::binary | std::ios::trunc);
+    out << "not a tlog at all, just garbage";
+  }
+  auto log = fux::tlog::log::open_or_create(dir, "DMTLOG_DOM", 10);
+  CHECK(log.size() == 10);
+  struct stat st;
+  CHECK(stat(dir.c_str(), &st) == 0);
+  CHECK((st.st_mode & S_IFMT) == S_IFREG);
+  (void)device("corrupt");
+}
+
+TEST_CASE("opening an unknown named log fails") {
+  auto dir = device("unknown");
+  fux::tlog::log::create(dir, 0, 10);
+  CHECK_THROWS(fux::tlog::log::open(dir, "NO_SUCH_LOG"));
+  // the machine entry answers to the empty name
+  CHECK(fux::tlog::log::open(dir).size() == 10);
+  (void)device("unknown");
+}
+
+TEST_CASE("named entries extend the device file") {
+  auto dir = device("growth");
+  fux::tlog::log::create(dir, 0, 20);
+  struct stat before, after;
+  CHECK(stat(dir.c_str(), &before) == 0);
+  fux::tlog::log::open_or_create(dir, "DMTLOG_DOM", 30);
+  CHECK(stat(dir.c_str(), &after) == 0);
+  CHECK(after.st_size == before.st_size + 30 * 512);
+  // windows do not overlap: each entry keeps its own outcomes
+  auto dev = fux::tlog::log::open(dir);
+  auto named = fux::tlog::log::open(dir, "DMTLOG_DOM");
+  auto x1 = mkxid("shared-name");
+  dev.append(fux::tlog::record_type::commit, &x1);
+  named.append(fux::tlog::record_type::rollback, &x1);
+  CHECK(dev.outcome(&x1) == 1);
+  CHECK(named.outcome(&x1) == 2);
+  (void)device("growth");
+}
+
+TEST_CASE("concurrent appends from two processes stay consistent") {
+  auto dir = device("race");
+  fux::tlog::log::create(dir, 0, 50);
+  auto pid = fork();
+  REQUIRE(pid >= 0);
+  if (pid == 0) {
+    auto log = fux::tlog::log::open(dir);
+    for (int i = 0; i < 200; i++) {
+      auto x = mkxid((std::string("child-") + std::to_string(i)).c_str());
+      log.append(fux::tlog::record_type::commit, &x);
+    }
+    _exit(0);
+  }
+  {
+    auto log = fux::tlog::log::open(dir);
+    for (int i = 0; i < 200; i++) {
+      auto x = mkxid((std::string("parent-") + std::to_string(i)).c_str());
+      log.append(fux::tlog::record_type::commit, &x);
+    }
+  }
+  int status = 0;
+  REQUIRE(waitpid(pid, &status, 0) == pid);
+  REQUIRE(WIFEXITED(status));
+
+  // every record from both processes is present exactly once as an
+  // outcome; a torn page or lost meta update would show up as a gap
+  auto log = fux::tlog::log::open(dir);
+  auto recs = log.recent();
+  CHECK(recs.size() == 400);
+  for (auto &prefix : {"child-", "parent-"}) {
+    for (int i = 0; i < 200; i++) {
+      auto x = mkxid((std::string(prefix) + std::to_string(i)).c_str());
+      CHECK(log.outcome(&x) == 1);
+    }
+  }
+  (void)device("race");
 }

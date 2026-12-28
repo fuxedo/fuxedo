@@ -12,7 +12,7 @@ extern "C" int _crlog_main(int argc, char *argv[]) {
   std::string device;
 
   auto parser = clara::Help(show_help) |
-                clara::Arg(device, "device")("the TLOG device (a folder)");
+                clara::Arg(device, "device")("the TLOG device (a file)");
   auto result = parser.parse(clara::Args(argc, argv));
   if (!result || show_help) {
     std::cerr << parser;
