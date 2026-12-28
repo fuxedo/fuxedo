@@ -821,6 +821,7 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
       continue;
     }
     out.put(TA_SRVGRP, oc, grpname);
+    out.put(TA_GRPNO, oc, (long)s.grpno);
     out.put(TA_SRVID, oc, (long)s.srvid);
     out.put(TA_BASESRVID, oc, (long)s.basesrvid);
     out.put(TA_MIN, oc, (long)s.min);
@@ -851,6 +852,18 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
   out.put(TA_ERROR, 0, TAOK);
   out.put(TA_OCCURS, 0, oc);
   // no pagination: every matching row fits in one reply
+  out.put(TA_MORE, 0, 0L);
+}
+
+// T_SERVERCTXT live view. Dispatch contexts exist only in
+// multithreaded servers; fuxedo servers are single-context, and the
+// platform never lists single-context servers in this class (their
+// per-context attributes repeat in T_SERVER), so the answer is
+// success with zero rows (pinned on 12.2.2)
+static void t_serverctxt_get(fml32buf &in, fml32buf &out) {
+  (void)in;
+  out.put(TA_ERROR, 0, TAOK);
+  out.put(TA_OCCURS, 0, 0L);
   out.put(TA_MORE, 0, 0L);
 }
 
@@ -1397,6 +1410,11 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
         // shape the TM_MIB documents for T_DM_LOCAL/T_DM_REMOTE and
         // T_DM_TDOMAIN (no cursors: everything answers in one GET, the
         // TA_MORE=0 tail ends cursor loops)
+        if (klass == "T_SERVERCTXT" && operation == "GET") {
+          t_serverctxt_get(in, out);
+          return 0;
+        }
+
         if (klass == "T_DM_LOCAL" || klass == "T_DM_REMOTE" ||
             klass == "T_DM_TDOMAIN") {
           if (operation != "GET" && operation != "GETNEXT") {

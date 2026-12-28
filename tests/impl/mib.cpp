@@ -342,7 +342,7 @@ pinger SRVGRP=GROUP1 SRVID=1
   setenv("TUXCONFIG", cfgpath.c_str(), 1);
 
   const char *classes[] = {"T_DOMAIN",  "T_MACHINE",   "T_GROUP",
-                           "T_SERVER",  "T_SERVICE",   "T_SVCGRP",
+                           "T_SERVER",  "T_SERVERCTXT", "T_SERVICE",   "T_SVCGRP",
                            "T_CLIENT",  "T_QUEUESPACE", "T_QUEUE",
                            "T_MSG",     "T_APPQSPACE", "T_APPQ",
                            "T_APPQMSG", "T_DM_LOCAL",  "T_DM_REMOTE",
@@ -374,6 +374,76 @@ pinger SRVGRP=GROUP1 SRVID=1
     fux::fml32buf setout;
     FBFR32 *sout = setout.ptr();
     tpadmcall(setin.ptr(), &sout, 0);
+  }
+
+  unsetenv("TUXCONFIG");
+  fs::remove_all(dir);
+}
+
+TEST_CASE("T_SERVERCTXT answers zero rows, T_SERVER carries TA_GRPNO", "[mib]") {
+  // pinned on 12.2.2: single-context servers never appear in
+  // T_SERVERCTXT (per-context attributes repeat in T_SERVER), so the
+  // class succeeds with zero rows; T_SERVER GET always carries TA_GRPNO
+  auto dir = fs::absolute("tmp/mibctx-" + std::to_string(getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto cfgpath = dir / "tuxconfig";
+  const std::string text = R"(*RESOURCES
+IPCKEY 424242
+MASTER tuxapp
+MODEL SHM
+
+*MACHINES
+"localhost" LMID=tuxapp APPDIR="/app" TUXCONFIG="@CFG@" TUXDIR="/fux"
+
+*GROUPS
+GROUP1 LMID=tuxapp GRPNO=7
+
+*SERVERS
+pinger SRVGRP=GROUP1 SRVID=1
+)";
+  auto t = text;
+  t.replace(t.find("@CFG@"), 5, cfgpath.string());
+  tuxconfig hdr = {};
+  memcpy(hdr.magic, TUXCONFIG_MAGIC, 8);
+  hdr.hdr_size = sizeof(hdr);
+  hdr.version = TUXCONFIG_VERSION;
+  hdr.text_off = sizeof(hdr);
+  hdr.text_size = t.size();
+  hdr.ipckey = 424242;
+  hdr.flags = TUXCONFIG_FLAG_LOADED;
+  {
+    std::ofstream out(cfgpath, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(&hdr), sizeof(hdr));
+    out.write(t.data(), t.size());
+  }
+  setenv("TUXCONFIG", cfgpath.c_str(), 1);
+
+  {
+    fux::fml32buf in, out;
+    in.put(TA_CLASS, 0, "T_SERVERCTXT");
+    in.put(TA_OPERATION, 0, "GET");
+    FBFR32 *outbuf = out.ptr();
+    REQUIRE(tpadmcall(in.ptr(), &outbuf, 0) == 0);
+    REQUIRE(out.get<long>(TA_ERROR, 0, -1) == TAOK);
+    REQUIRE(out.get<long>(TA_OCCURS, 0, -1) == 0);
+    REQUIRE(out.get<long>(TA_MORE, 0, -1) == 0);
+  }
+
+  {
+    fux::fml32buf in, out;
+    in.put(TA_CLASS, 0, "T_SERVER");
+    in.put(TA_OPERATION, 0, "GET");
+    FBFR32 *outbuf = out.ptr();
+    REQUIRE(tpadmcall(in.ptr(), &outbuf, 0) == 0);
+    REQUIRE(Foccur32(outbuf, TA_GRPNO) >= 1);
+    bool seven = false;
+    for (FLDOCC32 i = 0; i < Foccur32(outbuf, TA_GRPNO); i++) {
+      if (out.get<long>(TA_GRPNO, i, 0) == 7) {
+        seven = true;
+      }
+    }
+    REQUIRE(seven);
   }
 
   unsetenv("TUXCONFIG");

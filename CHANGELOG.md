@@ -3,6 +3,18 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- TM_MIB runtime views used by third-party status tooling: T_SERVER GET
+  now always carries TA_GRPNO (the filtered views ask for it and the
+  platform returns it, pinned on a booted 12.2.2 domain), and
+  T_SERVERCTXT GET answers success with zero rows instead of
+  "Unsupported TA_CLASS" - only multithreaded servers appear in that
+  class, one row per active dispatch context with TA_CURRSERVICE
+  showing the in-flight service, so an all-single-context domain reads
+  zero rows
+
 ## [1.0.23] - 2026-12-28
 
 ### Added
