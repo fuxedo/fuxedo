@@ -7,6 +7,8 @@
 #include <limits>
 #include <thread>
 
+#include <unistd.h>
+
 #include <atmi.h>
 #include <userlog.h>
 
@@ -110,6 +112,36 @@ bool routed(const char *qspace, std::string *svc) {
 
 }  // namespace
 
+namespace {
+
+// /Q counters: domain-wide stats plus this process's own server entry
+// (attributed by pid; the domain-wide count stays the lenient path
+// since /Q runs without a bulletin board too)
+void count_qop(bool enqueue) {
+  try {
+    auto &m = getmib();
+    if (enqueue) {
+      m.stats().numenq++;
+    } else {
+      m.stats().numdeq++;
+    }
+    auto servers = m.servers();
+    for (size_t i = 0; i < servers.length(); i++) {
+      if (servers.at(i).pid == getpid()) {
+        if (enqueue) {
+          __sync_add_and_fetch(&servers.at(i).numenq, 1);
+        } else {
+          __sync_add_and_fetch(&servers.at(i).numdeq, 1);
+        }
+        break;
+      }
+    }
+  } catch (const std::exception &) {
+  }
+}
+
+}  // namespace
+
 namespace fux::tmq {
 
 int exec_enqueue(const char *qspace, const char *qname, TPQCTL *ctl,
@@ -126,10 +158,7 @@ int exec_enqueue(const char *qspace, const char *qname, TPQCTL *ctl,
     }
     // /Q works without a bulletin board too; count only when one is
     // attached
-    try {
-      getmib().stats().numenq++;
-    } catch (const std::exception &) {
-    }
+    count_qop(true);
     fux::atmi::reset_tperrno();
     return 0;
   } catch (const fux::qm::qm_error &e) {
@@ -167,10 +196,7 @@ int exec_dequeue(const char *qspace, const char *qname, TPQCTL *ctl,
     if (len != nullptr) {
       *len = result.m.payload.size();
     }
-    try {
-      getmib().stats().numdeq++;
-    } catch (const std::exception &) {
-    }
+    count_qop(false);
 
     if ((ctl->flags & TPQMSGID) != 0) {
       memset(ctl->msgid, 0, TMMSGIDLEN);

@@ -759,25 +759,92 @@ static bool refuse_readonly(const char *cmd) {
 }
 
 // changetrace: dye-trace level per server, stored in the bulletin board
-// and honored by the dispatch loop (one ULOG line per call). Matches the
-// platform command surface; the level string is kept verbatim.
+// and honored by the dispatch loop (one ULOG line per call). Pinned on
+// 12.2.2: the command lexer unquotes arguments ("10" is ten), a
+// targeted change answers one line per server, a machine-wide change
+// answers the machine line, and failures carry the platform's catalog
+// codes on stderr.
+static void changetrace_usage() {
+  std::cerr << "changetrace (chtr) [-m machine] [-g groupname [-R rmid]] "
+               "[-i srvid] [-s servicename] newspec"
+            << std::endl;
+}
+
 static void do_changetrace(const std::string &args) {
-  std::string grpname, srvid_s, machine, spec;
-  std::istringstream in(args);
-  std::string word;
-  while (in >> word) {
-    if (word == "-g") {
-      in >> grpname;
-    } else if (word == "-i") {
-      in >> srvid_s;
-    } else if (word == "-m") {
-      in >> machine;
-    } else {
-      spec = word;
+  // shell-like tokenizing: the platform's lexer honors double quotes,
+  // and tooling quotes every value ("10", "QGROUP1", "*:ulog:dye")
+  std::vector<std::string> toks;
+  {
+    std::string cur;
+    bool quoted = false;
+    for (char c : args) {
+      if (c == '"') {
+        quoted = !quoted;
+        continue;
+      }
+      if (isspace(static_cast<unsigned char>(c)) && !quoted) {
+        if (!cur.empty()) {
+          toks.push_back(cur);
+          cur.clear();
+        }
+      } else {
+        cur += c;
+      }
+    }
+    if (!cur.empty()) {
+      toks.push_back(cur);
     }
   }
+
+  std::string machine, grpname, srvid_s, spec;
+  bool duplicate = false;
+  for (size_t i = 0; i < toks.size(); i++) {
+    auto take = [&](std::string &out) {
+      if (i + 1 < toks.size()) {
+        out = toks[++i];
+      }
+    };
+    if (toks[i] == "-m") {
+      take(machine);
+    } else if (toks[i] == "-g") {
+      take(grpname);
+    } else if (toks[i] == "-i") {
+      take(srvid_s);
+    } else if (toks[i] == "-s" || toks[i] == "-R") {
+      std::string noop;
+      take(noop);  // accepted for platform compatibility; not tracked
+    } else {
+      if (!spec.empty()) {
+        duplicate = true;
+      }
+      spec = toks[i];
+    }
+  }
+  int srvid = -1;
+  if (!srvid_s.empty()) {
+    try {
+      size_t used = 0;
+      srvid = std::stoi(srvid_s, &used);
+      if (used != srvid_s.size()) {
+        throw std::invalid_argument("trailing");
+      }
+    } catch (const std::exception &) {
+      std::cerr << "TMADMIN_CAT:1198: ERROR: -i option: argument must be "
+                   "numeric."
+                << std::endl;
+      std::cerr << "TMADMIN_CAT:112: ERROR: Invalid option." << std::endl;
+      return;
+    }
+  }
+  if (duplicate) {
+    std::cerr << "TMADMIN_CAT:114: ERROR: Duplicate arguments."
+              << std::endl;
+    return;
+  }
   if (spec.empty()) {
-    std::cout << "changetrace: tracelevel or off required" << std::endl;
+    std::cerr << "TMADMIN_CAT:145: ERROR: Syntax error on command line."
+              << std::endl;
+    changetrace_usage();
     return;
   }
   if (!machine.empty() && machine != "all") {
@@ -788,7 +855,6 @@ static void do_changetrace(const std::string &args) {
       return;
     }
   }
-  int srvid = srvid_s.empty() ? -1 : std::stoi(srvid_s);
   const char *level = spec == "off" ? "" : spec.c_str();
 
   mib &m = getmib();
@@ -802,14 +868,15 @@ static void do_changetrace(const std::string &args) {
   if (!grpname.empty()) {
     grpfilter = m.group_index(grpname);
     if (grpfilter == mib::badoff) {
-      std::cout << "changetrace: group " << grpname << " not found"
+      std::cerr << "TMADMIN_CAT:164: ERROR: Invalid server group name."
                 << std::endl;
       return;
     }
   }
 
+  bool targeted = srvid != -1 || grpfilter != mib::badoff;
   auto servers = m.servers();
-  size_t changed = 0, inactive = 0;
+  size_t changed = 0;
   for (size_t i = 0; i < servers.length(); i++) {
     auto &s = servers.at(i);
     if (s.pid == 0) {
@@ -822,21 +889,29 @@ static void do_changetrace(const std::string &args) {
       continue;
     }
     if (s.state != state_t::ACTive) {
-      inactive++;
       continue;
     }
     checked_copy(level, s.tracelvl);
     userlog("changetrace -g %s -i %d: trace level set to \"%s\"",
             grpname.empty() ? "-" : grpname.c_str(), s.srvid,
             level[0] == '\0' ? "off" : level);
-    std::cout << "\tServer Id = " << s.srvid << " Group Id = " << s.grpno
-              << ":  trace level changed" << std::endl;
+    if (targeted) {
+      std::cout << "Trace configuration of server " << s.srvid
+                << " in group " << m.groups().at(s.group_idx).srvgrp
+                << " changed" << std::endl;
+    }
     changed++;
   }
-  if (changed == 0) {
-    std::cout << "changetrace: no active servers matched"
-              << (inactive ? " (target server is not active)" : "")
+  if (targeted && changed == 0) {
+    std::cerr << "TMADMIN_CAT:145: ERROR: Syntax error on command line."
               << std::endl;
+    changetrace_usage();
+    return;
+  }
+  if (!targeted) {
+    std::cout << "Trace configuration of clients and servers changed on "
+                 "machine "
+              << m.mach().lmid << std::endl;
   }
 }
 
@@ -1297,6 +1372,7 @@ const std::map<std::string, admin_cmd> &commands() {
       {"printservice", {do_printservice, true, false}},
       {"psc", {do_printservice, true, false}},
       {"changetrace", {do_changetrace, false, false}},
+      {"chtr", {do_changetrace, false, false}},
       {"unadv", {[](const std::string &args) { do_advertise(args, false); },
                  false, false}},
       {"adv", {[](const std::string &args) { do_advertise(args, true); },

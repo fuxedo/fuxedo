@@ -39,6 +39,20 @@ All notable changes to Fuxedo are documented here. The format follows
   not-found warning
 
 ### Fixed
+- tmadmin changetrace: the command lexer unquotes arguments now
+  ("-i \"10\"" is ten, matching the platform), a targeted change
+  answers `Trace configuration of server <id> in group <grp> changed`
+  per server, a machine-wide change answers the machine line, and
+  failures carry the platform's catalog codes on stderr
+  (TMADMIN_CAT:1198 for a non-numeric -i, TMADMIN_CAT:114 for a
+  duplicate argument, TMADMIN_CAT:164 for an unknown group,
+  TMADMIN_CAT:145 plus the usage line for a syntax error), and the
+  `chtr` alias answers the same shapes; pinned on 12.2.2 in
+  pytests/test_tmadmin.py
+- T_SERVER MIB GET carries per-server TA_NUMENQUEUE/TA_NUMDEQUEUE
+  counters, attributed to the TMQUEUE/TMQFORWARD process performing
+  the /Q call (the status tooling sums them into "# Calls"; pinned on
+  12.2.2 in pytests/test_qconditions.py)
 - install-tests/build clean now removes every spy-capture artifact
   (the generated-stub copies `spy-*.log.stub` survived a suite run and
   dirtied the tree)

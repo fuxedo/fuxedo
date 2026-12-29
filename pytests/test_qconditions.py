@@ -348,5 +348,35 @@ def test_06_capacity_and_retry_exhaustion():
     assert dequeue("ERRORQ")[1] == "retry"
 
 
+def test_06_server_queue_counters():
+    # T_SERVER GET carries TA_NUMENQUEUE/TA_NUMDEQUEUE per server (the
+    # status tooling sums them into "# Calls"); pinned on 12.2.2
+    domain()
+
+    def counters():
+        resp = t.tpadmcall({
+            "TA_CLASS": "T_SERVER",
+            "TA_OPERATION": "GET",
+            "TA_STATE": "ACT",
+            "TA_FLAGS": t.MIB_LOCAL,
+            "TA_FILTER": [t.Fldid32(n) for n in (
+                "TA_SERVERNAME", "TA_SRVID", "TA_NUMENQUEUE",
+                "TA_NUMDEQUEUE")],
+        }).data
+        # every row carries both keys
+        assert len(resp["TA_NUMENQUEUE"]) == len(resp["TA_SERVERNAME"])
+        assert len(resp["TA_NUMDEQUEUE"]) == len(resp["TA_SERVERNAME"])
+        row = resp["TA_SERVERNAME"].index("TMQUEUE")
+        return resp["TA_NUMENQUEUE"][row], resp["TA_NUMDEQUEUE"][row]
+
+    before = counters()
+    enqueue("QFULL", "counted")
+    enqueue("QFULL", "counted")
+    dequeue("QFULL")
+    after = counters()
+    assert after[0] - before[0] == 2, (before, after)
+    assert after[1] - before[1] == 1, (before, after)
+
+
 if __name__ == "__main__":
     main(globals())

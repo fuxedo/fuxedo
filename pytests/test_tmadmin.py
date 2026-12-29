@@ -45,6 +45,43 @@ def test_boot_mode_and_readonly_gating():
     queues.stop_domain()
 
 
+def test_changetrace_shapes():
+    # pinned on 12.2.2: the command lexer unquotes arguments ("10" is
+    # ten), a targeted change answers one line per server, a
+    # machine-wide change answers the machine line, and failures carry
+    # the platform's catalog codes on stderr
+    proc = tmadmin('changetrace -i "1" -g "QUE" "*:ulog:dye"')
+    assert "Trace configuration of server 1 in group QUE changed" in proc.stdout
+
+    proc = tmadmin('changetrace -m all "off"')
+    assert ("Trace configuration of clients and servers changed on "
+            "machine tuxapp") in proc.stdout
+
+    # the chtr alias answers the same shapes
+    proc = tmadmin('chtr -i "1" -g "QUE" "off"')
+    assert "Trace configuration of server 1 in group QUE changed" in proc.stdout
+
+    # a second positional spec is a duplicate-arguments error
+    proc = tmadmin('changetrace -i "1" -g "QUE" "*:ulog:dye" extra')
+    assert "TMADMIN_CAT:114: ERROR: Duplicate arguments." in proc.stderr
+
+    proc = tmadmin("changetrace -i abc -m all")
+    assert "Trace configuration" not in proc.stdout
+    assert ("TMADMIN_CAT:1198: ERROR: -i option: argument must be "
+            "numeric.") in proc.stderr
+    assert "TMADMIN_CAT:112: ERROR: Invalid option." in proc.stderr
+
+    proc = tmadmin('changetrace -g NOPE "off"')
+    assert ("TMADMIN_CAT:164: ERROR: Invalid server group name."
+            in proc.stderr)
+
+    proc = tmadmin("changetrace")
+    assert ("TMADMIN_CAT:145: ERROR: Syntax error on command line."
+            in proc.stderr)
+    assert ("changetrace (chtr) [-m machine] [-g groupname [-R rmid]] "
+            "[-i srvid] [-s servicename] newspec") in proc.stderr
+
+
 def test_zz_inlog():
     run([sys.executable, "-c", "import test_tmadmin as m; m.inlog_body()"])
 

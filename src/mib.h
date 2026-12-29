@@ -157,6 +157,8 @@ struct server {
   long numtran;
   long numtrancmt;
   long numtranabt;
+  long numenq;  // /Q messages enqueued by this server (TA_NUMENQUEUE)
+  long numdeq;  // /Q messages dequeued by this server (TA_NUMDEQUEUE)
   long numload;  // sum of service LOAD units over the requests done
   char currservice[128];
   // the in-flight call, watched by the BBL against SVCTIMEOUT; only

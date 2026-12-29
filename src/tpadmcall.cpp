@@ -847,6 +847,8 @@ static void t_server_get(fml32buf &in, fml32buf &out, pid_t selfpid) {
     out.put(TA_NUMTRAN, oc, s.numtran);
     out.put(TA_NUMTRANABT, oc, s.numtranabt);
     out.put(TA_NUMTRANCMT, oc, s.numtrancmt);
+    out.put(TA_NUMENQUEUE, oc, s.numenq);
+    out.put(TA_NUMDEQUEUE, oc, s.numdeq);
     if (local) {
       out.put(TA_CURRSERVICE, oc, s.currservice);
     }
