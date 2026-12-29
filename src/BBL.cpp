@@ -263,6 +263,7 @@ static void monitor_servers() {
         was_active = server.state == state_t::ACTive;
         server.pid = 0;
         m.cleanup_server_advertisements(i);
+        m.reset_server_runtime(i);
         dead = true;
       }
     }

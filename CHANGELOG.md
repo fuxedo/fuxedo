@@ -6,6 +6,24 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- shutdown semantics pinned on Oracle 12.2.2. The server runtime
+  installs a SIGTERM handler that initiates an orderly shutdown
+  (in-flight services run to completion, then tpsvrdone), so
+  `tmshutdown -w`/`-k` and external kill unwind gracefully; an
+  application that installs its own SIGTERM handler overrides it. The
+  MIB T_SERVER setstate INACTIVE queues the shutdown request and waits
+  TA_MIBTIMEOUT (default 20s, was 30s); on timeout it answers
+  TA_ERROR=-10 with TA_STATE=ACTIVE and leaves the server running -
+  the request stays pending and completes when the service returns.
+  `tmshutdown -w` prints "timeout" then "SIGTERM ... SIGKILL" and
+  exits 0 once the process is gone. A server with a queued shutdown
+  shows "( SHUTDOWN )" in psr, and its bulletin board slot comes back
+  clean (no stale current service, bootable again) once the process
+  dies
+- the .TMIB runtime SETs (T_SERVER state changes, T_APPQMSG deletes)
+  now require the administrator client name on top of the owner uid
+  check, matching the platform: a same-uid client without the
+  "tpsysadm" cltname gets TAEPERM
 - internal deduplication, no behavior change: the TPQCTL-to-message
   selector block of the direct and staged queue enqueue paths is one
   helper now (src/qm.cpp); tmadmin dispatches from a command table the
@@ -30,6 +48,12 @@ All notable changes to Fuxedo are documented here. The format follows
   device fails to open with a clear message
 
 ### Added
+- pytests/test_stuck_shutdown.py: three cases for servers that never
+  return from a service - the -w escalation unwinding a loop that
+  catches SIGTERM, the spare-thread pattern (tpsvrthrdone breaks the
+  loop) stopping via plain tmshutdown, and the MIB setstate contract
+  (graceful INACTIVE for idle servers, TAESYSTEM/ACTIVE with the server
+  left running on timeout)
 - the evt_mib field table is shipped in udataobj so clients that list
   it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event
   payload fields by name

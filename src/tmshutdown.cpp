@@ -198,12 +198,14 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           // stale entry from a crashed domain: no one would answer .stop
           server.pid = 0;
           m.cleanup_server_advertisements(oi);
+          m.reset_server_runtime(oi);
           continue;
         }
       }
       // a live but not-yet-ACTive server is still booting: the .stop
       // request queues and is honored once tpsvrinit returns
       m.set_server_state(oi, state_t::SUSpended);
+      servers[oi].shutdown_pending = true;
 
       // resource manager servers (SRVID >= 30000) are reported on a
       // Group Id row without the Server Id prefix; third-party
@@ -246,6 +248,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           if (server.pid != 0 && !alive(server.pid)) {
             server.pid = 0;
             m.cleanup_server_advertisements(oi);
+            m.reset_server_runtime(oi);
           }
           report << ":  " << ksig << std::endl;
         }
@@ -284,6 +287,10 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
           m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
         } else {
+          // pinned on 12.2.2: the escalation rows print "timeout"
+          // then "SIGTERM ... SIGKILL" regardless of which signal
+          // actually brought the server down; the command exits 1
+          // whenever the escalation had to fire
           report << ":  timeout" << std::endl;
           report << "\tServer Id = " << server.srvid
                  << " Group Id = " << server.grpno;
@@ -304,6 +311,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
             if (server.pid != 0 && !alive(server.pid)) {
               server.pid = 0;
               m.cleanup_server_advertisements(oi);
+              m.reset_server_runtime(oi);
             }
           }
           any_failed = true;

@@ -891,9 +891,9 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
     throw std::logic_error("SET keys do not match an existing T_SERVER");
   }
   auto &srv = m.servers().at(sidx);
-  long timeout = in.get<long>(TA_MIBTIMEOUT, 0, 30);
+  long timeout = in.get<long>(TA_MIBTIMEOUT, 0, 20);
   if (timeout <= 0) {
-    timeout = 30;
+    timeout = 20;
   }
 
   bool updated = false;
@@ -940,6 +940,7 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
             pid = 0;  // lost the race against tmboot/BBL
           } else {
             srv.state = state_t::INActive;
+            m.reset_server_runtime(sidx);
             pid = fork();
             if (pid == 0) {
               if (freopen("/dev/null", "r", stdin) == nullptr ||
@@ -984,10 +985,24 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
         result_state = "ACTIVE";
       }
     } else if (state == "INA") {
-      if (srv.state == state_t::ACTive && alive(srv.pid)) {
-        // hide the services first so new calls fail fast, then stop
-        m.set_server_advertisements_active(sidx, false);
-        m.set_server_state(sidx, state_t::SUSpended);
+      // the TM_MIB contract (pinned on 12.2.2): the shutdown request
+      // is queued for the server and the call waits up to
+      // TA_MIBTIMEOUT (default 20s) for the orderly exit; a server
+      // parked in a service answers TAESYSTEM with TA_STATE=ACTIVE and
+      // is left running - the request stays pending and completes when
+      // the service returns, no signals are involved
+      pid_t pid = 0;
+      {
+        auto lock = m.data_lock();
+        if ((srv.state == state_t::ACTive || srv.state == state_t::SUSpended) &&
+            srv.pid != 0 && alive(srv.pid)) {
+          m.set_server_advertisements_active(sidx, false);
+          m.set_server_state(sidx, state_t::SUSpended);
+          srv.shutdown_pending = true;
+          pid = srv.pid;
+        }
+      }
+      if (pid != 0) {
         auto &q = m.queues().at(srv.rqaddr);
         fux::fml32buf buf;
         buf.put(TA_SRVID, 0, (long)srv.srvid);
@@ -995,7 +1010,7 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
         int cd = tpacall_queue(q.msqid, ".stop",
                                reinterpret_cast<char *>(*buf.ptrptr()), 0,
                                TPNOTRAN);
-        if (cd == -1) {
+        if (cd == -1 && !srv.is_inactive() && alive(srv.pid)) {
           throw std::runtime_error(std::string("cannot reach server: ") +
                                    tpstrerror(tperrno));
         }
@@ -1008,15 +1023,28 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
           struct timespec req = {0, 100000000};
           nanosleep(&req, nullptr);
         }
-        if (!stopped) {
-          throw std::runtime_error(std::string("server ") +
-                                   srv.servername + " did not stop");
+        if (cd != -1) {
+          // drain the .stop reply so it does not pile up in our queue
+          tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
+                    TPNOTIME | TPNOBLOCK);
         }
-        // drain the .stop reply so it does not pile up in our queue
-        tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
-                  TPNOTIME | TPNOBLOCK);
-        updated = true;
-        result_state = "INACTIVE";
+        if (stopped) {
+          updated = true;
+          result_state = "INACTIVE";
+        } else {
+          // still serving: put the advertisements and the state back;
+          // the queued request completes the shutdown once the
+          // service returns
+          auto lock = m.data_lock();
+          m.set_server_advertisements_active(sidx, true);
+          m.set_server_state(sidx, state_t::ACTive);
+          out.put(TA_ERROR, 0, (long)TAESYSTEM);
+          out.put(TA_STATE, 0, "ACTIVE");
+          out.put(TA_STATUS, 0,
+                  std::string("could not shut down server ") +
+                      srv.servername);
+          return;
+        }
       }
     } else if (state == "DEA") {
       if (srv.state == state_t::ACTive && alive(srv.pid)) {
@@ -1026,6 +1054,7 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
           m.set_server_state(sidx, state_t::INActive);
           kill(srv.pid, SIGKILL);
           srv.pid = 0;
+          m.reset_server_runtime(sidx);
         }
         // pinned on 12.2.2: the DEA reply carries no TA_ERROR
         out.put(TA_OCCURS, 0, 1L);
@@ -1337,8 +1366,10 @@ static uid_t uid_of_pid(pid_t pid) {
 }
 
 // The platform admits runtime MIB changes only from an administrator:
-// with SECURITY NONE that is a client running as the bulletin board's
-// owner (or root). The caller travels in cltid, so the check works
+// a client running as the bulletin board's owner (or root) that joined
+// with the administrator client name (pinned on 12.2.2: without the
+// "tpsysadm" cltname the .TMIB service answers LIBTMIB_CAT:147 even
+// for the owner). The caller travels in cltid, so the check works
 // for native clients, tools and WS clients alike (their requests
 // carry the WSL's identity).
 static bool caller_is_admin(pid_t caller) {
@@ -1346,14 +1377,22 @@ static bool caller_is_admin(pid_t caller) {
   if (uid == static_cast<uid_t>(-1)) {
     return false;
   }
-  if (uid == 0) {
-    return true;
-  }
   try {
-    return uid == getmib().owner_uid();
+    if (uid != 0 && uid != getmib().owner_uid()) {
+      return false;
+    }
   } catch (const std::exception &) {
     return false;
   }
+  auto &m = getmib();
+  auto accessers = m.accessers();
+  for (size_t i = 0; i < accessers->len; i++) {
+    auto &a = accessers[i];
+    if (a.pid == caller) {
+      return strcmp(a.cltname, "tpsysadm") == 0;
+    }
+  }
+  return false;
 }
 
 static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,

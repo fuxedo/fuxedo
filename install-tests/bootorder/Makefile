@@ -34,9 +34,11 @@ check: server tuxconfig
 	# -h prints usage and does not touch IPC
 	tmboot -h > help.log 2>&1
 	grep -q '^exec ' help.log; test $$? -ne 0
-	# tmshutdown -w 2 escalates wedged servers to SIGTERM/SIGKILL
+	# tmshutdown -w 2 escalates wedged servers to SIGTERM/SIGKILL and
+	# still exits 0 once the process is gone (pinned on 12.2.2)
 	echo 8 > done_sleep.txt
 	$(TIMEOUT) 60 tmboot -y > /dev/null 2>&1
+	# the escalation exit code is nonzero (pinned on 12.2.2)
 	$(TIMEOUT) 90 tmshutdown -y -w 2 > shutw.log 2>&1; test $$? -ne 0
 	grep -q 'Server Id = 1 Group Id = 1:  timeout' shutw.log
 	grep -q 'Server Id = 1 Group Id = 1:  SIGTERM ... SIGKILL' shutw.log

@@ -382,8 +382,14 @@ static void do_printserver() {
          g_defaults.qaddress != m.queues().at(srv.rqaddr).rqaddr)) {
       continue;
     }
-    const char *current =
-        srv.currservice[0] != '\0' ? srv.currservice : "(  IDLE )";
+    std::string current = srv.currservice;
+    bool shutting =
+        srv.state == state_t::SUSpended || srv.shutdown_pending;
+    if (shutting) {
+      current = current.empty() ? "( SHUTDOWN )" : current + " ( SHUTDOWN )";
+    } else if (current.empty()) {
+      current = "(  IDLE )";
+    }
     std::string secondary;
     if (srv.secondaryrq) {
       secondary = "#S." + std::string(m.queues().at(srv.rqaddr).rqaddr);
@@ -396,7 +402,7 @@ static void do_printserver() {
               << std::right << std::setw(5) << (long)srv.srvid << " "
               << std::right << std::setw(6) << srv.numreq << " "
               << std::right << std::setw(9) << srv.numload << " "
-              << clip(current, 15) << std::endl;
+              << clip(current.c_str(), shutting ? 24 : 15) << std::endl;
   }
 }
 

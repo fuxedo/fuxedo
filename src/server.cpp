@@ -329,6 +329,17 @@ struct server_main {
 
 static std::unique_ptr<server_main> main_ptr;
 
+// the platform contract: SIGTERM initiates an orderly shutdown, so a
+// server stops accepting work and exits once in-flight services return;
+// an application that installs its own handler (the legacy pattern that
+// catches SIGTERM to break a service loop) overrides this, and the
+// SIGKILL escalation in the admin tools still applies
+static void on_shutdown_signal(int) {
+  if (main_ptr) {
+    main_ptr->stop.store(true);
+  }
+}
+
 int fux::current_server_mib_index() {
   return main_ptr ? static_cast<int>(main_ptr->mib_server) : -1;
 }
@@ -947,6 +958,14 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
   main_ptr->mib_server = m.find_server(srvid, grpno);
   if (main_ptr->mib_server == m.badoff) {
     return -1;
+  }
+  {
+    // no SA_RESTART: a blocked receive must return EINTR so the
+    // dispatch loop notices the shutdown flag
+    struct sigaction sa = {};
+    sa.sa_handler = on_shutdown_signal;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, nullptr);
   }
 
   {

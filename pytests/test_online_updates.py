@@ -114,6 +114,13 @@ def boot(dir):
                               os.path.abspath(p)
                               for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
                               if p)})
+    # runtime MIB SETs require the administrator client, the way the
+    # customer's tooling joins (tpsysadm); the first attach wins, so
+    # this must precede any in-process ATMI call
+    try:
+        t.tpinit(None, "tpsysadm", None, None, 0)
+    except t.XatmiException:
+        pass
     # tmboot returns before the servers advertise; poll like a client
     import time
     deadline = time.time() + 30

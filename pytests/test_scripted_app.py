@@ -172,6 +172,13 @@ def test_scripted_application():
 
         run(["tmboot", "-y"], env=env, cwd=dir)
         try:
+            # runtime SET below goes through .TMIB, which requires the
+            # administrator client name (tpsysadm), like the customer's
+            # tooling joins
+            try:
+                t.tpinit(None, "tpsysadm", None, None, 0)
+            except t.XatmiException:
+                pass
             time.sleep(1)
             online = server_reply()
             assert set(online["TA_SRVID"]) == {

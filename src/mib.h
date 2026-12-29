@@ -128,6 +128,10 @@ struct server {
   size_t rqaddr;
   size_t rqaddr_idx;
   state_t state;
+  // a shutdown request (.stop) is queued for this server; psr annotates
+  // the row ( SHUTDOWN ) like the platform, and it stays set while a
+  // wedged server keeps serving after the admin call timed out
+  bool shutdown_pending;
   char servername[128];
   char clopt[1024];   // -A
   char envfile[256];  // ""
@@ -438,6 +442,10 @@ class mib {
   // Drop every advertisement owned by a server entry (dead server cleanup
   // before an auto-restart re-advertises).
   void cleanup_server_advertisements(size_t server);
+  // clears the per-boot dispatch fields (currservice and the SVCTIMEOUT
+  // watch) once the owning process is gone, so a reused entry or a
+  // customer report never shows a stale service name
+  void reset_server_runtime(size_t server);
 
   // Runtime service visibility (tmadmin adv/unadv/suspend/resume): flip
   // advertisement state without dropping the record, so the change is

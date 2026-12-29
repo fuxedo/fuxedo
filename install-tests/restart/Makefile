@@ -42,21 +42,25 @@ check: restartme client tuxconfig
 	-tmshutdown -y -k KILL
 	# a clean shutdown must not trigger a restart
 	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 4' ULOG.*; test $$? -ne 0
-	# stage matrix (pinned live): an external SIGTERM (not
-	# tmshutdown's) is a death the BBL must restart; dying DURING
-	# tmshutdown must not produce a restart either. Fresh BB for this
-	# phase: the MAXGEN sliding window from the kill -9 matrix above is
-	# still armed within GRACE seconds.
+	# stage matrix: an external SIGTERM (not tmshutdown's) initiates a
+	# graceful shutdown, so the BBL must NOT restart (the platform
+	# contract: a server terminated with SIGTERM is considered cleanly
+	# shut down); dying DURING tmshutdown must not produce a restart
+	# either. Fresh BB and log for this phase.
 	tmshutdown -y 2>/dev/null || true
 	-tmipcrm -y
 	-sleep 2
 	tmloadcf -y ubbconfig
 	tmboot -y
 	sleep 3
+	rm -f ULOG.*
 	kill -TERM `pgrep -x restartme`
+	sleep 3
+	pgrep -x restartme > /dev/null; test $$? -ne 0
+	grep -q '[!:]BBL\..*: Restarting restartme' ULOG.*; test $$? -ne 0
+	tmboot -y
 	sh waitup.sh
 	./client
-	grep -q '[!:]BBL\..*: Restarting restartme -g 1 -i 1, generation 2' ULOG.*
 	marks=`grep -c 'Restarting restartme' ULOG.*`; \
 	tmshutdown -y 2>/dev/null & sd=$$!; sleep 1; kill -9 `pgrep -x restartme` 2>/dev/null; wait $$sd; \
 	pgrep -x restartme > /dev/null; \

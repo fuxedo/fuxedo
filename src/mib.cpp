@@ -288,6 +288,16 @@ void mib::cleanup_server_advertisements(size_t server) {
   }
 }
 
+void mib::reset_server_runtime(size_t server) {
+  auto &srv = servers().at(server);
+  srv.shutdown_pending = false;
+  srv.currservice[0] = '\0';
+  srv.dispatch_time = 0;
+  srv.dispatch_replyq = -1;
+  srv.dispatch_cd = 0;
+  srv.dispatch_service = -1;
+}
+
 size_t mib::set_service_advertised(const std::string &servicename,
                                    size_t server, bool active) {
   auto service = find_service(servicename);
