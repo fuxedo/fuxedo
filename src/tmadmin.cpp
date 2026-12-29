@@ -356,15 +356,6 @@ static std::string clip(const std::string &s, size_t width, bool mark = true) {
   return s.substr(0, width - 1) + "+";
 }
 
-static std::string display_queue(std::string rqaddr,
-                                 const std::string &grp = "") {
-  if (rqaddr.size() >= 3 &&
-      rqaddr.compare(rqaddr.size() - 3, 3, ".TM") == 0) {
-    rqaddr = grp + "_TMS";
-  }
-  return rqaddr;
-}
-
 static void do_printserver() {
   auto &m = getmib();
   auto lock = m.data_lock();
@@ -399,7 +390,7 @@ static void do_printserver() {
     }
     std::cout << std::left << std::setw(14) << clip(srv.servername, 14, false)
               << " " << std::left << std::setw(11)
-              << clip(display_queue(m.queues().at(srv.rqaddr).rqaddr, grp), 11) << " "
+              << clip(m.queues().at(srv.rqaddr).rqaddr, 11) << " "
               << std::left << std::setw(14) << clip(secondary, 14, false)
               << " " << std::left << std::setw(10) << clip(grp, 10) << " "
               << std::right << std::setw(5) << (long)srv.srvid << " "
@@ -1252,8 +1243,7 @@ static void do_printqueue() {
             << std::endl;
 
   for (FLDOCC32 oc = 0, max = out.get<long>(TA_OCCURS, 0); oc < max; oc++) {
-    auto rqaddr = display_queue(out.get<std::string>(TA_RQADDR, oc),
-                                out.get<std::string>(TA_SRVGRP, oc));
+    auto rqaddr = out.get<std::string>(TA_RQADDR, oc);
     if (!g_defaults.qaddress.empty() && g_defaults.qaddress != rqaddr) {
       continue;
     }

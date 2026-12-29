@@ -113,9 +113,11 @@ void ubb2mib(ubbconfig &u, mib &m) {
 
     auto tmscount = checked_get(grpconf.second, "TMSCOUNT", 1, 100, 3);
     for (auto n = 0; n < tmscount; n++) {
-      auto &server =
-          servers.at(m.make_server(30001 + n, grpno, grpconf.second["TMSNAME"],
-                                   "-A", std::to_string(grpno) + ".TM"));
+      // the group's TMS servers share one queue named <group>_TMS,
+      // the platform's naming (visible through psr and the MIB)
+      auto &server = servers.at(m.make_server(
+          30001 + n, grpno, grpconf.second["TMSNAME"], "-A",
+          grpconf.first + "_TMS"));
       server.autostart = true;
     }
   }

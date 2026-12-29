@@ -39,6 +39,13 @@ All notable changes to Fuxedo are documented here. The format follows
   not-found warning
 
 ### Fixed
+- the request-queue names status tooling reads through the MIB now
+  match the platform: a group's TMS servers share one queue stored as
+  <group>_TMS (previously the bulletin board kept a private "2.TM"
+  spelling and only psr rewrote it, so MIB replies showed the wrong
+  name), and every server instance keeps its own
+  five-digit-zero-padded <group>.<srvid> queue. Pinned on 12.2.2 in
+  pytests/test_queue_names.py
 - the domain configuration unload matches the platform: dmunloadcf
   is textually idempotent through dmloadcf, spells the unlimited
   MAXRETRY as MAXLONG on load and emit, omits the load-only TYPE and
