@@ -19,7 +19,7 @@ os.environ.setdefault("FIELDTBLS32", "tpadm")
 
 import tuxedo as t
 
-from fuxtest import is_fuxedo, main, run, scratch
+from fuxtest import is_fuxedo, load_boot, main, run, scratch
 
 if not is_fuxedo():
     print("not a fuxedo installation, skipping online update tests")
@@ -103,25 +103,17 @@ def boot(dir):
                      tuxdir=os.environ["TUXDIR"])
     # stale IPC from a crashed run poisons the next boot (semaphore ids
     # get reused with the wrong shape); scrub first, always
-    pre = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
     (dir / "ubbconfig").write_text(ubb)
     (dir / "onlinesvr.py").write_text(SERVER)
     os.chmod(dir / "onlinesvr.py", 0o755)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
-           "FIELDTBLS32": "tpadm",
-           # absolute paths: servers run with cwd=appdir and python
-           # resolves a relative PYTHONPATH against their directory
-           "PYTHONPATH": os.pathsep.join(
-               os.path.abspath(p)
-               for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
-               if p)}
-    # this process makes calls too; it needs the same environment
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
+    # absolute paths: servers run with cwd=appdir and python
+    # resolves a relative PYTHONPATH against their directory
+    env = load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                          "FIELDTBLS32": "tpadm",
+                          "PYTHONPATH": os.pathsep.join(
+                              os.path.abspath(p)
+                              for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+                              if p)})
     # tmboot returns before the servers advertise; poll like a client
     import time
     deadline = time.time() + 30

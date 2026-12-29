@@ -92,6 +92,25 @@ def run(args, input=None, expect=0, cwd=None, env=None):
     return proc
 
 
+def load_boot(dir, env=None, boot=True):
+    """Pre-clean stale IPC, tmloadcf ubbconfig, tmboot -y.
+
+    Publishes TUXCONFIG into os.environ for in-process clients; tests
+    that need their field tables in-process publish those themselves.
+    Returns the domain env (TUXCONFIG + env).
+    """
+    e = {"TUXCONFIG": dir / "tuxconfig"}
+    if env:
+        e.update(env)
+    run(["tmshutdown", "-y"], env=e, cwd=dir, expect=-1)
+    run(["tmipcrm", "-y"], env=e, cwd=dir, expect=-1)
+    run(["tmloadcf", "-y", "ubbconfig"], env=e, cwd=dir)
+    if boot:
+        run(["tmboot", "-y"], env=e, cwd=dir)
+    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
+    return e
+
+
 def main(globs):
     tests = sorted(
         (name, fn) for name, fn in globs.items()

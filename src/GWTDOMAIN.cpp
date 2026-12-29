@@ -199,38 +199,6 @@ uint32_t query_outcome(const XID &xid) {
   }
 }
 
-// Exports a typed buffer into wire bytes. The export always carries at
-// least the type header, so the far side's import never sees a zero-byte
-// payload (which the import path cannot express).
-bool export_buf(char *data, long len, std::vector<char> &out) {
-  if (data == nullptr || len < 0) {
-    return false;
-  }
-  out.assign(static_cast<size_t>(len) + 1024, '\0');
-  long olen = static_cast<long>(out.size());
-  if (tpexport(data, len, out.data(), &olen, 0) == -1) {
-    if (tperrno != TPELIMIT) {
-      return false;
-    }
-    out.resize(static_cast<size_t>(olen));
-    olen = static_cast<long>(out.size());
-    if (tpexport(data, len, out.data(), &olen, 0) == -1) {
-      return false;
-    }
-  }
-  out.resize(static_cast<size_t>(olen));
-  return true;
-}
-
-std::vector<char> dummy_export() {
-  std::vector<char> out;
-  char *b = tpalloc(const_cast<char *>("CARRAY"), nullptr, 1);
-  if (b != nullptr) {
-    export_buf(b, 0, out);
-    tpfree(b);
-  }
-  return out;
-}
 
 void queue_reply(int fd, uint32_t corrid, long rval, long rcode,
                  std::vector<char> payload) {
@@ -344,7 +312,7 @@ void on_close(int fd) {
     w.u32(pending_corrid);
     w.u32(TPESYSTEM);
     w.u64(0);
-    auto payload = dummy_export();
+    auto payload = fux::link::dummy_export();
     w.bytes(payload.data(), payload.size());
     pending_frame = std::move(f);
   }
@@ -378,20 +346,20 @@ void handle_request(int fd, fux::link::frame &f) {
     userlog("GWTDOMAIN: transactional request for %s refused (no DMTLOGDEV "
             "for this access point)",
             name.c_str());
-    queue_reply(fd, corrid, TPEABORT, 0, dummy_export());
+    queue_reply(fd, corrid, TPEABORT, 0, fux::link::dummy_export());
     return;
   }
   char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
                       static_cast<long>(payload.size()) + 1024);
   if (buf == nullptr) {
-    queue_reply(fd, corrid, TPESYSTEM, 0, dummy_export());
+    queue_reply(fd, corrid, TPESYSTEM, 0, fux::link::dummy_export());
     return;
   }
   long olen = 0;
   if (tpimport(payload.data(), static_cast<long>(payload.size()), &buf, &olen,
                0) == -1) {
     tpfree(buf);
-    queue_reply(fd, corrid, TPESYSTEM, 0, dummy_export());
+    queue_reply(fd, corrid, TPESYSTEM, 0, fux::link::dummy_export());
     return;
   }
   // tpimport reports the exported size; the XATMI calls take the
@@ -405,7 +373,7 @@ void handle_request(int fd, fux::link::frame &f) {
       userlog("GWTDOMAIN: cannot adopt transaction for %s: %s", name.c_str(),
               e.what());
       tpfree(buf);
-      queue_reply(fd, corrid, TPEABORT, 0, dummy_export());
+      queue_reply(fd, corrid, TPEABORT, 0, fux::link::dummy_export());
       return;
     }
   }
@@ -419,9 +387,9 @@ void handle_request(int fd, fux::link::frame &f) {
   std::vector<char> wire;
   if (rc == 0) {
     rcode = tpurcode;
-    if (!export_buf(buf, olen, wire)) {
+    if (!fux::link::export_buffer(buf, olen, wire)) {
       rval = TPESYSTEM;
-      wire = dummy_export();
+      wire = fux::link::dummy_export();
     }
   } else {
     // pinned: a failed call still carries the app code and reply buffer
@@ -429,8 +397,8 @@ void handle_request(int fd, fux::link::frame &f) {
     rcode = tpurcode;
     userlog("GWTDOMAIN: forwarded %s failed: %s (rcode %ld)", name.c_str(),
             tpstrerror(tperrno), rcode);
-    if (!export_buf(buf, olen, wire)) {
-      wire = dummy_export();
+    if (!fux::link::export_buffer(buf, olen, wire)) {
+      wire = fux::link::dummy_export();
     }
   }
   tpfree(buf);
@@ -912,7 +880,7 @@ void forward_service(TPSVCINFO *svcinfo) {
   }
 
   std::vector<char> wire;
-  if (!export_buf(svcinfo->data, svcinfo->len, wire)) {
+  if (!fux::link::export_buffer(svcinfo->data, svcinfo->len, wire)) {
     ::tpreturn(TPFAIL, 0, svcinfo->data, 0, 0);
     return;
   }

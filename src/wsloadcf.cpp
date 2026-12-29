@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "misc.h"
+#include "loadcf.h"
 #include "saltcfg.h"
 
 // Loads a SALTCONFIG from a SALTDEPLOY XML file, the way wsloadcf
@@ -73,25 +74,12 @@ extern "C" int _wsloadcf_main(int argc, char *argv[]) {
   }
 
   std::string text;
-  if (infile.empty() || infile == "-") {
-    std::ostringstream ss;
-    ss << std::cin.rdbuf();
-    text = ss.str();
-  } else {
-    std::ifstream in(infile);
-    if (!in) {
-      std::cerr << "wsloadcf: cannot open " << infile << std::endl;
-      return 1;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    text = ss.str();
+  if (!fux::loadcf::read_input(infile, "wsloadcf", text)) {
+    return 1;
   }
 
-  auto outfile = fux::util::getenv("SALTCONFIG", "");
-  if (outfile.empty()) {
-    std::cerr << "wsloadcf: SALTCONFIG environment variable not set"
-              << std::endl;
+  std::string outfile;
+  if (!fux::loadcf::require_env("SALTCONFIG", "wsloadcf", outfile)) {
     return 1;
   }
 

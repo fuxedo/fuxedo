@@ -12,12 +12,16 @@
 
 #include "compat.h"
 
+#include "bootctl.h"
+
 #include <sys/wait.h>
 #include <unistd.h>
 #include <cstdlib>
 
 #include "cfg.h"
 #include "compat.h"
+
+#include "bootctl.h"
 #include "fux.h"
 #include "mib.h"
 #include "misc.h"
@@ -297,34 +301,12 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     setenv("PATH", path.str().c_str(), 1);
 
     auto servers = m.servers();
-    size_t grpfilter = mib::badoff;
-    if (!grpname.empty()) {
-      grpfilter = m.group_index(grpname);
-      if (grpfilter == mib::badoff) {
-        std::cerr << "group " << grpname << " not found" << std::endl;
-        return -1;
-      }
+    fux::bootctl::group_filters groups;
+    if (!fux::bootctl::resolve_groups(m, grpname, tmsgrpname, groups)) {
+      return -1;
     }
-    size_t tmsgrpfilter = mib::badoff;
-    if (!tmsgrpname.empty()) {
-      tmsgrpfilter = m.group_index(tmsgrpname);
-      if (tmsgrpfilter == mib::badoff) {
-        std::cerr << "group " << tmsgrpname << " not found" << std::endl;
-        return -1;
-      }
-    }
-
-    auto is_admin = [](server &srv) {
-      return strcmp(srv.servername, "BBL") == 0 ||
-             strcmp(srv.servername, "GWADM") == 0 ||
-             strcmp(srv.servername, "DMADM") == 0;
-    };
-    // transaction manager servers are TMS or TMS_<name>; a plain TMS*
-    // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
-    auto is_tms = [](server &srv) {
-      return strcmp(srv.servername, "TMS") == 0 ||
-             strncmp(srv.servername, "TMS_", 4) == 0;
-    };
+    size_t grpfilter = groups.grpfilter;
+    size_t tmsgrpfilter = groups.tmsgrpfilter;
 
     // candidates in configuration order
     std::vector<size_t> candidates;
@@ -333,14 +315,14 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       if (!srv.autostart) {
         continue;
       }
-      if (admin_only && !is_admin(srv)) {
+      if (admin_only && !fux::bootctl::is_admin(srv)) {
         continue;
       }
-      if (tms_only && !is_tms(srv)) {
+      if (tms_only && !fux::bootctl::is_tms(srv)) {
         continue;
       }
       if (tmsgrpfilter != mib::badoff &&
-          (srv.group_idx != tmsgrpfilter || !is_tms(srv))) {
+          (srv.group_idx != tmsgrpfilter || !fux::bootctl::is_tms(srv))) {
         continue;
       }
       if (srvid != -1 && srv.srvid != srvid) {
@@ -367,10 +349,10 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
     } else {
       auto rank = [&](size_t i) {
         auto &srv = servers[i];
-        if (is_admin(srv)) {
+        if (fux::bootctl::is_admin(srv)) {
           return 0;
         }
-        if (is_tms(srv)) {
+        if (fux::bootctl::is_tms(srv)) {
           return 1;
         }
         return srv.sequence != 0 ? 2 : 3;
@@ -562,8 +544,8 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
         // administrative servers boot alone: everything else waits
         // for a live BBL, and an admin never shares a boot slot
         if (!inflight.empty() &&
-            (is_admin(srv) ||
-             is_admin(servers[plan[inflight.front().first]]))) {
+            (fux::bootctl::is_admin(srv) ||
+             fux::bootctl::is_admin(servers[plan[inflight.front().first]]))) {
           break;
         }
         if (!filtered && srv.dependson[0] != '\0') {
@@ -583,11 +565,11 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
           }
         }
         if (!quiet) {
-          if (!no && !said_admin && is_admin(srv)) {
+          if (!no && !said_admin && fux::bootctl::is_admin(srv)) {
             std::cerr << "Booting admin processes ..." << std::endl;
             said_admin = true;
           }
-          if (!no && !said_servers && !is_admin(srv)) {
+          if (!no && !said_servers && !fux::bootctl::is_admin(srv)) {
             std::cerr << "Booting server processes ..." << std::endl;
             said_servers = true;
           }

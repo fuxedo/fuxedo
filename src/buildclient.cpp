@@ -13,6 +13,7 @@
 
 #include "config.h"
 #include "misc.h"
+#include "buildtool.h"
 
 extern "C" int _buildclient_main(int argc, char *argv[]) {
   bool show_help = false;
@@ -53,56 +54,26 @@ extern "C" int _buildclient_main(int argc, char *argv[]) {
   auto cc = fux::util::getenv("CC", "cc");
   auto cflags = fux::util::getenv("CFLAGS", "");
 
+  // the $LFLAGS environment variable is read by neither buildclient
+  // nor buildserver on the platform (pinned against 12.2.2 and 22.1
+  // with a spy driver): the RM entry's recorded lflags are the only
+  // user link flags, emitted once below
   std::vector<std::string> rmflags;
   if (!rmname.empty()) {
     // resolve the resource manager's link line from the RM file the
     // same way the platform's buildclient does: rmname:switch:lflags
-    std::ifstream rm(tuxdir + "/udataobj/RM");
-    std::string line;
-    bool found = false;
-    while (std::getline(rm, line)) {
-      if (line.empty() || line[0] == '#') {
-        continue;
-      }
-      auto sep1 = line.find(':');
-      auto sep2 = line.find(':', sep1 == std::string::npos ? 0 : sep1 + 1);
-      if (sep1 == std::string::npos || line.compare(0, sep1, rmname) != 0) {
-        continue;
-      }
-      if (sep2 != std::string::npos) {
-        rmflags.push_back(line.substr(sep2 + 1));
-      }
-      found = true;
-      break;
-    }
-    if (!found) {
+    fux::buildtool::rminfo rm;
+    if (!fux::buildtool::lookup_rm(rmname, rm)) {
       std::cerr << "buildclient: unknown resource manager " << rmname
                 << std::endl;
       return -1;
     }
+    rmflags.push_back(rm.lflags);
   }
 
   std::vector<std::string> cmd;
   cmd.push_back(cc);
-  // A C++ driver compiles .c inputs as C++ by default; pin each C
-  // source to C without touching flags or .o members of -f lists. One
-  // -x region spanning several sources loses symbol definitions on some
-  // g++ builds, so every source gets its own -x c / -x none pair.
-  auto prog = cc.substr(0, cc.find(' '));
-  auto base = prog.substr(prog.find_last_of('/') + 1);
-  bool cxx_driver = base.find("++") != std::string::npos;
-  auto push_input = [&cmd, cxx_driver](const std::string &f) {
-    if (cxx_driver && !f.empty() && f[0] != '-' && f.size() > 2 &&
-        f.compare(f.size() - 2, 2, ".c") == 0) {
-      cmd.push_back("-x");
-      cmd.push_back("c");
-      cmd.push_back(f);
-      cmd.push_back("-x");
-      cmd.push_back("none");
-    } else {
-      cmd.push_back(f);
-    }
-  };
+  bool cxx_driver = fux::buildtool::is_cxx_driver(cc);
   // CFLAGS goes before the inputs, like the platform: -x language
   // overrides and -L paths in it must apply to the files that follow
   if (!cflags.empty()) {
@@ -110,35 +81,17 @@ extern "C" int _buildclient_main(int argc, char *argv[]) {
   }
   cmd.push_back(std::string("-I") + tuxdir + "/include");
   for (const auto &f : firstfiles) {
-    push_input(f);
+    fux::buildtool::push_input(cmd, cxx_driver, f);
   }
   // user -l libraries resolve against the Fuxedo libraries, so they
   // come first, the way the platform's buildclient orders its link
   for (const auto &f : lastfiles) {
-    push_input(f);
+    fux::buildtool::push_input(cmd, cxx_driver, f);
   }
-  // the $LFLAGS environment variable is read by neither buildclient
-  // nor buildserver on the platform (pinned against 12.2.2 and 22.1
-  // with a spy driver): the RM entry's recorded lflags are the only
-  // user link flags, emitted once below
   cmd.push_back(std::string("-L") + tuxdir + "/lib");
   cmd.push_back("-lfuxedo");
   cmd.push_back("-lpthread");
-  // consumer link libraries configure recorded for this platform (the
-  // shared C++ runtime, references a shared libfuxedo leaves open)
-  std::string buildlibs_line;
-  std::ifstream buildlibs(tuxdir + "/udataobj/buildlibs");
-  while (std::getline(buildlibs, buildlibs_line)) {
-    auto hash = buildlibs_line.find('#');
-    if (hash != std::string::npos) {
-      buildlibs_line.erase(hash);
-    }
-    std::istringstream toks(buildlibs_line);
-    std::string tok;
-    while (toks >> tok) {
-      cmd.push_back(tok);
-    }
-  }
+  fux::buildtool::append_buildlibs(cmd, tuxdir);
   cmd.insert(cmd.end(), rmflags.begin(), rmflags.end());
   cmd.push_back("-o");
   cmd.push_back(outfile.empty() ? "a.out" : outfile);

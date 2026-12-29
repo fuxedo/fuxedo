@@ -11,7 +11,7 @@ has no TMS here, so the call fails TPETRAN on both platforms).
 import os
 import socket
 
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 SERVER = """#!/usr/bin/env python3
 import sys
@@ -69,16 +69,7 @@ def boot(dir):
     (dir / "atsvr.py").write_text(SERVER)
     os.chmod(dir / "atsvr.py", 0o755)
 
-    pre = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": dir,
-           "FIELDTBLS32": "at.flds"}
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
-
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
+    load_boot(dir, {"FLDTBLDIR32": dir, "FIELDTBLS32": "at.flds"})
     os.environ["FLDTBLDIR32"] = str(dir)
     os.environ["FIELDTBLS32"] = "at.flds"
 

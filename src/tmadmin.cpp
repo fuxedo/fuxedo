@@ -4,8 +4,10 @@
 #include <clara.hpp>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <pwd.h>
 #include <sstream>
 #include <string>
@@ -674,22 +676,6 @@ static bool g_config = false;
 // mode (boot/shutdown, TLOG and device administration)
 static bool g_bootmode = false;
 
-static bool boot_mode_allowed(const std::string &line) {
-  static const char *allowed[] = {"help",   "h",      "echo",   "verbose",
-                                  "v",      "default", "dumptlog", "livtoc",
-                                  "lidl",   "dsdl",   "indl",   "dslog",
-                                  "inlog",  "crdl",   "crlog",  "boot",
-                                  "shutdown", "quit", "q"};
-  for (auto *a : allowed) {
-    size_t n = strlen(a);
-    if (line.rfind(a, 0) == 0 &&
-        (line.size() == n || isspace(static_cast<unsigned char>(line[n])))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 static std::string configured_tlog_device() {
   if (!g_config) return getmib().mach().tlogdevice;
   fux::cfg::tables tables;
@@ -1209,6 +1195,162 @@ static void do_printqueue() {
   }
 }
 
+static void do_livtoc() {
+  fux::cfg::tables tables;
+  getconfig(&tables);
+  try {
+    auto log = fux::tlog::log::open(tables.mach.tlogdevice);
+    std::cout << "device " << tables.mach.tlogdevice << " offset "
+              << log.offset() << " size " << log.size() << std::endl;
+  } catch (const std::exception &e) {
+    std::cout << "livtoc: " << e.what() << std::endl;
+  }
+}
+
+namespace {
+
+// dispatch table over the command word; readonly_ok marks commands a
+// read-only session may run, boot_ok the boot-mode command set
+struct admin_cmd {
+  std::function<void(const std::string &)> fn;
+  bool readonly_ok;
+  bool boot_ok;
+};
+
+const std::map<std::string, admin_cmd> &commands() {
+  static const std::map<std::string, admin_cmd> table = {
+      {"help", {[](const std::string &) { do_help(); }, true, true}},
+      {"h", {[](const std::string &) { do_help(); }, true, true}},
+      {"default", {do_default, true, false}},
+      {"echo",
+       {[](const std::string &args) {
+          if (args.empty()) {
+            g_echo = !g_echo;
+          } else {
+            g_echo = args.find("on") != std::string::npos ||
+                     args.find("y") != std::string::npos;
+          }
+          std::cout << "Echo mode is " << (g_echo ? "on" : "off")
+                    << std::endl;
+        },
+        true, true}},
+      {"verbose",
+       {[](const std::string &args) {
+          if (args.empty()) {
+            g_verbose = !g_verbose;
+          } else {
+            g_verbose = args.find("on") != std::string::npos ||
+                        args.find("y") != std::string::npos;
+          }
+          std::cout << "Verbose mode is " << (g_verbose ? "on" : "off")
+                    << std::endl;
+        },
+        true, true}},
+      {"dumptlog", {[](const std::string &) { do_dumptlog(); }, true, true}},
+      {"livtoc", {[](const std::string &) { do_livtoc(); }, true, true}},
+      {"lidl", {[](const std::string &) { do_lidl(); }, true, true}},
+      {"dsdl",
+       {[](const std::string &args) { do_log_change(args, true); }, true,
+        true}},
+      {"indl",
+       {[](const std::string &args) { do_log_change(args, false); }, true,
+        true}},
+      {"dslog",
+       {[](const std::string &args) { do_log_change(args, true); }, false,
+        true}},
+      {"inlog",
+       {[](const std::string &args) { do_log_change(args, false); }, false,
+        true}},
+      {"committrans",
+       {[](const std::string &args) { do_resolve_trans(args, true); }, false,
+        false}},
+      {"commit",
+       {[](const std::string &args) { do_resolve_trans(args, true); }, false,
+        false}},
+      {"aborttrans",
+       {[](const std::string &args) { do_resolve_trans(args, false); }, false,
+        false}},
+      {"abort",
+       {[](const std::string &args) { do_resolve_trans(args, false); }, false,
+        false}},
+      {"printtrans", {[](const std::string &) { do_printtrans(); }, true, false}},
+      {"pt", {[](const std::string &) { do_printtrans(); }, true, false}},
+      {"printevents",
+       {[](const std::string &) { do_printevents(); }, true, false}},
+      {"printgroup", {[](const std::string &) { do_printgroup(); }, true, false}},
+      {"pg", {[](const std::string &) { do_printgroup(); }, true, false}},
+      {"printclient",
+       {[](const std::string &) { do_printclient(); }, true, false}},
+      {"pclt", {[](const std::string &) { do_printclient(); }, true, false}},
+      {"printroute", {[](const std::string &) { do_printroute(); }, true, false}},
+      {"prt", {[](const std::string &) { do_printroute(); }, true, false}},
+      {"printrm", {[](const std::string &) { do_printrm(); }, true, false}},
+      {"printnet", {[](const std::string &) { do_printnet(); }, true, false}},
+      {"printinterface",
+       {[](const std::string &) { do_printinterface(); }, true, false}},
+      {"printqueue",
+       {[](const std::string &) { do_printqueue(); }, true, false}},
+      {"pq", {[](const std::string &) { do_printqueue(); }, true, false}},
+      {"printserver",
+       {[](const std::string &) { do_printserver(); }, true, false}},
+      {"psr", {[](const std::string &) { do_printserver(); }, true, false}},
+      {"printservice", {do_printservice, true, false}},
+      {"psc", {do_printservice, true, false}},
+      {"changetrace", {do_changetrace, false, false}},
+      {"unadv", {[](const std::string &args) { do_advertise(args, false); },
+                 false, false}},
+      {"adv", {[](const std::string &args) { do_advertise(args, true); },
+               false, false}},
+      {"chgserver", {do_chgserver, false, false}},
+      {"suspend",
+       {[](const std::string &args) { do_suspend(args, true); }, false, false}},
+      {"resume",
+       {[](const std::string &args) { do_suspend(args, false); }, false, false}},
+      {"crdl", {do_crdl, true, true}},
+      {"crlog", {do_crlog, false, true}},
+      {"bbparms", {[](const std::string &) { do_bbparms(); }, true, false}},
+      {"bbstats", {[](const std::string &) { do_bbstats(); }, true, false}},
+      {"bbclean", {[](const std::string &) { do_bbclean(); }, false, false}},
+      {"boot",
+       {[](const std::string &args) {
+          if (g_readonly && !g_bootmode) {
+            refuse_readonly("boot");
+            return;
+          }
+          do_boot_shutdown(args, true);
+          if (g_bootmode) {
+            auto &m = getmib();
+            auto bbl = m.find_server(0, 0);
+            if (bbl != mib::badoff && alive(m.servers().at(bbl).pid)) {
+              g_bootmode = false;
+              std::cout << "Attaching to active bulletin board."
+                        << std::endl;
+            }
+          }
+        },
+        true, true}},
+      {"shutdown",
+       {[](const std::string &args) {
+          if (g_readonly && !g_bootmode) {
+            refuse_readonly("shutdown");
+            return;
+          }
+          do_boot_shutdown(args, false);
+        },
+        true, true}},
+      {"changepriority", {do_changepriority, false, false}},
+  };
+  return table;
+}
+
+bool boot_mode_allowed(const std::string &line) {
+  auto word = line.substr(0, line.find(' '));
+  auto it = commands().find(word);
+  return it != commands().end() && it->second.boot_ok;
+}
+
+}  // namespace
+
 extern "C" int _tmadmin_main(int argc, char *argv[]) {
   bool show_help = false;
   bool version = false;
@@ -1283,165 +1425,22 @@ extern "C" int _tmadmin_main(int argc, char *argv[]) {
       userlog("Command: %s", line.c_str());
       if (g_echo) std::cout << line << std::endl;
       try {
-        if (g_bootmode && !boot_mode_allowed(line)) {
-          std::cout << line.substr(0, line.find(' ')) << ": invalid command"
-                    << std::endl;
-        } else if (line == "help" || line == "h") {
-          do_help();
-        } else if (line.rfind("default", 0) == 0) {
-          do_default(line.substr(strlen("default")));
-        } else if (line.rfind("echo", 0) == 0) {
-          auto args = line.substr(strlen("echo"));
-          if (args.empty()) {
-            g_echo = !g_echo;
-          } else {
-            g_echo = args.find("on") != std::string::npos ||
-                     args.find("y") != std::string::npos;
-          }
-          std::cout << "Echo mode is " << (g_echo ? "on" : "off") << std::endl;
-        } else if (line.rfind("verbose", 0) == 0) {
-          auto args = line.substr(strlen("verbose"));
-          if (args.empty()) {
-            g_verbose = !g_verbose;
-          } else {
-            g_verbose = args.find("on") != std::string::npos ||
-                        args.find("y") != std::string::npos;
-          }
-          std::cout << "Verbose mode is " << (g_verbose ? "on" : "off")
-                    << std::endl;
-        } else if (line == "dumptlog") {
-          do_dumptlog();
-        } else if (line == "livtoc") {
-          fux::cfg::tables tables;
-          getconfig(&tables);
-          try {
-            auto log = fux::tlog::log::open(tables.mach.tlogdevice);
-            std::cout << "device " << tables.mach.tlogdevice << " offset "
-                      << log.offset() << " size " << log.size() << std::endl;
-          } catch (const std::exception &e) {
-            std::cout << "livtoc: " << e.what() << std::endl;
-          }
-        } else if (line == "lidl") {
-          do_lidl();
-        } else if (line.rfind("dsdl", 0) == 0) {
-          // device list administration never touches the bulletin
-          // board, so the platform allows it in read-only mode too
-          do_log_change(line.substr(4), true);
-        } else if (line.rfind("indl", 0) == 0) {
-          do_log_change(line.substr(4), false);
-        } else if (line.rfind("dslog", 0) == 0) {
-          if (!refuse_readonly("dslog")) do_log_change(line.substr(5), true);
-        } else if (line.rfind("inlog", 0) == 0) {
-          if (!refuse_readonly("inlog")) do_log_change(line.substr(5), false);
-        } else if (line.rfind("committrans", 0) == 0 ||
-                   line.rfind("commit", 0) == 0) {
-          if (!refuse_readonly("committrans")) {
-            auto pos = line.find("committrans");
-            do_resolve_trans(pos == std::string::npos ? line.substr(6)
-                                                      : line.substr(11), true);
-          }
-        } else if (line.rfind("aborttrans", 0) == 0 ||
-                   line.rfind("abort", 0) == 0) {
-          if (!refuse_readonly("aborttrans")) {
-            auto pos = line.find("aborttrans");
-            do_resolve_trans(pos == std::string::npos ? line.substr(5)
-                                                      : line.substr(10), false);
-          }
-        } else if (line == "printtrans" || line == "pt") {
-          do_printtrans();
-        } else if (line == "printevents") {
-          do_printevents();
-        } else if (line == "printgroup" || line == "pg") {
-          do_printgroup();
-        } else if (line == "printclient" || line == "pclt") {
-          do_printclient();
-        } else if (line == "printroute" || line == "prt") {
-          do_printroute();
-        } else if (line == "printrm") {
-          do_printrm();
-        } else if (line == "printnet") {
-          do_printnet();
-        } else if (line == "printinterface") {
-          do_printinterface();
-        } else if (line == "printqueue" || line == "pq") {
-          do_printqueue();
-        } else if (line == "printserver" || line == "psr") {
-          do_printserver();
-        } else if (line == "printservice" || line == "psc") {
-          do_printservice("");
-        } else if (line.rfind("printservice", 0) == 0) {
-          do_printservice(line.substr(strlen("printservice")));
-        } else if (line.rfind("psc", 0) == 0) {
-          do_printservice(line.substr(strlen("psc")));
-        } else if (line.rfind("changetrace", 0) == 0) {
-          if (!refuse_readonly("changetrace")) {
-            do_changetrace(line.substr(strlen("changetrace")));
-          }
-        } else if (line.rfind("unadv", 0) == 0) {
-          if (!refuse_readonly("unadv")) {
-            do_advertise(line.substr(strlen("unadv")), false);
-          }
-        } else if (line.rfind("adv", 0) == 0) {
-          if (!refuse_readonly("adv")) {
-            do_advertise(line.substr(strlen("adv")), true);
-          }
-        } else if (line.rfind("chgserver", 0) == 0) {
-          if (!refuse_readonly("chgserver")) {
-            do_chgserver(line.substr(strlen("chgserver")));
-          }
-        } else if (line.rfind("suspend", 0) == 0) {
-          if (!refuse_readonly("suspend")) {
-            do_suspend(line.substr(strlen("suspend")), true);
-          }
-        } else if (line.rfind("resume", 0) == 0) {
-          if (!refuse_readonly("resume")) {
-            do_suspend(line.substr(strlen("resume")), false);
-          }
-        } else if (line.rfind("crdl", 0) == 0) {
-          do_crdl(line.substr(strlen("crdl")));
-        } else if (line.rfind("crlog", 0) == 0) {
-          if (!refuse_readonly("crlog")) {
-            do_crlog(line.substr(strlen("crlog")));
-          }
-        } else if (line == "quit" || line == "q") {
+        std::string word = line.substr(0, line.find(' '));
+        if (line == "quit" || line == "q") {
           break;
-        } else if (line == "bbparms") {
-          do_bbparms();
-        } else if (line == "bbstats") {
-          do_bbstats();
-        } else if (line == "bbclean") {
-          if (!refuse_readonly("bbclean")) {
-            do_bbclean();
-          }
-        } else if (line.rfind("boot", 0) == 0) {
-          // boot and shutdown belong to the boot-mode command set;
-          // with a live board they mutate it, so read-only refuses
-          if (g_readonly && !g_bootmode) {
-            refuse_readonly("boot");
-          } else {
-            do_boot_shutdown(line.substr(strlen("boot")), true);
-            if (g_bootmode) {
-              auto &m = getmib();
-              auto bbl = m.find_server(0, 0);
-              if (bbl != mib::badoff && alive(m.servers().at(bbl).pid)) {
-                g_bootmode = false;
-                std::cout << "Attaching to active bulletin board."
-                          << std::endl;
-              }
-            }
-          }
-        } else if (line.rfind("shutdown", 0) == 0) {
-          if (g_readonly && !g_bootmode) {
-            refuse_readonly("shutdown");
-          } else {
-            do_boot_shutdown(line.substr(strlen("shutdown")), false);
-          }
-        } else if (line.rfind("changepriority", 0) == 0) {
-          if (!refuse_readonly("changepriority")) {
-            do_changepriority(line.substr(strlen("changepriority")));
-          }
+        }
+        if (g_bootmode && !boot_mode_allowed(line)) {
+          std::cout << word << ": invalid command" << std::endl;
         } else {
-          std::cout << line << ": invalid command" << std::endl;
+          auto it = commands().find(word);
+          if (it == commands().end()) {
+            std::cout << line << ": invalid command" << std::endl;
+          } else if (!it->second.readonly_ok &&
+                     refuse_readonly(word.c_str())) {
+            // refused: refuse_readonly already reported it
+          } else {
+            it->second.fn(line.substr(word.size()));
+          }
         }
       } catch (const std::exception &e) {
         std::string cmd = line.substr(0, line.find(' '));

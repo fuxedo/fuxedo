@@ -28,7 +28,7 @@ os.environ.setdefault("FIELDTBLS32", "tpadm")
 
 import tuxedo as t
 
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 if not os.environ.get("TUXDIR"):
     raise SystemExit("TUXDIR is not set")
@@ -95,13 +95,9 @@ def boot(dir, group=None):
     for n in ("oldsvr.py", "newsvr.py"):
         os.chmod(dir / n, 0o755)
 
-    pre = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": str(dir),
+    env = {"FLDTBLDIR32": str(dir),
            "FIELDTBLS32": "ro.flds"}
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
+    env = load_boot(dir, env, boot=False)
     run(["tmadmin"], input='crdl -b 200 -z %s\ncrlog -m tuxapp\nq\n' %
         (dir / "TLOG"), env=env, cwd=dir)
     cmd = ["tmboot", "-y"]

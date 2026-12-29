@@ -12,7 +12,7 @@ import socket
 import tuxedo as t
 
 import test_online_updates as tou
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 if not tou.is_fuxedo():
     print("not a fuxedo installation, skipping services config tests")
@@ -64,13 +64,7 @@ if __name__ == "__main__":
 def boot(dir, ubb):
     (dir / "ubbconfig").write_text(ubb)
     os.chmod(dir / "pingsvr.py", 0o755)
-    env = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    run(["tmboot", "-y"], env=env, cwd=dir)
-    return env
+    return load_boot(dir)
 
 
 def test_services_configured_listed():

@@ -16,6 +16,7 @@
 #include "dmcfg.h"
 #include "fs.h"
 #include "misc.h"
+#include "loadcf.h"
 #include "tlog.h"
 #include "ubbreader.h"
 
@@ -156,25 +157,12 @@ extern "C" int _dmloadcf_main(int argc, char *argv[]) {
   }
 
   std::string text;
-  if (infile.empty() || infile == "-") {
-    std::ostringstream ss;
-    ss << std::cin.rdbuf();
-    text = ss.str();
-  } else {
-    std::ifstream in(infile);
-    if (!in) {
-      std::cerr << "dmloadcf: cannot open " << infile << std::endl;
-      return 1;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    text = ss.str();
+  if (!fux::loadcf::read_input(infile, "dmloadcf", text)) {
+    return 1;
   }
 
-  auto outfile = fux::util::getenv("BDMCONFIG", "");
-  if (outfile.empty()) {
-    std::cerr << "dmloadcf: BDMCONFIG environment variable not set"
-              << std::endl;
+  std::string outfile;
+  if (!fux::loadcf::require_env("BDMCONFIG", "dmloadcf", outfile)) {
     return 1;
   }
   if (!syntax_only && !yes) {

@@ -15,19 +15,15 @@ extern "C" int _qmadmin_main(int argc, char **argv);
 
 #include "../../src/fs.h"
 
+#include "../scratch.h"
+
 namespace {
 
-struct qmadmin_test_dir {
-  fs::path dir;
-
-  explicit qmadmin_test_dir(const std::string &name) {
-    dir = fs::absolute("tmp/" + name + "-" + std::to_string(getpid()));
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+struct qmadmin_test_dir : fuxtest::scratch_dir {
+  explicit qmadmin_test_dir(const std::string &name)
+      : fuxtest::scratch_dir(name) {
     setenv("QMCONFIG", dir.c_str(), 1);
   }
-
-  ~qmadmin_test_dir() { fs::remove_all(dir); }
 };
 
 std::string qmadmin(const std::string &script) {

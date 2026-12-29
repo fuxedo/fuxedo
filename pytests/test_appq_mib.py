@@ -17,7 +17,7 @@ os.environ.setdefault("FIELDTBLS32", "tpadm")
 
 import tuxedo as t
 
-from fuxtest import is_fuxedo, main, run, scratch
+from fuxtest import is_fuxedo, load_boot, main, run, scratch
 
 if not is_fuxedo():
     print("not a fuxedo installation, skipping /Q MIB tests")
@@ -46,13 +46,7 @@ def boot(dir):
                      host=socket.gethostname(), dir=dir,
                      tuxdir=os.environ["TUXDIR"])
     (dir / "ubbconfig").write_text(ubb)
-    pre = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
-    env = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    return env
+    return load_boot(dir, boot=False)
 
 
 def mibget(klass, device, **filters):

@@ -101,7 +101,6 @@ class engine {
   // timeout; nullptr timeout blocks like plain select()
   void poll(struct timeval *timeout = nullptr);
   int maxfd() const { return maxfd_; }
-
  private:
   struct conn;
   void do_accept(int listener);
@@ -129,5 +128,13 @@ class engine {
   std::vector<std::pair<int, bool>> listeners_;  // fd, stream mode
   security *sec_ = nullptr;
 };
+// Exports a typed buffer into wire bytes. The export always carries
+// at least the type header, so the far side's import never sees a
+// zero-byte payload (which the import path cannot express).
+bool export_buffer(char *data, long len, std::vector<char> &out);
+
+// the zero-length CARRAY export gateways use as an error-payload
+// stand-in
+std::vector<char> dummy_export();
 
 }  // namespace fux::link

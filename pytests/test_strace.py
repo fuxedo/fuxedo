@@ -18,7 +18,7 @@ import socket
 import subprocess
 import sys
 
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 
 def is_fuxedo():
@@ -274,13 +274,8 @@ def boot_domain(dir):
                      host=socket.gethostname(), dir=dir,
                      tuxdir=os.environ["TUXDIR"])
     (dir / "ubbconfig").write_text(ubb)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
-           "FIELDTBLS32": "tpadm"}
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
-    return env
+    return load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                           "FIELDTBLS32": "tpadm"})
 
 
 def test_conversation_syscall_chain():

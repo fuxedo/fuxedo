@@ -512,14 +512,9 @@ void check_capacity(const std::string &qspace) {
   }
 }
 
-std::string enqueue(const std::string &qspace, const std::string &qname,
-                    const TPQCTL *ctl, const std::string &payload) {
-  auto qdir = queue_dir(qspace, qname);
-  ensure_queue(qspace, qname);
-
-  flock_guard lock(qdir / LOCK_FILE, true);
-  check_capacity(qspace);
-
+// the TPQCTL selector block shared by the direct and staged enqueue
+// paths; throws qm_error(QMEINVAL) on rejected selectors
+msg build_msg(const TPQCTL *ctl) {
   msg m;
   m.enqtime = now();
   long priority = 50;
@@ -570,6 +565,19 @@ std::string enqueue(const std::string &qspace, const std::string &qname,
     }
   }
   m.priority = priority;
+  return m;
+}
+
+std::string enqueue(const std::string &qspace, const std::string &qname,
+                    const TPQCTL *ctl, const std::string &payload) {
+  auto qdir = queue_dir(qspace, qname);
+  ensure_queue(qspace, qname);
+
+  flock_guard lock(qdir / LOCK_FILE, true);
+  check_capacity(qspace);
+
+  msg m = build_msg(ctl);
+  long priority = m.priority;
 
   auto ids = scan_msg_ids(qdir);
   long seq = next_seq(ids);
@@ -607,55 +615,8 @@ std::string stage_enqueue(const std::string &qspace, const std::string &qname,
   flock_guard lock(queue_dir(qspace, qname) / LOCK_FILE, true);
   check_capacity(qspace);
 
-  msg m;
-  m.enqtime = now();
-  long priority = 50;
-  if (ctl != nullptr) {
-    if ((ctl->flags & TPQPRIORITY) != 0) {
-      priority = ctl->priority;
-    }
-    if ((ctl->flags & TPQTOP) != 0) {
-      priority = 0;
-    }
-    if ((ctl->flags & TPQCORRID) != 0) {
-      m.corrid.assign(ctl->corrid, fux::strnlen(ctl->corrid, TMCORRIDLEN));
-    }
-    if ((ctl->flags & TPQREPLYQ) != 0) {
-      m.replyq = ctl->replyqueue;
-    }
-    if ((ctl->flags & TPQFAILUREQ) != 0) {
-      m.failureq = ctl->failurequeue;
-    }
-    if ((ctl->flags & TPQTIME_ABS) != 0) {
-      m.deqtime = ctl->deq_time;
-    } else if ((ctl->flags & TPQTIME_REL) != 0) {
-      m.deqtime = now() + ctl->deq_time;
-    }
-    if ((ctl->flags & TPQEXPTIME_ABS) != 0) {
-      m.exptime = ctl->exp_time;
-    } else if ((ctl->flags & TPQEXPTIME_REL) != 0) {
-      m.exptime = now() + ctl->exp_time;
-    } else if ((ctl->flags & TPQEXPTIME_NONE) != 0) {
-      m.exptime = 0;  // never expires
-    } else if ((ctl->flags & TPQEXPTIME_NONE) != 0) {
-      m.exptime = 0;  // never expires
-    }
-    // fuxedo queues are always persistent: the QoS selectors are
-    // validated and then satisfied by the one policy there is
-    if ((ctl->flags & TPQDELIVERYQOS) != 0 &&
-        ctl->delivery_qos != TPQQOSDEFAULTPERSIST &&
-        ctl->delivery_qos != TPQQOSPERSISTENT &&
-        ctl->delivery_qos != TPQQOSNONPERSISTENT) {
-      throw qm_error(QMEINVAL, "invalid delivery quality of service");
-    }
-    if ((ctl->flags & TPQREPLYQOS) != 0 &&
-        ctl->reply_qos != TPQQOSDEFAULTPERSIST &&
-        ctl->reply_qos != TPQQOSPERSISTENT &&
-        ctl->reply_qos != TPQQOSNONPERSISTENT) {
-      throw qm_error(QMEINVAL, "invalid reply quality of service");
-    }
-  }
-  m.priority = priority;
+  msg m = build_msg(ctl);
+  long priority = m.priority;
 
   auto ids = scan_msg_ids(queue_dir(qspace, qname));
   auto prefix = "enq_" + qname + "_";

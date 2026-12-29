@@ -339,21 +339,8 @@ int wsconn::tpacall(const char *svc, char *data, long len, long flags) {
   }
 
   std::vector<char> wire;
-  if (data != nullptr) {
-    wire.assign(static_cast<size_t>(len) + 1024, '\0');
-    long olen = static_cast<long>(wire.size());
-    if (tpexport(data, len, wire.data(), &olen, 0) == -1) {
-      if (tperrno == TPELIMIT) {
-        wire.resize(static_cast<size_t>(olen));
-        olen = static_cast<long>(wire.size());
-        if (tpexport(data, len, wire.data(), &olen, 0) == -1) {
-          return -1;
-        }
-      } else {
-        return -1;
-      }
-    }
-    wire.resize(static_cast<size_t>(olen));
+  if (data != nullptr && !fux::link::export_buffer(data, len, wire)) {
+    return -1;
   }
 
   std::vector<char> payload;

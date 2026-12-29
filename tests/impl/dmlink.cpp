@@ -16,6 +16,8 @@
 
 #include "../../src/dmlink.h"
 
+#include "../scratch.h"
+
 static void check_socket_options(int fd) {
   const struct {
     int level;
@@ -93,8 +95,8 @@ TEST_CASE("link engine TLS echo and trust-on-first-use pins", "[dmlink]") {
   mkdir("tmp", 0777);
   REQUIRE_THROWS(fux::link::security("tmp/dmtls-gated", "cn"));
 #else
-  mkdir("tmp", 0777);
-  std::string dir = std::string("tmp/dmtls-") + std::to_string(getpid());
+  fuxtest::scratch_dir tls("dmtls");
+  std::string dir = tls.dir.string();
   fux::link::security server_sec(dir + "/server", "server-cn");
   fux::link::security client_sec(dir + "/client", "client-cn");
   fux::link::security attacker_sec(dir + "/attacker", "attacker-cn");

@@ -17,7 +17,7 @@ import time
 import tuxedo as t
 
 import test_online_updates as tou
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 if not tou.is_fuxedo():
     print("not a fuxedo installation, skipping wsl stress tests")
@@ -121,15 +121,10 @@ def boot(dir, port, maxws):
     (dir / "onlinesvr.py").write_text(SERVER)
     os.chmod(dir / "onlinesvr.py", 0o755)
     (dir / "home").mkdir()
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
-           "FIELDTBLS32": "tpadm"}
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    os.environ["FLDTBLDIR32"] = env["FLDTBLDIR32"]
-    os.environ["FIELDTBLS32"] = env["FIELDTBLS32"]
+    load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                    "FIELDTBLS32": "tpadm"})
+    os.environ["FLDTBLDIR32"] = os.path.join(os.environ["TUXDIR"], "udataobj")
+    os.environ["FIELDTBLS32"] = "tpadm"
     deadline = time.time() + 30
     last_err = "no attempt"
     while True:

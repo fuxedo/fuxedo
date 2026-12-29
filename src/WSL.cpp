@@ -132,38 +132,6 @@ bool on_verify_bridge(int fd, const std::string &fp, bool dialed) {
   return true;
 }
 
-// Exports a typed buffer into wire bytes; the export always carries at
-// least the type header so the far side's import never sees a zero-byte
-// payload (which the import path cannot express).
-bool export_buf(char *data, long len, std::vector<char> &out) {
-  if (data == nullptr || len < 0) {
-    return false;
-  }
-  out.assign(static_cast<size_t>(len) + 1024, '\0');
-  long olen = static_cast<long>(out.size());
-  if (tpexport(data, len, out.data(), &olen, 0) == -1) {
-    if (tperrno != TPELIMIT) {
-      return false;
-    }
-    out.resize(static_cast<size_t>(olen));
-    olen = static_cast<long>(out.size());
-    if (tpexport(data, len, out.data(), &olen, 0) == -1) {
-      return false;
-    }
-  }
-  out.resize(static_cast<size_t>(olen));
-  return true;
-}
-
-std::vector<char> dummy_export() {
-  std::vector<char> out;
-  char *b = tpalloc(const_cast<char *>("CARRAY"), nullptr, 1);
-  if (b != nullptr) {
-    export_buf(b, 0, out);
-    tpfree(b);
-  }
-  return out;
-}
 
 void handle_login(int fd, fux::link::frame &f) {
   fux::wire::reader r(f.payload);
@@ -236,7 +204,7 @@ void handle_request(int fd, fux::link::frame &f) {
   char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
                       static_cast<long>(payload.size()) + 1024);
   auto refuse = [&](long rval) {
-    std::vector<char> dummy = dummy_export();
+    std::vector<char> dummy = fux::link::dummy_export();
     std::vector<char> reply;
     fux::wire::writer w(reply);
     w.u32(cd);
@@ -474,9 +442,9 @@ void drain_replies() {
 
       long rcode = tpurcode;
       std::vector<char> wire;
-      if (!export_buf(buf, len, wire)) {
+      if (!fux::link::export_buffer(buf, len, wire)) {
         rval = TPESYSTEM;
-        wire = dummy_export();
+        wire = fux::link::dummy_export();
       }
       tpfree(buf);
 

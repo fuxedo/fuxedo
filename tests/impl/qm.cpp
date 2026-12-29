@@ -13,6 +13,8 @@
 
 #include "../../src/fs.h"
 
+#include "../scratch.h"
+
 TEST_CASE("openinfo", "[qm]") {
   REQUIRE(tuxq_switch.xa_open_entry((char *)"", 1, 0) == XAER_INVAL);
   REQUIRE(tuxq_switch.xa_open_entry((char *)"/tmp", 1, 0) ==
@@ -24,15 +26,10 @@ TEST_CASE("openinfo", "[qm]") {
 
 namespace {
 
-struct qm_test_dir {
-  fs::path dir;
-  qm_test_dir() {
-    dir = fs::absolute("tmp/qmtest-" + std::to_string(getpid()));
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+struct qm_test_dir : fuxtest::scratch_dir {
+  qm_test_dir() : fuxtest::scratch_dir("qmtest") {
     setenv("QMCONFIG", dir.c_str(), 1);
   }
-  ~qm_test_dir() { fs::remove_all(dir); }
 };
 
 TPQCTL enqueue_msg(const char *qname, const char *text, long flags = 0,

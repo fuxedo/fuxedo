@@ -3,6 +3,8 @@
 
 #include "dmlink.h"
 
+#include <atmi.h>
+
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -836,6 +838,36 @@ void engine::poll(struct timeval *timeout) {
     done++;
     if (master_[fd / 8] & (1u << (fd % 8))) do_write(fd);
   }
+}
+
+bool export_buffer(char *data, long len, std::vector<char> &out) {
+  if (data == nullptr || len < 0) {
+    return false;
+  }
+  out.assign(static_cast<size_t>(len) + 1024, '\0');
+  long olen = static_cast<long>(out.size());
+  if (tpexport(data, len, out.data(), &olen, 0) == -1) {
+    if (tperrno != TPELIMIT) {
+      return false;
+    }
+    out.resize(static_cast<size_t>(olen));
+    olen = static_cast<long>(out.size());
+    if (tpexport(data, len, out.data(), &olen, 0) == -1) {
+      return false;
+    }
+  }
+  out.resize(static_cast<size_t>(olen));
+  return true;
+}
+
+std::vector<char> dummy_export() {
+  std::vector<char> out;
+  char *b = tpalloc(const_cast<char *>("CARRAY"), nullptr, 1);
+  if (b != nullptr) {
+    export_buffer(b, 0, out);
+    tpfree(b);
+  }
+  return out;
 }
 
 }  // namespace fux::link

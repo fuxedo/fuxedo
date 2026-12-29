@@ -6,6 +6,20 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- internal deduplication, no behavior change: the TPQCTL-to-message
+  selector block of the direct and staged queue enqueue paths is one
+  helper now (src/qm.cpp); tmadmin dispatches from a command table the
+  way qmadmin already did, with the read-only and boot-mode gates as
+  table flags; buildclient/buildserver share the compile driver (RM
+  lookup, C-source `-x c` pinning, buildlibs) through src/buildtool.h;
+  the gateway wire export helpers live once in the link layer
+  (fux::link::export_buffer/dummy_export); tmboot/tmshutdown share
+  group-filter resolution and the admin/TMS server classification
+  through src/bootctl.h; dmloadcf/wsloadcf share their input and
+  target-file plumbing through src/loadcf.h. pytests boot their
+  scratch domains through one fuxtest.load_boot helper, and the C++
+  impl tests get their scratch directories from one fuxtest::scratch_dir
+  fixture
 - the transaction log device is a single file now: a meta header, a
   small directory of named logs, and fixed 512-byte page slots behind
   it, preallocated as entries are created, flock-serialized appends.
@@ -25,6 +39,10 @@ All notable changes to Fuxedo are documented here. The format follows
   not-found warning
 
 ### Fixed
+- a duplicated dead `TPQEXPTIME_NONE` branch in the staged enqueue path
+  (a copy-paste artifact of the direct path); the staged path also
+  validates `TPQPRIORITY` range now, like the direct path and the
+  platform's tpenqueue
 - TM_MIB runtime views used by third-party status tooling: T_SERVER GET
   now always carries TA_GRPNO (the filtered views ask for it and the
   platform returns it, pinned on a booted 12.2.2 domain), and

@@ -4,7 +4,7 @@ import time
 
 import tuxedo as t
 
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 UBB = """*RESOURCES
 SECURITY NONE
@@ -70,13 +70,8 @@ def boot_domain(dir):
     (dir / "ubbconfig").write_text(UBB.format(
         ipckey=53000 + os.getpid() % 500, host=socket.gethostname(), dir=dir,
         tuxdir=os.environ["TUXDIR"]))
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
-           "FIELDTBLS32": "tpadm,Usysfl32"}
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    run(["tmboot", "-y"], env=env, cwd=dir)
+    env = load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                          "FIELDTBLS32": "tpadm,Usysfl32"})
     deadline = time.time() + 30
     while True:
         try:

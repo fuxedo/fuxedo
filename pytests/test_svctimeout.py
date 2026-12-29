@@ -17,7 +17,7 @@ import time
 import tuxedo as t
 
 import test_online_updates as tou
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 if not tou.is_fuxedo():
     print("not a fuxedo installation, skipping svctimeout tests")
@@ -80,12 +80,7 @@ def boot(dir, ubb):
     (dir / "svr.py").write_text(SVR)
     os.chmod(dir / "svr.py", 0o755)
     (dir / "ubbconfig").write_text(ubb)
-    env = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
-    run(["tmboot", "-y"], env=env, cwd=dir)
+    env = load_boot(dir)
     import time as _t
     deadline = _t.time() + 30
     while True:

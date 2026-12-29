@@ -17,7 +17,7 @@ import sys
 import time
 
 import test_online_updates as tou
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 if not tou.is_fuxedo():
     print("not a fuxedo installation, skipping reply-window tests")
@@ -155,18 +155,13 @@ def boot(dir, ipckey):
     (dir / "ubbconfig").write_text(ubb)
     (dir / "echosvr.py").write_text(SERVER)
     os.chmod(dir / "echosvr.py", 0o755)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+    env = {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
            "FIELDTBLS32": "tpadm",
            "PYTHONPATH": os.pathsep.join(
                os.path.abspath(p)
                for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
                if p)}
-    run(["tmshutdown", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=env, cwd=dir, expect=-1)
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
-    return env
+    return load_boot(dir, env)
 
 
 def test_late_reply_discarded():

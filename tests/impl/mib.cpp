@@ -17,6 +17,8 @@
 #include "../../src/ubb.h"
 #include "../../src/ubbreader.h"
 
+#include "../scratch.h"
+
 TEST_CASE("alive rejects invalid process ids", "[mib]") {
   REQUIRE_FALSE(alive(0));
   REQUIRE_FALSE(alive(-1));
@@ -306,9 +308,8 @@ TEST_CASE("the MIB class matrix answers every class", "[mib]") {
   // sweep tpadmcall over every TA_CLASS the implementation knows:
   // each class branch executes, none crashes, and failures come back
   // as structured TA_ERROR detail rather than a bare transport error
-  auto dir = fs::absolute("tmp/mibsweep-" + std::to_string(getpid()));
-  fs::remove_all(dir);
-  fs::create_directories(dir);
+  fuxtest::scratch_dir scratch("mibsweep");
+  auto &dir = scratch.dir;
   auto cfgpath = dir / "tuxconfig";
   const std::string ubb = R"(*RESOURCES
 IPCKEY 424242
@@ -377,16 +378,14 @@ pinger SRVGRP=GROUP1 SRVID=1
   }
 
   unsetenv("TUXCONFIG");
-  fs::remove_all(dir);
 }
 
 TEST_CASE("T_SERVERCTXT answers zero rows, T_SERVER carries TA_GRPNO", "[mib]") {
   // pinned on 12.2.2: single-context servers never appear in
   // T_SERVERCTXT (per-context attributes repeat in T_SERVER), so the
   // class succeeds with zero rows; T_SERVER GET always carries TA_GRPNO
-  auto dir = fs::absolute("tmp/mibctx-" + std::to_string(getpid()));
-  fs::remove_all(dir);
-  fs::create_directories(dir);
+  fuxtest::scratch_dir scratch("mibctx");
+  auto &dir = scratch.dir;
   auto cfgpath = dir / "tuxconfig";
   const std::string text = R"(*RESOURCES
 IPCKEY 424242
@@ -447,16 +446,14 @@ pinger SRVGRP=GROUP1 SRVID=1
   }
 
   unsetenv("TUXCONFIG");
-  fs::remove_all(dir);
 }
 
 TEST_CASE("offline MIB SET adds a group to the tuxconfig file", "[mib]") {
   // the offline SET path rewrites the TUXCONFIG file (pinned
   // behavior, see the SET branch in tpadmcall): add a group, then
   // read it back through a fresh GET, which reloads the file
-  auto dir = fs::absolute("tmp/mibset-" + std::to_string(getpid()));
-  fs::remove_all(dir);
-  fs::create_directories(dir);
+  fuxtest::scratch_dir scratch("mibset");
+  auto &dir = scratch.dir;
   auto cfgpath = dir / "tuxconfig";
   const std::string text = R"(*RESOURCES
 IPCKEY 424242
@@ -530,5 +527,4 @@ pinger SRVGRP=GROUP1 SRVID=1
   }
 
   unsetenv("TUXCONFIG");
-  fs::remove_all(dir);
 }

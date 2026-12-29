@@ -10,7 +10,7 @@ import os
 import socket
 import time
 
-from fuxtest import main, run, scratch
+from fuxtest import load_boot, main, run, scratch
 
 SERVER = """#!/usr/bin/env python3
 import sys
@@ -64,16 +64,8 @@ def boot(dir):
     os.chmod(dir / "sleepsvr.py", 0o755)
     run(["buildtms", "-o", dir / "TMSNULL", "-r", "NONE"], cwd=dir)
 
-    pre = {"TUXCONFIG": dir / "tuxconfig"}
-    run(["tmshutdown", "-y"], env=pre, cwd=dir, expect=-1)
-    run(["tmipcrm", "-y"], env=pre, cwd=dir, expect=-1)
-    env = {"TUXCONFIG": dir / "tuxconfig",
-           "FLDTBLDIR32": dir,
-           "FIELDTBLS32": "sleep.flds"}
-    run(["tmloadcf", "-y", dir / "ubbconfig"], env=env, cwd=dir)
-    run(["tmboot", "-y"], env=env, cwd=dir)
-
-    os.environ["TUXCONFIG"] = str(dir / "tuxconfig")
+    load_boot(dir, {"FLDTBLDIR32": dir,
+                    "FIELDTBLS32": "sleep.flds"})
     os.environ["FLDTBLDIR32"] = str(dir)
     os.environ["FIELDTBLS32"] = "sleep.flds"
 

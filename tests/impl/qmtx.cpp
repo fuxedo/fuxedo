@@ -13,15 +13,9 @@
 
 #include "../../src/fs.h"
 
-namespace {
+#include "../scratch.h"
 
-std::string device(const char *name) {
-  auto dir = std::string("qmtx-") + name + "-" + std::to_string(getpid());
-  std::string cmd = "rm -rf " + dir;
-  if (system(cmd.c_str()) != 0) {
-  }
-  return dir;
-}
+namespace {
 
 XID mkxid(const char *g) {
   XID xid = {};
@@ -40,7 +34,8 @@ void open_rm(const std::string &base, const std::string &qspace) {
 }  // namespace
 
 TEST_CASE("staged enqueue commits into the queue") {
-  auto base = device("commit");
+  fuxtest::scratch_dir dev("qmtx-commit");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "one");
 
@@ -67,11 +62,11 @@ TEST_CASE("staged enqueue commits into the queue") {
   CHECK(second.found);
   CHECK(second.m.payload == "staged");
   CHECK(!fs::is_directory(fux::qm::tx_dir("QS", fux::to_string(&xid))));
-  (void)device("commit");
 }
 
 TEST_CASE("staged enqueue rolls back without trace") {
-  auto base = device("rollback");
+  fuxtest::scratch_dir dev("qmtx-rollback");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "keep");
 
@@ -88,11 +83,11 @@ TEST_CASE("staged enqueue rolls back without trace") {
   CHECK(only.found);
   CHECK(only.m.payload == "keep");
   CHECK(!fux::qm::dequeue("QS", "Q1", &get, false, 0).found);
-  (void)device("rollback");
 }
 
 TEST_CASE("staged dequeue commits the removal, rollback restores") {
-  auto base = device("dequeue");
+  fuxtest::scratch_dir dev("qmtx-dequeue");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::create_queue("QS", "Q1", {{"retries", "3"}});
   fux::qm::enqueue("QS", "Q1", nullptr, "msg-a");
@@ -129,11 +124,11 @@ TEST_CASE("staged dequeue commits the removal, rollback restores") {
   REQUIRE(tuxq_switch.xa_prepare_entry(&xid2, 1, TMNOFLAGS) == XA_OK);
   REQUIRE(tuxq_switch.xa_commit_entry(&xid2, 1, TMNOFLAGS) == XA_OK);
   CHECK(!fux::qm::dequeue("QS", "Q1", &get, false, 0).found);
-  (void)device("dequeue");
 }
 
 TEST_CASE("rollback on a default-retries queue keeps the message in place") {
-  auto base = device("dequeue-zero");
+  fuxtest::scratch_dir dev("qmtx-dequeue-zero");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::create_qspace("QS", {{"errorq", "ERRQ"}});
   fux::qm::create_queue("QS", "Q1", {{"retries", "0"}});
@@ -153,21 +148,21 @@ TEST_CASE("rollback on a default-retries queue keeps the message in place") {
   REQUIRE(restored.found);
   CHECK(restored.m.payload == "keep");
   CHECK(!fs::exists("QS/ERRQ"));
-  (void)device("dequeue-zero");
 }
 
 TEST_CASE("prepare reports XA_RDONLY for a no-op transaction") {
-  auto base = device("rdonly");
+  fuxtest::scratch_dir dev("qmtx-rdonly");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "seed");
   open_rm(base, "QS");
   auto xid = mkxid("tx-none");
   CHECK(tuxq_switch.xa_prepare_entry(&xid, 1, TMNOFLAGS) == XA_RDONLY);
-  (void)device("rdonly");
 }
 
 TEST_CASE("recover lists staged transactions for the TLOG resolution") {
-  auto base = device("recover");
+  fuxtest::scratch_dir dev("qmtx-recover");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "seed");
   open_rm(base, "QS");
@@ -181,11 +176,11 @@ TEST_CASE("recover lists staged transactions for the TLOG resolution") {
   REQUIRE(n == 1);
   CHECK(found[0].gtrid_length == xid.gtrid_length);
   CHECK(memcmp(found[0].data, xid.data, xid.gtrid_length) == 0);
-  (void)device("recover");
 }
 
 TEST_CASE("crash after prepare is resolved from the tlog") {
-  auto base = device("recover-tlog");
+  fuxtest::scratch_dir dev("qmtx-recover-tlog");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "seed");
   open_rm(base, "QS");
@@ -225,12 +220,12 @@ TEST_CASE("crash after prepare is resolved from the tlog") {
   auto surv = fux::qm::dequeue("QS", "Q1", &get, false, 0);
   CHECK(surv.found);
   CHECK(surv.m.payload == "survivor");
-  (void)device("recover-tlog");
 }
 
 
 TEST_CASE("prepared transaction without a commit decision rolls back on recovery") {
-  auto base = device("recover-abort");
+  fuxtest::scratch_dir dev("qmtx-recover-abort");
+  auto base = dev.dir.string();
   setenv("QMCONFIG", base.c_str(), 1);
   fux::qm::enqueue("QS", "Q1", nullptr, "seed");
   open_rm(base, "QS");
@@ -254,5 +249,4 @@ TEST_CASE("prepared transaction without a commit decision rolls back on recovery
   REQUIRE(first.m.payload == "seed");
   REQUIRE(!fux::qm::dequeue("QS", "Q1", &get, false, 0).found);
   REQUIRE(!fs::is_directory(fux::qm::tx_dir("QS", fux::to_string(&xid))));
-  (void)device("recover-abort");
 }

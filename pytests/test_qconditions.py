@@ -281,6 +281,18 @@ def test_05_transactional_visibility_and_rollback():
     t.tpabort()
     empty("QTX")
 
+    # the staged (transactional) enqueue validates TPQPRIORITY range
+    # like the direct path and the platform's tpenqueue
+    t.tpbegin(10, 0)
+    try:
+        enqueue("QTX", "bad priority", flags=t.TPQPRIORITY, priority=101)
+    except t.QmException as e:
+        assert e.code == t.QMEINVAL, e.code
+    else:
+        raise AssertionError("an invalid priority was accepted")
+    t.tpabort()
+    empty("QTX")
+
     enqueue("QTX", "restore me")
     t.tpbegin(10, 0)
     assert dequeue("QTX")[1] == "restore me"

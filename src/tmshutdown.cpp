@@ -20,6 +20,7 @@
 #include "ipc.h"
 
 #include "mib.h"
+#include "bootctl.h"
 
 namespace {
 class nullbuf : public std::streambuf {
@@ -125,45 +126,24 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     auto queues = m.queues();
     auto servers = m.servers();
 
-    size_t grpfilter = mib::badoff;
+    fux::bootctl::group_filters groups;
+    if (!fux::bootctl::resolve_groups(m, grpname, tmsgrpname, groups)) {
+      return -1;
+    }
+    size_t grpfilter = groups.grpfilter;
+    size_t tmsgrpfilter = groups.tmsgrpfilter;
     bool any_failed = false;
-    if (!grpname.empty()) {
-      grpfilter = m.group_index(grpname);
-      if (grpfilter == mib::badoff) {
-        std::cerr << "group " << grpname << " not found" << std::endl;
-        return -1;
-      }
-    }
-    size_t tmsgrpfilter = mib::badoff;
-    if (!tmsgrpname.empty()) {
-      tmsgrpfilter = m.group_index(tmsgrpname);
-      if (tmsgrpfilter == mib::badoff) {
-        std::cerr << "group " << tmsgrpname << " not found" << std::endl;
-        return -1;
-      }
-    }
 
-    auto is_admin = [](server &s) {
-      return strcmp(s.servername, "BBL") == 0 ||
-             strcmp(s.servername, "GWADM") == 0 ||
-             strcmp(s.servername, "DMADM") == 0;
-    };
-    // transaction manager servers are TMS or TMS_<name>; a plain TMS*
-    // prefix would also catch the event servers (TMUSREVT/TMSYSEVT)
-    auto is_tms = [](server &s) {
-      return strcmp(s.servername, "TMS") == 0 ||
-             strncmp(s.servername, "TMS_", 4) == 0;
-    };
 
     // shutdown order (platform rule): application servers without
     // SEQUENCE in reverse configuration order, then SEQUENCE servers
     // high to low, then TMS, and administrative servers last
     std::vector<size_t> order;
     auto rank = [&](server &s) {
-      if (is_admin(s)) {
+      if (fux::bootctl::is_admin(s)) {
         return 3;
       }
-      if (is_tms(s)) {
+      if (fux::bootctl::is_tms(s)) {
         return 2;
       }
       return s.sequence != 0 ? 1 : 0;
@@ -185,8 +165,8 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
 
     for (auto oi : order) {
       auto &server = servers[oi];
-      bool is_admin_srv = is_admin(server);
-      bool is_tms_srv = is_tms(server);
+      bool is_admin_srv = fux::bootctl::is_admin(server);
+      bool is_tms_srv = fux::bootctl::is_tms(server);
       if (admin_only && !is_admin_srv) {
         continue;
       }
