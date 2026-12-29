@@ -22,9 +22,9 @@ check:
 
 clean:
 	-rm -f *.o client server ULOG.* stdout stderr access.* \
-	  spy++ spy-*.log spy-*.norm spy-*.oracle.log spy-*.oracle.norm \
-	  spy-client spy-server spy-serverxx spy-tms spy-rm.log spy-rm-* \
-	  spy-stub.log spy-stub.log.stub spy-stub-srv
+	  spy++ spy-*.log spy-*.log.stub spy-*.norm spy-*.oracle.log \
+	  spy-*.oracle.norm spy-client spy-server spy-serverxx spy-tms \
+	  spy-rm.log spy-rm-* spy-stub-srv
 
 
 # Command-line guard: run the build tools with a fake compiler that

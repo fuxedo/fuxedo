@@ -39,6 +39,9 @@ All notable changes to Fuxedo are documented here. The format follows
   not-found warning
 
 ### Fixed
+- install-tests/build clean now removes every spy-capture artifact
+  (the generated-stub copies `spy-*.log.stub` survived a suite run and
+  dirtied the tree)
 - a duplicated dead `TPQEXPTIME_NONE` branch in the staged enqueue path
   (a copy-paste artifact of the direct path); the staged path also
   validates `TPQPRIORITY` range now, like the direct path and the
