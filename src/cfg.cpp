@@ -104,6 +104,13 @@ tables build(const ubbconfig &ubb) {
     g.openinfo = param(grpconf.second, "OPENINFO");
     g.closeinfo = param(grpconf.second, "CLOSEINFO");
     g.tmsname = param(grpconf.second, "TMSNAME");
+    g.tmscount = to_long(param(grpconf.second, "TMSCOUNT"), "TMSCOUNT", 1,
+                         100, 0);
+    // materialize the platform default (3) so the unloaded text names
+    // the effective count
+    if (g.tmscount == 0) {
+      g.tmscount = 3;
+    }
     t.groups.push_back(std::move(g));
   }
 
@@ -277,6 +284,9 @@ std::string emit(const tables &t) {
       if (!g.tmsname.empty()) {
         out += " TMSNAME=\"" + g.tmsname + "\"";
       }
+      // the platform emits the count and the MRM flag for every group
+      out += " TMSCOUNT=" + std::to_string(g.tmscount);
+      out += " MRM=N";
       out += "\n";
     }
   }

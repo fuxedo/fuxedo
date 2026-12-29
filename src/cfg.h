@@ -52,11 +52,13 @@ struct group {
   std::string openinfo;
   std::string closeinfo;
   std::string tmsname;
+  long tmscount = 3;  // effective count, resolved at parse; the
+                      // platform default is 3, like its unload
 
   bool operator==(const group &o) const {
     return srvgrp == o.srvgrp && lmid == o.lmid && grpno == o.grpno &&
            openinfo == o.openinfo && closeinfo == o.closeinfo &&
-           tmsname == o.tmsname;
+           tmsname == o.tmsname && tmscount == o.tmscount;
   }
 };
 

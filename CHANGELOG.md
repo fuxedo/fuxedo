@@ -39,6 +39,12 @@ All notable changes to Fuxedo are documented here. The format follows
   not-found warning
 
 ### Fixed
+- groups carry TMSCOUNT end to end now: tmunloadcf emits the
+  effective count plus MRM=N for every group, and the unloaded text
+  loads back through tmloadcf. The platform default is uniformly 3,
+  with or without a TMSNAME, for the unload value and for the number
+  of TMS servers booted (pinned on 12.2.2 in
+  pytests/test_tmloadcf.py)
 - tmadmin changetrace: the command lexer unquotes arguments now
   ("-i \"10\"" is ten, matching the platform), a targeted change
   answers `Trace configuration of server <id> in group <grp> changed`

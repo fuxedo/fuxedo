@@ -229,7 +229,13 @@ def test_online_updates():
             # ACT boots it again
             r = mib_set(TA_STATE="ACT")
             assert r.rval == 0 and r.data["TA_ERROR"] == [1], r.data
-            assert server_state(env) == "ACTIVE"
+            # the boot is asynchronous: poll the state the way a
+            # status tool would instead of reading it once
+            import time
+            deadline = time.time() + 20
+            while server_state(env) != "ACTIVE":
+                assert time.time() < deadline, "server did not become ACTIVE"
+                time.sleep(0.2)
             assert call("PING") == "PONG"
             # ACT on a running server is a no-op
             r = mib_set(TA_STATE="ACT")

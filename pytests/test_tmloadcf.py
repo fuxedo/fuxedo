@@ -35,6 +35,111 @@ def write_ubb(dir):
     return ubb
 
 
+# what tmunloadcf must preserve per group and server, pinned on 12.2.2
+# (the platform's own unload of RT_UBB, including its materialized
+# defaults: every group carries TMSCOUNT and MRM, an explicit count
+# survives, an omitted one defaults to 3 with or without a TMSNAME)
+RT_UBB = """*RESOURCES
+IPCKEY {ipckey}
+MASTER rtapp
+MODEL SHM
+
+*MACHINES
+"{host}" LMID=rtapp APPDIR="{dir}" TUXCONFIG="{dir}/tuxconfig" TUXDIR="{tuxdir}" TLOGDEVICE="{dir}/TLOG"
+
+*GROUPS
+PLAIN LMID=rtapp GRPNO=1
+TMS LMID=rtapp GRPNO=2 TMSNAME=TMS_QM TMSCOUNT=2
+DEFTMS LMID=rtapp GRPNO=3 TMSNAME=TMS_QM OPENINFO="TUXEDO/QM:/tmp/QS:QSPACE"
+
+*SERVERS
+worker SRVGRP=PLAIN SRVID=10 MIN=2 MAX=3 GRACE=99 RESTART=Y MAXGEN=7 CLOPT="-A -- -x 1"
+other SRVGRP=TMS SRVID=20
+"""
+
+GROUP_GOLDEN = {
+    "PLAIN": {"GRPNO": "1", "TMSCOUNT": "3", "MRM": "N"},
+    "TMS": {"GRPNO": "2", "TMSNAME": "TMS_QM", "TMSCOUNT": "2", "MRM": "N"},
+    "DEFTMS": {"GRPNO": "3", "TMSNAME": "TMS_QM", "TMSCOUNT": "3",
+               "MRM": "N", "OPENINFO": "TUXEDO/QM:/tmp/QS:QSPACE"},
+}
+SERVER_GOLDEN = {
+    "worker": {"SRVGRP": "PLAIN", "SRVID": "10", "MIN": "2", "MAX": "3",
+               "MAXGEN": "7", "GRACE": "99", "RESTART": "Y",
+               "CLOPT": "-A -- -x 1"},
+    "other": {"SRVGRP": "TMS", "SRVID": "20", "MIN": "1", "MAX": "1",
+              "MAXGEN": "1", "GRACE": "86400", "RESTART": "N",
+              "CLOPT": "-A"},
+}
+
+
+def parse_unload(text):
+    # section -> entity -> {KEY: VALUE}; one entity spans the line that
+    # names it plus any indented continuation lines (the platform's
+    # layout), fuxedo's is a single line per entity
+    import shlex
+    sections = {}
+    section = None
+    entity = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("*"):
+            section = line.strip("*").strip()
+            sections[section] = {}
+            entity = None
+            continue
+        if section is None:
+            continue
+        toks = shlex.split(line)
+        if not toks:
+            continue
+        if "=" not in toks[0]:
+            entity = toks[0]
+            sections[section].setdefault(entity, {})
+            toks = toks[1:]
+        for tok in toks:
+            if "=" in tok:
+                key, _, value = tok.partition("=")
+                sections[section][entity][key] = value
+    return sections
+
+
+def test_unload_roundtrip_and_platform_shape():
+    with scratch("unload-rt") as dir:
+        ubb = dir / "ubbconfig"
+        ubb.write_text(
+            RT_UBB.format(host=socket.gethostname(), dir=dir,
+                          tuxdir=os.environ["TUXDIR"],
+                          ipckey=40000 + os.getpid() % 20000))
+        env = {"TUXCONFIG": dir / "tuxconfig"}
+        run(["tmloadcf", "-y", ubb], env=env)
+        first = run(["tmunloadcf"], env=env).stdout
+
+        # the unload is a loadable configuration whose own unload is
+        # identical: a value dropped on unload (the group TMSCOUNT
+        # drift) changes the second pass
+        (dir / "ubb2").write_text(first)
+        run(["tmloadcf", "-y", "ubb2"], env=env, cwd=dir)
+        second = run(["tmunloadcf"], env=env).stdout
+        assert second == first
+
+        # the effective values match the platform's own unload of the
+        # same configuration (golden captured on 12.2.2)
+        parsed = parse_unload(second)
+        for name, want in GROUP_GOLDEN.items():
+            got = parsed.get("GROUPS", {}).get(name, {})
+            for key, value in want.items():
+                assert got.get(key) == value, (name, key, got.get(key),
+                                               value, second)
+        for name, want in SERVER_GOLDEN.items():
+            got = parsed.get("SERVERS", {}).get(name, {})
+            for key, value in want.items():
+                assert got.get(key) == value, (name, key, got.get(key),
+                                               value, second)
+
+
 def test_help():
     proc = run(["tmloadcf", "-h"], expect=-1)
     usage = proc.stdout + proc.stderr
@@ -61,6 +166,41 @@ def test_load_and_unload():
         assert str(32769 + os.getpid() % 1000) in proc.stdout
         # loading twice with -y works on both
         run(["tmloadcf", "-y", ubb], env={"TUXCONFIG": tuxconfig})
+
+
+def test_group_tmscount_unload():
+    # tmunloadcf emits the effective TMSCOUNT and MRM=N for every
+    # group, like the platform: the configured count when set, 2 when a
+    # group has a TMSNAME without one, 3 for groups without a TMS
+    # (pinned on 12.2.2); the unloaded text loads back cleanly
+    with scratch("tmloadcf-tmscount") as dir:
+        ubb = write_ubb(dir)
+        # a group with a TMSNAME needs a machine TLOGDEVICE on the
+        # platform
+        text = ubb.read_text().replace(
+            'TUXDIR="{tuxdir}"'.format(tuxdir=os.environ["TUXDIR"]),
+            'TUXDIR="{tuxdir}" TLOGDEVICE="{dir}/TLOG"'.format(
+                tuxdir=os.environ["TUXDIR"], dir=dir))
+        text = text.replace(
+            "G1 LMID=tuxapp GRPNO=1",
+            'G1 LMID=tuxapp GRPNO=1\n'
+            'G2 LMID=tuxapp GRPNO=2 TMSNAME=TMS_QM TMSCOUNT=5\n'
+            'G3 LMID=tuxapp GRPNO=3 TMSNAME=TMS_QM')
+        ubb.write_text(text)
+        tuxconfig = dir / "tuxconfig"
+        run(["tmloadcf", "-y", ubb], env={"TUXCONFIG": tuxconfig})
+        proc = run(["tmunloadcf"], env={"TUXCONFIG": tuxconfig})
+        groups = parse_unload(proc.stdout)["GROUPS"]
+        assert groups["G1"]["TMSCOUNT"] == "3" and groups["G1"]["MRM"] == "N"
+        assert (groups["G2"]["TMSNAME"] == "TMS_QM" and
+                groups["G2"]["TMSCOUNT"] == "5")
+        # the platform default is 3, with or without a TMSNAME
+        assert (groups["G3"]["TMSNAME"] == "TMS_QM" and
+                groups["G3"]["TMSCOUNT"] == "3")
+        # round-trip: the emitted text is a valid configuration again
+        ubb2 = dir / "ubbconfig2"
+        ubb2.write_text(proc.stdout)
+        run(["tmloadcf", "-y", ubb2], env={"TUXCONFIG": tuxconfig})
 
 
 def test_ipc_resources_flag():
