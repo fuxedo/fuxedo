@@ -4,6 +4,7 @@
 #include "dmcfg.h"
 
 #include <cstring>
+#include <limits>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -24,7 +25,6 @@ class dmreader : public basic_parser {
     std::string cursection, tmp;
 
     while (true) {
-      int entry_row = row_;
       std::string object;
       if (skip_line()) {
         continue;
@@ -56,7 +56,12 @@ class dmreader : public basic_parser {
         e.dmtlogsize = std::stol(get(kv, "DMTLOGSIZE", "100"));
         e.blocktime = std::stol(get(kv, "BLOCKTIME", "6"));
         e.maxtran = std::stol(get(kv, "MAXTRAN", "100"));
-        e.maxretry = std::stol(get(kv, "MAXRETRY", "2147483647"));
+        // the platform spells the unlimited default MAXLONG; accept
+        // both spellings so its own unload loads back
+        auto maxretry = get(kv, "MAXRETRY", "2147483647");
+        e.maxretry = maxretry == "MAXLONG"
+                         ? std::numeric_limits<int>::max()
+                         : std::stol(maxretry);
         e.retry_interval = std::stol(get(kv, "RETRY_INTERVAL", "60"));
         if (e.maxretry == 0 && kv.count("RETRY_INTERVAL") != 0) {
           throw basic_parser_error(
@@ -93,9 +98,9 @@ class dmreader : public basic_parser {
         e.rname = get(kv, "RNAME", object);
         take_extra(kv, &e.extra, {"LACCESSPOINT", "RACCESSPOINT", "RDOM", "RNAME"});
       } else {
-        // caret at the third column, like the platform's lexer for a
-        // bare token before any section header
-        throw basic_parser_error("syntax error", entry_row, 3, cursection);
+        // sections this build does not model (DM_EVT_IN, DM_EVT_OUT,
+        // newer additions) are read and dropped, so the platform's
+        // own unload always loads back
       }
     }
     return cfg;
@@ -173,28 +178,39 @@ std::string dm_emit(const dmconfig &cfg) {
     out << "*DM_LOCAL\n\n";
     for (auto &e : cfg.locals) {
       out << "\"" << e.accesspoint << "\"\tGWGRP=\"" << e.gwgrp << "\"\n"
-          << "\tACCESSPOINTID=\"" << e.accesspointid << "\"\n"
-          << "\tTYPE=" << e.type << "\n"
-          << "\tBLOCKTIME=" << e.blocktime << "\n";
+          << "\tACCESSPOINTID=\"" << e.accesspointid << "\"\n";
+      // TYPE and DMTLOGSIZE are load-only on the platform: its unload
+      // never carries them, so neither does ours
+      if (e.type != "TDOMAIN") {
+        out << "\tTYPE=" << e.type << "\n";
+      }
+      out << "\tBLOCKTIME=" << e.blocktime << "\n";
       if (!e.dmtlogdev.empty()) {
-        out << "\tDMTLOGDEV=\"" << e.dmtlogdev << "\"\n"
-            << "\tDMTLOGSIZE=" << e.dmtlogsize << "\n";
+        out << "\tDMTLOGDEV=\"" << e.dmtlogdev << "\"\n";
       }
       out << "\tDMTLOGNAME=\"" << e.dmtlogname << "\"\n"
           << "\tMAXTRAN=" << e.maxtran << "\n"
-          << "\tMAXRETRY=" << e.maxretry << "\n"
+          << "\tMAXRETRY="
+          // MAXLONG is the platform's 32-bit LONG default
+          << (e.maxretry == std::numeric_limits<int>::max()
+                  ? "MAXLONG"
+                  : std::to_string(e.maxretry))
+          << "\n"
           << "\tRETRY_INTERVAL=" << e.retry_interval << "\n"
           << "\tCONNECTION_POLICY=" << e.connection_policy
           << emit_params(e.extra) << "\n\n";
     }
   }
-  if (!cfg.remotes.empty()) {
+    if (!cfg.remotes.empty()) {
     out << "*DM_REMOTE\n\n";
   }
   for (auto &e : cfg.remotes) {
     out << "\"" << e.accesspoint << "\"\tACCESSPOINTID=\""
-        << e.accesspointid << "\"\n\tTYPE=" << e.type
-        << emit_params(e.extra) << "\n\n";
+        << e.accesspointid << "\"\n";
+    if (e.type != "TDOMAIN") {
+      out << "\tTYPE=" << e.type << "\n";
+    }
+    out << emit_params(e.extra) << "\n\n";
   }
   if (!cfg.tdomain.empty()) {
     out << "*DM_TDOMAIN\n\n";

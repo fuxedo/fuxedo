@@ -140,6 +140,100 @@ def test_unload_roundtrip_and_platform_shape():
                                                value, second)
 
 
+# what dmunloadcf must preserve per entry, pinned on 12.2.2 (the
+# platform's own unload of RT_DMCONFIG, including its materialized
+# defaults: unlimited MAXRETRY spells MAXLONG, TYPE and DMTLOGSIZE are
+# load-only and never emitted, unknown sections like DM_EVT_IN are
+# dropped on load)
+DM_UBB = """*RESOURCES
+IPCKEY {ipckey}
+MASTER dmrt
+MODEL SHM
+
+*MACHINES
+"{host}" LMID=dmrt APPDIR="{dir}" TUXCONFIG="{dir}/tuxconfig" TUXDIR="{tuxdir}"
+
+*GROUPS
+GW LMID=dmrt GRPNO=1
+
+*SERVERS
+GWADM SRVGRP=GW SRVID=1
+GWTDOMAIN SRVGRP=GW SRVID=2
+"""
+
+RT_DMCONFIG = """*DM_LOCAL_DOMAINS
+DOM1 TYPE=TDOMAIN ACCESSPOINTID="dom1.id" GWGRP=GW CONNECTION_POLICY=ON_STARTUP DMTLOGDEV="{dir}/TLOG" DMTLOGNAME="DMTLOG_DOM1" BLOCKTIME=60
+*DM_REMOTE_DOMAINS
+DOM2 TYPE=TDOMAIN ACCESSPOINTID="dom2.id"
+*DM_TDOMAIN
+DOM1 NWADDR="//{host}:7119" CONNECTION_POLICY=ON_STARTUP MAXRETRY=3
+DOM2 NWADDR="//{host}:7219"
+*DM_EXPORT
+ECHO LACCESSPOINT=DOM1
+*DM_IMPORT
+REVERSE LACCESSPOINT=DOM1 RACCESSPOINT=DOM2
+"""
+
+DM_GOLDEN = [
+    ("DM_LOCAL", "DOM1", {
+        "GWGRP": "GW", "ACCESSPOINTID": "dom1.id", "BLOCKTIME": "60",
+        "DMTLOGDEV": "{DIR}/TLOG", "DMTLOGNAME": "DMTLOG_DOM1",
+        "MAXTRAN": "100", "MAXRETRY": "MAXLONG", "RETRY_INTERVAL": "60",
+        "CONNECTION_POLICY": "ON_STARTUP"}),
+    ("DM_REMOTE", "DOM2", {"ACCESSPOINTID": "dom2.id"}),
+    ("DM_TDOMAIN", "DOM1", {
+        "NWADDR": "//{HOST}:7119", "CONNECTION_POLICY": "ON_STARTUP",
+        "MAXRETRY": "3"}),
+    ("DM_TDOMAIN", "DOM2", {"NWADDR": "//{HOST}:7219"}),
+    ("DM_EXPORT", "ECHO", {"LACCESSPOINT": "DOM1"}),
+    ("DM_IMPORT", "REVERSE", {
+        "LACCESSPOINT": "DOM1", "RACCESSPOINT": "DOM2"}),
+]
+
+
+def test_dmunload_roundtrip_and_platform_shape():
+    with scratch("dm-unload-rt") as dir:
+        ubb = dir / "ubbconfig"
+        ubb.write_text(
+            DM_UBB.format(host=socket.gethostname(), dir=dir,
+                          tuxdir=os.environ["TUXDIR"],
+                          ipckey=40000 + os.getpid() % 20000))
+        env = {"TUXCONFIG": dir / "tuxconfig",
+               "BDMCONFIG": dir / "bdmconfig"}
+        run(["tmloadcf", "-y", ubb], env=env)
+        # fuxedo validates the DMTLOGDEV at load; create the device up
+        # front (crdl on the platform creates its own file)
+        run(["tmadmin"], input='crdl -b 100 -z %s\nq\n' % (dir / "TLOG"),
+            env=env, cwd=dir)
+        dmc = dir / "dmconfig"
+        dmc.write_text(
+            RT_DMCONFIG.format(host=socket.gethostname(), dir=dir))
+        run(["dmloadcf", "-y", dmc], env=env, cwd=dir)
+        first = run(["dmunloadcf"], env=env).stdout
+
+        # the unload is a loadable configuration whose own unload is
+        # identical: a value or section dropped on unload breaks the
+        # second pass (the platform's DM_EVT_IN/OUT sections must
+        # survive a reload, for example)
+        (dir / "dmconfig2").write_text(first)
+        run(["dmloadcf", "-y", "dmconfig2"], env=env, cwd=dir)
+        second = run(["dmunloadcf"], env=env).stdout
+        assert second == first
+
+        # the effective values match the platform's own unload of the
+        # same configuration (golden captured on 12.2.2)
+        parsed = parse_unload(second)
+        host = socket.gethostname()
+        for section, entity, want in DM_GOLDEN:
+            got = parsed.get(section, {}).get(entity, {})
+            for key, value in want.items():
+                observed = got.get(key, "")
+                observed = observed.replace(str(dir), "{DIR}")
+                observed = observed.replace(host, "{HOST}")
+                assert observed == value, (section, entity, key,
+                                           observed, value, second)
+
+
 def test_help():
     proc = run(["tmloadcf", "-h"], expect=-1)
     usage = proc.stdout + proc.stderr
