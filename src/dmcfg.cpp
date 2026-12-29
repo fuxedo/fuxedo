@@ -37,6 +37,7 @@ class dmreader : public basic_parser {
       if (eof()) {
         break;
       }
+      int entry_row = row_;
       if (!token(&object, false)) {
         throw basic_parser_error("entry name expected", row_, "NAME");
       }
@@ -97,10 +98,15 @@ class dmreader : public basic_parser {
         e.raccesspoint = get(kv, "RACCESSPOINT", get(kv, "RDOM", ""));
         e.rname = get(kv, "RNAME", object);
         take_extra(kv, &e.extra, {"LACCESSPOINT", "RACCESSPOINT", "RDOM", "RNAME"});
-      } else {
+      } else if (cursection.rfind("DM_", 0) == 0) {
         // sections this build does not model (DM_EVT_IN, DM_EVT_OUT,
-        // newer additions) are read and dropped, so the platform's
-        // own unload always loads back
+        // newer *DM_* additions) are read and dropped, so the
+        // platform's own unload always loads back
+      } else {
+        // anything else keeps the platform's syntax-error shape,
+        // caret at the third column like its lexer for a bare token
+        // before any section header
+        throw basic_parser_error("syntax error", entry_row, 3, cursection);
       }
     }
     return cfg;

@@ -51,7 +51,10 @@ All notable changes to Fuxedo are documented here. The format follows
   MAXRETRY as MAXLONG on load and emit, omits the load-only TYPE and
   DMTLOGSIZE parameters, and reads-and-drops sections it does not
   model (DM_EVT_IN, DM_EVT_OUT) so the platform's own unload always
-  loads back (pinned on 12.2.2 in pytests/test_tmloadcf.py)
+  loads back (pinned on 12.2.2 in pytests/test_tmloadcf.py); garbage
+  before any section still answers with the platform's syntax-error
+  shape (offending line, caret, CMDGW_CAT:1545 trailer), only unknown
+  *DM_* sections are skipped
 - groups carry TMSCOUNT end to end now: tmunloadcf emits the
   effective count plus MRM=N for every group, and the unloaded text
   loads back through tmloadcf. The platform default is uniformly 3,
