@@ -135,7 +135,10 @@ same way it does for workstation and Jolt traffic.</td></tr>
 <tr><td>XA resources</td><td class="carry">recompile</td>
 <td>buildtms links the same resource-manager libraries (Oracle
 Database XA verified end to end); crdl/crlog manage the TLOG, and
-crash recovery replays prepared branches.</td></tr>
+crash recovery replays prepared branches. The log itself is one file
+in the platform's raw-device model, with each domain access point's
+DMTLOG a window inside the single DMTLOGDEV, so device management
+commands and file semantics match.</td></tr>
 
 <tr><td>Transactions</td><td class="carry">unchanged</td>
 <td>The tx API, tpbegin/tpcommit/tpabort semantics, AUTOTRAN service
@@ -178,6 +181,39 @@ stay on the platform until demand moves this up.</td></tr>
 <td>Demand-led, no committed work. Consequence: none until an estate
 with COBOL servers asks.</td></tr>
 </table>
+
+<h2>Below the API</h2>
+
+<p>The scorecard grades artifacts. The harder half of compatibility
+is behavioral: what existing scripts, pollers, and error paths observe
+at runtime. These are pinned against a live 12.2.2 domain, generation
+by generation, in the public suite.</p>
+
+<p><strong>Error variables keep their meaning.</strong> The
+tperrno/tpurcode preservation matrix pins which calls clobber which
+error variables after a failure, on 12.2.2 and 22.1 alike. Error
+paths written against the platform keep firing the same way, including
+the copy-to-a-variable pattern older code uses on purpose.</p>
+
+<p><strong>Shutdown is a contract.</strong> SIGTERM asks a server to
+wind down orderly: in-flight work finishes, tpsvrdone runs, and an
+application that installs its own handler decides for itself.
+tmshutdown -w escalates with the platform's tokens and exit codes;
+a MIB stop that outlives TA_MIBTIMEOUT answers TAESYSTEM and leaves
+the server running with the request still pending. Ops runbooks and
+restart wrappers keep working.</p>
+
+<p><strong>The admin plane matches token for token.</strong> psr and
+psc layouts, the count lines, changetrace output and its catalog
+codes, the Q_CAT diagnostics queue tooling parses, the administrator
+client name .TMIB SETs require: all pinned, so MIB pollers and shell
+scripts read fuxedo exactly the way they read the platform.</p>
+
+<p><strong>Formats are the platform's.</strong> FML export and import
+bytes match 12.2.2 and 22.1 byte for byte, fuzz-verified per type,
+nested buffers included, and boolean expressions compile to the same
+trees with the same memory prefixes. Payloads written here follow the
+platform's bytes; payloads a platform system wrote read back here.</p>
 
 <h2>Reading this against anything else</h2>
 
