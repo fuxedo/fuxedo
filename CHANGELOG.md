@@ -6,6 +6,9 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- install-tests/race/client.c builds as C on compilers without C23
+  nullptr (the RHEL matrix gcc rejects it); the local gcc accepted the
+  header's gnu2x default, so the slip only showed in CI
 - tmunloadcf emits the platform's layout: RESOURCES keys padded with
   tabs so every value starts at column 16, string values and entity
   names quoted, and MACHINES/GROUPS/SERVERS/SERVICES/ROUTING entries

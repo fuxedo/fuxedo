@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
   if (tpinit((TPINIT *)0) == -1) return 1;
   char *b = tpalloc((char *)"STRING", 0, 8);
   strcpy(b, "x");
-  char *o = nullptr;
+  char *o = NULL;
   long len = 0;
   int toggles = 0;
   // TOGGLE unadvertises itself on every call, so each successful call
