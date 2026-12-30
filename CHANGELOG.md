@@ -6,6 +6,15 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- T_SVCGRP GET honors the TA_SERVICENAME filter key (pinned on a
+  booted 12.2.2 domain: only the matching service's rows come back,
+  TA_SVCRNAM carries the routine name): the key was accepted and
+  silently ignored, so every advertisement row was returned. The
+  customer's CACHEMGM_NOTIFY walks T_SVCGRP to count providers of a
+  callback service; with the unfiltered answer it saw the BBL as a
+  second provider and looped forever trying to restart server 0 group
+  0, hanging every NOTIFY with TPETIME (replorg test_resub). fuxedo
+  now also fills TA_SVCRNAM from the stored routine instead of "?"
 - the -A boot-time service table scan no longer stops at the first
   empty service name: real buildsystem tables carry a "" marker entry
   (dynamic-advertise placeholder) before later static names, and

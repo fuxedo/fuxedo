@@ -303,7 +303,8 @@ const std::map<std::string, std::vector<filter_key>> class_filter_keys = {
       {TA_SOURCE, filter_kind::string}}},
     {"T_SERVICE", {{TA_STATE, filter_kind::state}}},
     {"T_SVCGRP",
-     {{TA_GRPNO, filter_kind::number},
+     {{TA_SERVICENAME, filter_kind::string},
+      {TA_GRPNO, filter_kind::number},
       {TA_STATE, filter_kind::state},
       {TA_LMID, filter_kind::string},
       {TA_SVCTYPE, filter_kind::string}}},
@@ -651,7 +652,8 @@ static void t_svcgrp_get(fml32buf &in, fml32buf &out) {
     std::string grpname =
         grpidx == mib::badoff ? "" : m.groups().at(grpidx).srvgrp;
     if (!filter_matches(in, "T_SVCGRP",
-                        {{TA_GRPNO, (long)srv.at(adv.server).grpno},
+                        {{TA_SERVICENAME, service.servicename},
+                         {TA_GRPNO, (long)srv.at(adv.server).grpno},
                          {TA_STATE, to_string(adv.state)},
                          {TA_LMID, m.mach().lmid},
                          {TA_SVCTYPE, "APP"}})) {
@@ -672,7 +674,7 @@ static void t_svcgrp_get(fml32buf &in, fml32buf &out) {
     out.put(TA_SRVID, oc, srv.at(adv.server).srvid);
     out.put(TA_NUMREQ, oc, (long)adv.numreq);
     // Function name if possible char[128]
-    out.put(TA_SVCRNAM, oc, "?");
+    out.put(TA_SVCRNAM, oc, adv.routine[0] != '\0' ? adv.routine : "?");
     out.put(TA_BUFTYPE, oc, service.buftype);
     out.put(TA_ROUTINGNAME, oc, service.routingname);
     out.put(TA_SVCTYPE, oc, "APP");
