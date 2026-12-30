@@ -796,12 +796,17 @@ static void dispatch() {
           interrupted = true;
         }
       } catch (const std::system_error &e) {
+        // a receive error must never escape the dispatch thread: the
+        // platform keeps servers alive through transient IPC errors,
+        // and an escaped exception here terminates the process
+        // (customer cores: std::terminate in __cxa_rethrow out of
+        // dispatch during a stop-cycle queue removal). EIDRM is the
+        // quiet shutdown path; anything else is logged and the thread
+        // leaves, the death sweep restarts the server when needed
         if (e.code().value() != EIDRM) {
-          throw;
+          userlog("request queue receive failed, leaving dispatch: %s",
+                  e.what());
         }
-        // the queue device was removed (shutdown or tmipcrm): leave
-        // quietly instead of taking the whole server down with
-        // std::terminate
         queue_gone = true;
       }
       if (queue_gone) {
@@ -876,9 +881,12 @@ static void secondary_listen() {
       }
     } catch (const std::system_error &e) {
       if (e.code().value() != EIDRM) {
-        throw;
+        // same contract as the primary loop: never terminate the
+        // process out of a listener thread
+        userlog("secondary queue receive failed, leaving listener: %s",
+                e.what());
       }
-      return;  // secondary queue removed at shutdown
+      return;  // queue removed at shutdown, or an unrecoverable error
     }
     main_ptr->enqueue_pending(req);
     pthread_kill(main_ptr->main_pthread, SIGALRM);

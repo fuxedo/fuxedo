@@ -6,6 +6,14 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- a request-queue receive error no longer escapes a server dispatch
+  thread: anything but EINTR (which already means "retry") was rethrown
+  out of the receive loop, and only EIDRM was caught - any other errno
+  terminated the whole server process via std::terminate (customer
+  cores: SIGABRT in __cxa_rethrow out of dispatch() during a
+  stop-cycle queue removal, CACHEMGM_TIME and NETSW_BIN_FIND). The
+  primary and SECONDARYRQ listeners now log the error and leave the
+  thread; the death sweep restarts the server when the error persists
 - shutdown contract extended: pinned on 12.2.2 with the BBL under
   strace, a threaded-build server (built with the threads option) with
   MAXDISPATCHTHREADS=1 whose service never returns gets no signal from
