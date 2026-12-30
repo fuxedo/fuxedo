@@ -193,7 +193,9 @@ jobs:
       with:
         name: ulogs-clean-${{ github.run_id }}
         path: |
-          tmp/clean-build.*/source/**/ULOG.*
-          tmp/clean-build.*/source/**/ubbconfig
-          tmp/clean-build.*/source/**/DMCONFIG
+          tmp/clean-build.*/build/test-suite.log
+          tmp/clean-build.*/build/tests/**/*.log
+          tmp/clean-build.*/build/**/ULOG.*
+          tmp/clean-build.*/build/**/ubbconfig
+          tmp/clean-build.*/build/**/DMCONFIG
         if-no-files-found: ignore
