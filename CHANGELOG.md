@@ -6,6 +6,16 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- the -A boot-time service table scan no longer stops at the first
+  empty service name: real buildsystem tables carry a "" marker entry
+  (dynamic-advertise placeholder) before later static names, and
+  breaking there stranded every following service - the customer's
+  TPTIMERFW declares TPTIMER_RUN_ONCE exactly that way, and the whole
+  tptimer pytest group failed with TPENOENT until the scan skipped the
+  marker and kept going. An entry with no function pointer resolves
+  the routine by service name from the program's dynamic symbols, and
+  an unresolvable entry is skipped with a ULOG line instead of failing
+  the boot
 - a request-queue receive error no longer escapes a server dispatch
   thread: anything but EINTR (which already means "retry") was rethrown
   out of the receive loop, and only EIDRM was caught - any other errno

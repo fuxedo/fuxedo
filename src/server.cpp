@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include <dlfcn.h>
 #include <signal.h>
 #include <unistd.h>
 
@@ -1040,11 +1041,29 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
 
   if (all) {
     struct tmdsptchtbl_t *rec = tmsvrargs->tmdsptchtbl;
-    while (rec->svcname != nullptr && strlen(rec->svcname) > 0) {
-      if (tpadvertise(const_cast<char *>(rec->svcname), rec->svcfunc) == -1) {
-        userlog("Failed to advertise service %s / function %s : %s",
-                rec->svcname, rec->funcname, tpstrerror(tperrno));
-        return -1;
+    while (rec->svcname != nullptr) {
+      // an empty name marks a dynamically-advertised entry: skip it
+      // and keep scanning - customer tables carry a "" marker entry
+      // before later static names, and stopping at it strands those
+      // services (TPTIMER_RUN_ONCE shape)
+      if (strlen(rec->svcname) > 0) {
+        auto func = rec->svcfunc;
+        if (func == nullptr) {
+          // some buildsystems declare a service without storing its
+          // function pointer; the routine shares the service's name,
+          // so resolve it from the program's exported symbols
+          func = reinterpret_cast<void (*)(TPSVCINFO *)>(
+              dlsym(RTLD_DEFAULT, rec->svcname));
+        }
+        if (func == nullptr) {
+          userlog("No routine for table service %s, skipping",
+                  rec->svcname);
+        } else if (tpadvertise(const_cast<char *>(rec->svcname),
+                               func) == -1) {
+          userlog("Failed to advertise service %s / function %s : %s",
+                  rec->svcname, rec->funcname, tpstrerror(tperrno));
+          return -1;
+        }
       }
       rec++;
     }

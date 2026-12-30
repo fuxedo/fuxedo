@@ -68,6 +68,7 @@ for a classroom Oracle install and a fuxedo prefix.
 
 Deliberate divergences, where Oracle has no behavior a user could depend on: fuxedo keeps `printevents` available in `tmadmin -r` as the monitoring entry point (Oracle answers "No such command" there, so no Oracle script can rely on it), and the wording of admin notices is fuxedo's own rather than Oracle's catalog text.
 | `install-tests/limits` | tpadvertise name rules pinned on a booted 12.2.2 domain: success returns 1, leading '.' refused with TPEINVAL, punctuation/spaces/long names advertise fine well past the 128-byte API struct size (255 on both, fuxedo refuses 256+ with TPEINVAL; TPSVCINFO.name truncates to 127 chars while full-name matching dispatches) |
+| customer container (Level1_AppBase pytests) | The customer's own pytest suite runs against the container domain: the tptimer group (16 tests) pins the boot-time service-table scan - a "" dynamic-advertise marker entry precedes TPTIMER_RUN_ONCE in the TPTIMERFW table, and the platform's scan skips the marker while fuxedo used to stop at it, stranding the service (every tptimer test failed with TPENOENT). Skipping empty names and resolving a NULL routine by service name fixed the group; remaining failures in the suite (crashhandler, replorg CACHEMGM_NOTIFY timeout, vol_lic wedge) reproduce as wedged/slow customer servers under the flaky DB container and are tracked separately |
 
 ## Platform ports
 
