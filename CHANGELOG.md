@@ -6,6 +6,11 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- tests/impl/qm: wider real-time margins in the expiry and rollback
+  retry scans (1s timers vs 2s sleeps left no room for a loaded CI
+  runner; sleeps now allow 2s of slack) after tests/impl/qm failed
+  once on the clean-build job and passed 3/3 on a local pristine build
+  of the same commit
 - MAXSERVERS overflow matches the platform (pinned on 12.2.2): a
   configuration that expands past the servers table no longer aborts
   the load with a bare exception; the excess instances drop, the saved

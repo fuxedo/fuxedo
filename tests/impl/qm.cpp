@@ -179,7 +179,7 @@ TEST_CASE("expired messages move to the failure queue", "[qm]") {
   strcpy(data, "vanish");
   REQUIRE(tpenqueue(const_cast<char *>("QS1"), const_cast<char *>("TASKS"),
                     &ctl2, data, 0, TPNOFLAGS) == 0);
-  sleep(2);
+  sleep(3);
   // poking the home queue scans it and moves expired messages
   TPQCTL poke = {};
   long len = 16;
@@ -250,21 +250,21 @@ TEST_CASE("rollback retries are delayed and exhausted messages use ERRORQ",
 
   rollback("retry-1");
   REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
-  sleep(2);
+  sleep(3);
   auto first = fux::qm::dequeue("QS1", "Q1", nullptr, true, 0);
   REQUIRE(first.found);
   REQUIRE(first.m.retrycnt == 1);
 
   rollback("retry-2");
   REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
-  sleep(2);
+  sleep(3);
   auto second = fux::qm::dequeue("QS1", "Q1", nullptr, true, 0);
   REQUIRE(second.found);
   REQUIRE(second.m.retrycnt == 2);
 
   rollback("retry-3");
   REQUIRE(!fux::qm::dequeue("QS1", "Q1", nullptr, false, 0).found);
-  sleep(2);
+  sleep(3);
   auto error = fux::qm::dequeue("QS1", "ERRQ", nullptr, true, 0);
   REQUIRE(error.found);
   REQUIRE(error.m.retrycnt == 3);
