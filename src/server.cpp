@@ -138,6 +138,17 @@ struct server_main {
   }
 
   void active() {
+    // a stop request that arrived while this instance was coming up
+    // (the entry died and was respawned between the request and the
+    // registration) wins over the restart: stay stopping, the queued
+    // .stop ends the instance right after its init, and the BBL does
+    // not restart a non-active entry - without this gate every
+    // registration reactivates the entry and the restart loop runs
+    // until MAXGEN while the waiting setstate times out
+    auto &pending = m_.servers().at(mib_server);
+    if (pending.shutdown_pending) {
+      return;
+    }
     m_.set_server_state(mib_server, state_t::ACTive);
     // system event catalog: the coming-up side of the state pair the
     // BBL posts on the way down

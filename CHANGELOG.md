@@ -6,6 +6,21 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- a server instance that registers while a stop request for its entry
+  is pending (the entry was respawned between the request and the
+  registration) no longer reactivates the entry: every registration
+  used to flip it back ACTIVE, so a setstate INACTIVE against a
+  crash-looping server could wait out TA_MIBTIMEOUT and answer
+  TAESYSTEM/ACTIVE while the loop ran on. The entry now stays
+  stopping, the queued .stop ends the new instance right after its
+  init, and the BBL does not restart a non-active entry; covered by
+  pytests/test_restart_loop.py
+- tmboot's "nothing runnable" fallback no longer prints the
+  unmet-dependency warning with an empty dependency name for servers
+  that have no DEPENDSON at all (the warning names the real blocker
+  only when a dependency is genuinely unmet); seen on the customer's
+  container boot as "ORA_XA_001.MDE_MGMT depends on  which is not
+  started"
 - install-tests/race/client.c builds as C on compilers without C23
   nullptr (the RHEL matrix gcc rejects it); the local gcc accepted the
   header's gnu2x default, so the slip only showed in CI

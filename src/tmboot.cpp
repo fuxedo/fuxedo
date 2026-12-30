@@ -601,9 +601,12 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
             }
             auto &srv = servers[plan[pos]];
             std::string blocker;
-            userlog("WARNING: %s.%s depends on %s which is not started",
-                    m.groups().at(srv.group_idx).srvgrp, srv.servername,
-                    blocker.c_str());
+            if (srv.dependson[0] != '\0' &&
+                !deps_active(m, srv, &blocker)) {
+              userlog("WARNING: %s.%s depends on %s which is not started",
+                      m.groups().at(srv.group_idx).srvgrp, srv.servername,
+                      blocker.c_str());
+            }
             pending[pos] = false;
             remaining--;
             auto pid = spawn(m, srv, split_clopt(srv.clopt), no, d1, quiet);
