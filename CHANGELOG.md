@@ -66,6 +66,11 @@ All notable changes to Fuxedo are documented here. The format follows
   device fails to open with a clear message
 
 ### Added
+- pytests/test_gwtdomain.py: link-drop failure injection - killing the
+  remote gateway mid-call fails the in-flight call at the gateway
+  blocktime instead of hanging it, and the link recovers once the
+  gateway is back (the harness gains a SLEEPER service and a
+  per-domain blocktime knob)
 - install-tests/race: the concurrency/race suite (runs everywhere
   installcheck does, including the RHEL matrix): parallel boots of
   different entries in one domain both succeed, two boots racing the

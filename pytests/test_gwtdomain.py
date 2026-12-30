@@ -55,7 +55,7 @@ QM_GROUP = 'QM1 LMID=tuxapp GRPNO=3 TMSNAME=TMSQM TMSCOUNT=2\n\tOPENINFO="TUXEDO
 QM_SERVER = 'TMQUEUE SRVGRP=QM1 SRVID=1 CLOPT="-s QSPACE:TMQUEUE -- "'
 
 DMCONFIG = """*DM_LOCAL_DOMAINS
-{name} TYPE=TDOMAIN ACCESSPOINTID="{apid}" GWGRP=GW1 CONNECTION_POLICY=ON_STARTUP DMTLOGDEV="{dmtlog}" DMTLOGNAME="DMTLOG_DOM" DMTLOGSIZE=100 BLOCKTIME=60
+{name} TYPE=TDOMAIN ACCESSPOINTID="{apid}" GWGRP=GW1 CONNECTION_POLICY=ON_STARTUP DMTLOGDEV="{dmtlog}" DMTLOGNAME="DMTLOG_DOM" DMTLOGSIZE=100 BLOCKTIME={blocktime}
 
 *DM_REMOTE_DOMAINS
 {remote} TYPE=TDOMAIN ACCESSPOINTID="{rapid}"
@@ -66,6 +66,7 @@ DMCONFIG = """*DM_LOCAL_DOMAINS
 
 *DM_EXPORT
 {export} LACCESSPOINT={name}
+SLEEPER LACCESSPOINT={name}
 
 *DM_IMPORT
 {imports}
@@ -86,6 +87,7 @@ import tuxedo as t
 class Server:
     def tpsvrinit(self, args):
         t.tpadvertise("{export}")
+        t.tpadvertise("SLEEPER")
         return 0
 
     def tpsvrdone(self):
@@ -93,6 +95,11 @@ class Server:
 
     def {export}(self, args):
         return t.tpreturn(t.TPSUCCESS, 7, args.{fn}())
+
+    def SLEEPER(self, args):
+        import time
+        time.sleep(float(args.data or "5"))
+        return t.tpreturn(t.TPSUCCESS, 7, args.data)
 
 
 if __name__ == "__main__":
@@ -159,6 +166,20 @@ t.tpabort(0)
 print("abort ok")
 """
 
+SLEEPCLIENT = """
+import sys
+import time
+import tuxedo as t
+started = time.time()
+try:
+    t.tpcall("SLEEPER", sys.argv[1].encode())
+except t.XatmiException as e:
+    print("call failed after %.1fs: %s" % (time.time() - started,
+                                           e.args[0] if e.args else e))
+else:
+    print("call completed (gateway was not frozen)")
+"""
+
 QPROBE = """
 import tuxedo as t
 t.tpinit(None)
@@ -187,7 +208,7 @@ def ipcrm_key(ipckey):
 
 
 def domain(dir, ipckey, port, name, apid, remote, rapid, rport, export,
-           imp, fn, qm=False, tlog=False):
+           imp, fn, qm=False, tlog=False, blocktime=60):
     ubb = UBB.format(ipckey=ipckey, host=socket.gethostname(), dir=dir,
                      tuxdir=os.environ["TUXDIR"],
                      tlogdev='TLOGDEVICE="{}/TLOG"'.format(dir) if tlog else "",
@@ -196,7 +217,7 @@ def domain(dir, ipckey, port, name, apid, remote, rapid, rport, export,
     dm = DMCONFIG.format(name=name, apid=apid, remote=remote, rapid=rapid,
                          port=port, rport=rport, export=export,
                          imports=import_lines(name, remote, imp),
-                         dmtlog=dir / "DMTLOG")
+                         dmtlog=dir / "DMTLOG", blocktime=blocktime)
     (dir / "ubbconfig").write_text(ubb)
     (dir / "DMCONFIG").write_text(dm)
     (dir / "appserver.py").write_text(
@@ -518,6 +539,43 @@ def test_two_domains_tx_remote_queue():
             assert "abort ok" in out.stdout, out
             out = run([sys.executable, "-c", QPROBE], env=qenv, cwd=dir2)
             assert "queue empty" in out.stdout, out
+        finally:
+            run(["tmshutdown", "-y"], env=env1, cwd=dir1, expect=None)
+            run(["tmshutdown", "-y"], env=env2, cwd=dir2, expect=None)
+
+
+def test_link_drop_mid_call_times_out_and_recovers():
+    """Killing the remote gateway while a call is in flight fails the
+    call at the gateway blocktime instead of hanging it, and the link
+    recovers once the gateway is back: the next call flows."""
+    base = 30101 + os.getpid() % 500
+    with scratch("dom1") as dir1, scratch("dom2") as dir2:
+        env1 = domain(dir1, 59111 + os.getpid() % 500, base,
+                      "DOM1", "AA.DOM1", "DOM2", "BB.DOM2", base + 1,
+                      "TOUPPER", "TOLOWER", "upper", blocktime=5)
+        env2 = domain(dir2, 59611 + os.getpid() % 500, base + 1,
+                      "DOM2", "BB.DOM2", "DOM1", "AA.DOM1", base,
+                      "TOLOWER", "TOUPPER", "lower", blocktime=5)
+        try:
+            wait_for_link(env1, env2)
+            # the sleeper holds the remote service busy long past the
+            # gateway blocktime; killing the gateway mid-call must
+            # surface as a failed call on the caller, not a hang
+            proc = subprocess.Popen(
+                [sys.executable, "-c", SLEEPCLIENT, "60"],
+                cwd=dir1, env={**os.environ, **{k: str(v) for k, v in env1.items()}},
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            time.sleep(2)
+            kill_server(dir2, "GWTDOMAIN")
+            out, _ = proc.communicate(timeout=90)
+            assert "call failed" in out, out
+            assert "call completed" not in out, out
+            # recovery: the gateway boots again, the link comes back,
+            # and a fresh call flows end to end
+            run(["tmboot", "-s", "GWTDOMAIN", "-y"], env=env2, cwd=dir2)
+            wait_for_link(env1, env2)
+            run([sys.executable, "-c", CLIENT, "TOUPPER", "drop", "DROP"],
+                env=env1, cwd=dir1)
         finally:
             run(["tmshutdown", "-y"], env=env1, cwd=dir1, expect=None)
             run(["tmshutdown", "-y"], env=env2, cwd=dir2, expect=None)
