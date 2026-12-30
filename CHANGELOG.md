@@ -16,7 +16,11 @@ All notable changes to Fuxedo are documented here. The format follows
   TA_ERROR=-10 with TA_STATE=ACTIVE and leaves the server running -
   the request stays pending and completes when the service returns.
   `tmshutdown -w` prints "timeout" then "SIGTERM ... SIGKILL" and
-  exits 0 once the process is gone. A server with a queued shutdown
+  exits 1 whenever the escalation had to fire. `-k TERM`/`-k KILL`
+  print ":  SIGTERM"/":  SIGKILL" (previously the bare "-k" spelling)
+  and keep the exit code 0 even when the server survives the signal;
+  every acted-on server counts into the "N process(es) stopped." line
+  that was missing before. A server with a queued shutdown
   shows "( SHUTDOWN )" in psr, and its bulletin board slot comes back
   clean (no stale current service, bootable again) once the process
   dies
@@ -48,12 +52,17 @@ All notable changes to Fuxedo are documented here. The format follows
   device fails to open with a clear message
 
 ### Added
-- pytests/test_stuck_shutdown.py: three cases for servers that never
+- pytests/test_stuck_shutdown.py: four cases for servers that never
   return from a service - the -w escalation unwinding a loop that
   catches SIGTERM, the spare-thread pattern (tpsvrthrdone breaks the
-  loop) stopping via plain tmshutdown, and the MIB setstate contract
+  loop) stopping via plain tmshutdown, the MIB setstate contract
   (graceful INACTIVE for idle servers, TAESYSTEM/ACTIVE with the server
-  left running on timeout)
+  left running on timeout), and -k TERM caught by a busy server leaving
+  it running
+- pytests/test_tmshutdown.py: the tmshutdown output contract - the
+  default per-server "shutdown succeeded" rows with the "N process(es)
+  stopped." count line, -k TERM taking an idle server down gracefully,
+  -k KILL on a busy server without a preceding TERM
 - the evt_mib field table is shipped in udataobj so clients that list
   it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event
   payload fields by name

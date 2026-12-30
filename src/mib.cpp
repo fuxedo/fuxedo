@@ -189,6 +189,9 @@ size_t mib::find_advertisement(size_t service, size_t queue, size_t server) {
 void mib::advertise(const std::string &servicename, size_t queue,
                     size_t server, bool secondary,
                     const std::string &routine) {
+  // callers hold the board lock around this (server.cpp tpadvertisex
+  // takes it); taking it again here would self-deadlock on the
+  // non-recursive semaphore
   auto service = find_service(servicename);
   if (service == badoff) {
     service = make_service(servicename);

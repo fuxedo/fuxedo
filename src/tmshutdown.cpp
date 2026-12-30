@@ -133,6 +133,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     size_t grpfilter = groups.grpfilter;
     size_t tmsgrpfilter = groups.tmsgrpfilter;
     bool any_failed = false;
+    long stopped = 0;
 
 
     // shutdown order (platform rule): application servers without
@@ -233,15 +234,18 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         if (kill(server.pid, signo) == -1) {
           report << ":  shutdown failed (" << tpstrerror(tperrno) << ")"
                  << std::endl;
+          any_failed = true;
           continue;
         }
         for (int i = 0; i < 50 && alive(server.pid); i++) {
           struct timespec req = {0, 100000000};
           nanosleep(&req, nullptr);
         }
-        if (alive(server.pid)) {
-          report << ":  shutdown failed (?)" << std::endl;
-        } else {
+        // pinned on 12.2.2: the result word prints either way, and a
+        // server that catches or ignores the signal stays running
+        // (a caught SIGTERM breaks a service loop but is not a
+        // shutdown request; only the process death clears the slot)
+        if (!alive(server.pid)) {
           // a respawn publish can race the wait: only clear the slot
           // if the pid is still the one that just died
           auto lock = m.data_lock();
@@ -250,8 +254,9 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
             m.cleanup_server_advertisements(oi);
             m.reset_server_runtime(oi);
           }
-          report << ":  " << ksig << std::endl;
         }
+        report << ":  SIG" << ksig << std::endl;
+        stopped++;
         continue;
       }
 
@@ -286,6 +291,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         if (deadline(wdelay)) {
           m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
+          stopped++;
         } else {
           // pinned on 12.2.2: the escalation rows print "timeout"
           // then "SIGTERM ... SIGKILL" regardless of which signal
@@ -314,6 +320,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
               m.reset_server_runtime(oi);
             }
           }
+          stopped++;
           any_failed = true;
         }
       } else {
@@ -336,6 +343,7 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         } else if (server.is_inactive() || !alive(server.pid)) {
           m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
+          stopped++;
         } else {
           report << ":  shutdown failed (?)" << std::endl;
           any_failed = true;
@@ -345,6 +353,12 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
     if (any_failed && !errcmd.empty()) {
       if (system(errcmd.c_str()) == -1) {
       }
+    }
+
+    if (stopped == 1) {
+      report << "1 process stopped." << std::endl;
+    } else if (stopped > 1) {
+      report << stopped << " processes stopped." << std::endl;
     }
 
     // the bulletin board goes before tpterm: tpterm resets the cached

@@ -24,7 +24,14 @@ import socket
 import sys
 import time
 
+import itertools
+
 import test_online_updates as tou
+
+# unique board key per boot inside one process: a
+# bulletin board left behind by an escalated
+# shutdown must never be reused by the next domain
+_KEYS = itertools.count(os.getpid() % 997)
 from fuxtest import load_boot, main, run
 
 if not tou.is_fuxedo():
@@ -73,8 +80,11 @@ void SIG_LOOP(TPSVCINFO *info) {
   tpreturn(TPSUCCESS, 0, NULL, 0, 0);
 }
 
+void PING(TPSVCINFO *info) { tpreturn(TPSUCCESS, 0, NULL, 0, 0); }
+
 int tpsvrinit(int argc, char **argv) {
   if (tpadvertise("SIG_LOOP", SIG_LOOP) == -1) return -1;
+  if (tpadvertise("PING", PING) == -1) return -1;
   return 0;
 }
 void tpsvrdone() { userlog("SIGSRV_TPSVRDONE"); }
@@ -175,7 +185,7 @@ def compile_tool(dir, tool, src, out, extra=()):
 
 
 def boot(dir):
-    ubb = UBB.format(ipckey=57111 + os.getpid() % 400,
+    ubb = UBB.format(ipckey=57111 + next(_KEYS) % 400,
                      host=socket.gethostname(), dir=dir,
                      tuxdir=os.environ["TUXDIR"])
     (dir / "ubbconfig").write_text(ubb)
@@ -218,8 +228,9 @@ def test_w_escalation_stops_signal_approach_server():
             assert "SIG_LOOP leaving on SIGTERM" in text, text[-2000:]
             assert "SIGSRV_TPSVRDONE" in text, text[-2000:]
         finally:
-            run(["tmshutdown", "-w", "3", "-y"], env=env, cwd=dir,
+            run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
                 expect=None)
+            run(["tmipcrm", "-y"], env=env, cwd=dir, expect=None)
 
 
 def test_spare_thread_approach_stops_via_plain_tmshutdown():
@@ -249,8 +260,9 @@ def test_spare_thread_approach_stops_via_plain_tmshutdown():
             assert "SPARE_LOOP leaving, thrdone=1" in text, text[-2000:]
             assert "SPARESRV_TPSVRDONE" in text, text[-2000:]
         finally:
-            run(["tmshutdown", "-w", "3", "-y"], env=env, cwd=dir,
+            run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
                 expect=None)
+            run(["tmipcrm", "-y"], env=env, cwd=dir, expect=None)
 
 
 def test_mib_inactive_times_out_and_leaves_wedged_server_running():
@@ -293,8 +305,41 @@ def test_mib_inactive_times_out_and_leaves_wedged_server_running():
                        env=env, cwd=dir, expect=1)
             assert "SIGTERM ... SIGKILL" in (proc.stdout + proc.stderr)
         finally:
-            run(["tmshutdown", "-w", "3", "-y"], env=env, cwd=dir,
+            run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
                 expect=None)
+            run(["tmipcrm", "-y"], env=env, cwd=dir, expect=None)
+
+
+def test_k_term_caught_by_busy_server_leaves_it_running():
+    """Pinned on 12.2.2: -k TERM only sends the signal. A server busy
+    in a loop that catches SIGTERM breaks the loop and keeps serving;
+    the result word and the count line print anyway, exit code 0."""
+    with tou.scratch("ktermcatch") as dir:
+        compile_tool(dir, "buildserver", SIGSRV, "sigsrv")
+        compile_tool(dir, "buildclient", ONECALL, "onecall")
+        env = boot(dir)
+        try:
+            run([str(dir / "onecall"), "SIG_LOOP"], env=env, cwd=dir)
+            time.sleep(1)
+            proc = run(["tmshutdown", "-k", "TERM", "-s", "sigsrv", "-y"],
+                       env=env, cwd=dir)
+            out = proc.stdout + proc.stderr
+            assert ":  SIGTERM" in out, out
+            assert "1 process stopped." in out, out
+            assert proc.returncode == 0
+            # the loop broke on the signal, but the server keeps running
+            # and the service stays advertised
+            assert "SIG_LOOP leaving on SIGTERM" in ulog_text(dir)
+            psr = run(["tmadmin"], input="psr\nq\n", env=env, cwd=dir,
+                      expect=None)
+            assert "sigsrv" in psr.stdout, psr.stdout
+            psc = run(["tmadmin"], input="psc\nq\n", env=env, cwd=dir,
+                      expect=None)
+            assert "SIG_LOOP" in psc.stdout, psc.stdout
+        finally:
+            run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
+                expect=None)
+            run(["tmipcrm", "-y"], env=env, cwd=dir, expect=None)
 
 
 if __name__ == "__main__":
