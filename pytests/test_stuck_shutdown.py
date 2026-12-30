@@ -26,17 +26,11 @@ import time
 
 import itertools
 
-import test_online_updates as tou
-
 # unique board key per boot inside one process: a
 # bulletin board left behind by an escalated
 # shutdown must never be reused by the next domain
 _KEYS = itertools.count(os.getpid() % 997)
-from fuxtest import load_boot, main, run
-
-if not tou.is_fuxedo():
-    print("not a fuxedo installation, skipping stuck-shutdown tests")
-    raise SystemExit(0)
+from fuxtest import load_boot, main, run, scratch
 
 UBB = """*RESOURCES
 SECURITY NONE
@@ -178,10 +172,26 @@ int main(int argc, char **argv) {
 """
 
 
-def compile_tool(dir, tool, src, out, extra=()):
+def compile_tool(dir, tool, src, out, services=(), extra=()):
     c = dir / (out + ".c")
     c.write_text(src)
-    run([tool, "-o", str(dir / out), "-f", str(c), *extra], cwd=dir)
+    args = [tool, "-o", str(dir / out), "-f", str(c), *extra]
+    # the platform resolves runtime tpadvertise against the buildserver
+    # dispatch table: every advertised service needs its -s svc:func
+    # entry even when -A later re-advertises it
+    for svc in services:
+        args += ["-s", "%s:%s" % (svc, svc)]
+    proc = run(args, cwd=dir, expect=None)
+    assert (dir / out).exists(), \
+        "compile of %s produced no binary (rc=%d)\n%s\n%s" % \
+        (out, proc.returncode, proc.stdout, proc.stderr)
+
+
+def compile_all(dir):
+    compile_tool(dir, "buildserver", SIGSRV, "sigsrv", services=("SIG_LOOP", "PING"))
+    compile_tool(dir, "buildserver", SPARESRV, "sparesrv", services=("SPARE_LOOP",), extra=("-t",))
+    compile_tool(dir, "buildserver", IGNSRV, "ignsrv", services=("IGN_LOOP",))
+    compile_tool(dir, "buildclient", ONECALL, "onecall")
 
 
 def boot(dir):
@@ -203,12 +213,10 @@ def ulog_text(dir):
 def test_w_escalation_stops_signal_approach_server():
     """A looping service that catches SIGTERM unwinds during the -w
     escalation window: "timeout" then "SIGTERM ... SIGKILL" print,
-    the command exits 0, the loop broke on the signal, and tpsvrdone
+    the command exits 1, the loop broke on the signal, and tpsvrdone
     still ran (no SIGKILL was needed)."""
-    with tou.scratch("sigstop") as dir:
-        compile_tool(dir, "buildserver", SIGSRV, "sigsrv")
-        compile_tool(dir, "buildserver", IGNSRV, "ignsrv")
-        compile_tool(dir, "buildclient", ONECALL, "onecall")
+    with scratch("sigstop") as dir:
+        compile_all(dir)
         env = boot(dir)
         try:
             run([str(dir / "onecall"), "SIG_LOOP"], env=env, cwd=dir)
@@ -238,10 +246,8 @@ def test_spare_thread_approach_stops_via_plain_tmshutdown():
     context is torn down during shutdown, tpsvrthrdone() sets the
     break flag, the service returns, and the polite tmshutdown
     completes in seconds without any signal."""
-    with tou.scratch("sparestop") as dir:
-        compile_tool(dir, "buildserver", SPARESRV, "sparesrv", extra=("-t",))
-        compile_tool(dir, "buildserver", IGNSRV, "ignsrv")
-        compile_tool(dir, "buildclient", ONECALL, "onecall")
+    with scratch("sparestop") as dir:
+        compile_all(dir)
         env = boot(dir)
         try:
             run([str(dir / "onecall"), "SPARE_LOOP"], env=env, cwd=dir)
@@ -270,10 +276,8 @@ def test_mib_inactive_times_out_and_leaves_wedged_server_running():
     TAUPDATED/INACTIVE; a server that ignores SIGTERM and never
     returns answers TAESYSTEM with TA_STATE=ACTIVE and keeps running,
     and the pending request still completes once nothing blocks it."""
-    with tou.scratch("mibstop") as dir:
-        compile_tool(dir, "buildserver", SPARESRV, "sparesrv", extra=("-t",))
-        compile_tool(dir, "buildserver", IGNSRV, "ignsrv")
-        compile_tool(dir, "buildclient", ONECALL, "onecall")
+    with scratch("mibstop") as dir:
+        compile_all(dir)
         env = boot(dir)
         try:
             # idle server: graceful stop, successful reply
@@ -314,9 +318,9 @@ def test_k_term_caught_by_busy_server_leaves_it_running():
     """Pinned on 12.2.2: -k TERM only sends the signal. A server busy
     in a loop that catches SIGTERM breaks the loop and keeps serving;
     the result word and the count line print anyway, exit code 0."""
-    with tou.scratch("ktermcatch") as dir:
-        compile_tool(dir, "buildserver", SIGSRV, "sigsrv")
-        compile_tool(dir, "buildclient", ONECALL, "onecall")
+    with scratch("ktermcatch") as dir:
+        compile_tool(dir, "buildserver", SIGSRV, "sigsrv", services=("SIG_LOOP", "PING"))
+        compile_all(dir)
         env = boot(dir)
         try:
             run([str(dir / "onecall"), "SIG_LOOP"], env=env, cwd=dir)
@@ -324,7 +328,7 @@ def test_k_term_caught_by_busy_server_leaves_it_running():
             proc = run(["tmshutdown", "-k", "TERM", "-s", "sigsrv", "-y"],
                        env=env, cwd=dir)
             out = proc.stdout + proc.stderr
-            assert ":  SIGTERM" in out, out
+            assert ":  SIGTERM" in out or ":	SIGTERM" in out, out
             assert "1 process stopped." in out, out
             assert proc.returncode == 0
             # the loop broke on the signal, but the server keeps running

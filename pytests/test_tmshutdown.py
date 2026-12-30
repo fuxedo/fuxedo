@@ -20,17 +20,11 @@ import time
 
 import itertools
 
-import test_online_updates as tou
-
 # unique board key per boot inside one process: a
 # bulletin board left behind by an escalated
 # shutdown must never be reused by the next domain
 _KEYS = itertools.count(os.getpid() % 997)
-from fuxtest import load_boot, main, run
-
-if not tou.is_fuxedo():
-    print("not a fuxedo installation, skipping tmshutdown contract tests")
-    raise SystemExit(0)
+from fuxtest import load_boot, main, run, scratch
 
 UBB = """*RESOURCES
 SECURITY NONE
@@ -122,11 +116,16 @@ def boot(dir):
         os.environ["TUXDIR"], "udataobj"), "FIELDTBLS32": "tpadm"})
 
 
-def compile_tool(dir, tool, src, out):
+def compile_tool(dir, tool, src, out, services=(), extra=()):
     c = dir / (out + ".c")
     c.write_text(src)
-    proc = run([tool, "-o", str(dir / out), "-f", str(c)], cwd=dir,
-               expect=None)
+    args = [tool, "-o", str(dir / out), "-f", str(c), *extra]
+    # the platform resolves runtime tpadvertise against the buildserver
+    # dispatch table: every advertised service needs its -s svc:func
+    # entry even when -A later re-advertises it
+    for svc in services:
+        args += ["-s", "%s:%s" % (svc, svc)]
+    proc = run(args, cwd=dir, expect=None)
     assert (dir / out).exists(), \
         "compile of %s produced no binary (rc=%d)\n%s\n%s" % \
         (out, proc.returncode, proc.stdout, proc.stderr)
@@ -198,17 +197,16 @@ def wait_gone(dir, name, timeout_s=10):
 
 
 def test_default_full_shutdown_succeeds_with_count_line():
-    with tou.scratch("tmshutdef") as dir:
-        compile_tool(dir, "buildserver", QUITSVR, "quitsrv")
-        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr")
+    with scratch("tmshutdef") as dir:
+        compile_tool(dir, "buildserver", QUITSVR, "quitsrv", services=("PING",))
+        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr", services=("SIG_LOOP", "PING"))
         env = boot(dir)
         proc = run(["tmshutdown", "-y"], env=env, cwd=dir)
         out = proc.stdout + proc.stderr
-        assert "Server Id = 1 Group Id = 1" in out and \
-            "shutdown succeeded" in out, out
-        assert "Server Id = 2 Group Id = 1" in out, out
+        assert "Server Id = 1" in out and "shutdown succeeded" in out, out
+        assert "Server Id = 2" in out, out
         # BBL stops last and counts too
-        assert "Server Id = 0 Group Id = 0" in out, out
+        assert "Server Id = 0" in out, out
         # the count line matches the platform shape
         assert "3 processes stopped." in out, out
         assert proc.returncode == 0
@@ -219,15 +217,15 @@ def test_default_full_shutdown_succeeds_with_count_line():
 
 
 def test_k_term_stops_idle_server_gracefully():
-    with tou.scratch("tmshutkterm") as dir:
-        compile_tool(dir, "buildserver", QUITSVR, "quitsrv")
-        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr")
+    with scratch("tmshutkterm") as dir:
+        compile_tool(dir, "buildserver", QUITSVR, "quitsrv", services=("PING",))
+        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr", services=("SIG_LOOP", "PING"))
         env = boot(dir)
         try:
             proc = run(["tmshutdown", "-k", "TERM", "-s", "quitsrv", "-y"],
                        env=env, cwd=dir)
             out = proc.stdout + proc.stderr
-            assert ":  SIGTERM" in out, out
+            assert ":  SIGTERM" in out or ":	SIGTERM" in out, out
             assert "1 process stopped." in out, out
             assert proc.returncode == 0
             assert not server_up(dir, env, "quitsrv")
@@ -241,9 +239,9 @@ def test_k_term_stops_idle_server_gracefully():
 
 
 def test_k_kill_stops_busy_server_without_term():
-    with tou.scratch("tmshutkkill") as dir:
-        compile_tool(dir, "buildserver", QUITSVR, "quitsrv")
-        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr")
+    with scratch("tmshutkkill") as dir:
+        compile_tool(dir, "buildserver", QUITSVR, "quitsrv", services=("PING",))
+        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr", services=("SIG_LOOP", "PING"))
         compile_tool(dir, "buildclient", ONECALL, "onecall")
         env = boot(dir)
         try:
@@ -252,7 +250,7 @@ def test_k_kill_stops_busy_server_without_term():
             proc = run(["tmshutdown", "-k", "KILL", "-s", "loopsvr", "-y"],
                        env=env, cwd=dir)
             out = proc.stdout + proc.stderr
-            assert ":  SIGKILL" in out, out
+            assert ":  SIGKILL" in out or ":	SIGKILL" in out, out
             assert "1 process stopped." in out, out
             assert proc.returncode == 0
             assert wait_gone(dir, "loopsvr")
@@ -270,15 +268,15 @@ def test_k_term_stops_idle_server_gracefully():
     """-k TERM on an idle server: the platform's default applies, the
     orderly shutdown runs (tpsvrdone), the result word and count line
     print, exit code 0."""
-    with tou.scratch("tmshutktermidle") as dir:
-        compile_tool(dir, "buildserver", QUITSVR, "quitsrv")
-        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr")
+    with scratch("tmshutktermidle") as dir:
+        compile_tool(dir, "buildserver", QUITSVR, "quitsrv", services=("PING",))
+        compile_tool(dir, "buildserver", LOOPSRV, "loopsvr", services=("SIG_LOOP", "PING"))
         env = boot(dir)
         try:
             proc = run(["tmshutdown", "-k", "TERM", "-s", "quitsrv", "-y"],
                        env=env, cwd=dir)
             out = proc.stdout + proc.stderr
-            assert ":  SIGTERM" in out, out
+            assert ":  SIGTERM" in out or ":	SIGTERM" in out, out
             assert "1 process stopped." in out, out
             assert proc.returncode == 0
             assert not server_up(dir, env, "quitsrv")

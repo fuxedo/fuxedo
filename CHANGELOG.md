@@ -62,7 +62,12 @@ All notable changes to Fuxedo are documented here. The format follows
 - pytests/test_tmshutdown.py: the tmshutdown output contract - the
   default per-server "shutdown succeeded" rows with the "N process(es)
   stopped." count line, -k TERM taking an idle server down gracefully,
-  -k KILL on a busy server without a preceding TERM
+  -k KILL on a busy server without a preceding TERM. Both this and
+  test_stuck_shutdown.py now run unmodified on Oracle 12.2.2: no
+  fuxedo-only gate, platform-shape-agnostic assertions, and C servers
+  built with explicit -s svc:func entries (the platform resolves
+  tpadvertise against the buildserver dispatch table, LIBTUX_CAT:1461
+  otherwise)
 - the evt_mib field table is shipped in udataobj so clients that list
   it in FIELDTBLS32 (admin tooling does) resolve the TA_EVENT_* event
   payload fields by name
