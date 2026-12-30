@@ -14,15 +14,15 @@ All notable changes to Fuxedo are documented here. The format follows
   shape, and only an explicit escalation (-w, -k) delivers SIGTERM.
   fuxedo already answers the same way; docs/compat.md and
   private/notes/shutdown-contract.md carry the pin
-- a server instance that registers while a stop request for its entry
-  is pending (the entry was respawned between the request and the
-  registration) no longer reactivates the entry: every registration
-  used to flip it back ACTIVE, so a setstate INACTIVE against a
-  crash-looping server could wait out TA_MIBTIMEOUT and answer
-  TAESYSTEM/ACTIVE while the loop ran on. The entry now stays
-  stopping, the queued .stop ends the new instance right after its
-  init, and the BBL does not restart a non-active entry; covered by
-  pytests/test_restart_loop.py
+- reverted the shutdown_pending registration gate (a stopping entry
+  no longer blocks a registering instance from becoming ACTIVE): the
+  container runs showed the gate leaves a slow-booting instance
+  non-ACTIVE and unreachable for state-based admin tooling (a
+  SUSpended server is skipped by tooling on both platforms), while
+  the crash-loop settle it targeted already converges ungated - the
+  BBL does not restart a non-ACTIVE entry, so the pending .stop ends
+  the new instance and the entry settles. The restart-loop coverage
+  stays in pytests/test_restart_loop.py (it passes ungated)
 - tmboot's "nothing runnable" fallback no longer prints the
   unmet-dependency warning with an empty dependency name for servers
   that have no DEPENDSON at all (the warning names the real blocker
