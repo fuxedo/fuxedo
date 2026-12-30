@@ -6,6 +6,14 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- pytests/test_psr_current.py now runs unmodified on fuxedo and Oracle
+  12.2.2 (the fuxedo-only gate is gone; the tmadmin helper is local)
+- pytests/test_online_updates.py stays fuxedo-gated for now, but a live
+  Oracle run documented the platform deltas that block ungating in the
+  module docstring and private/notes/shutdown-contract.md: pre-boot
+  TLOG creation with a bigger device, asynchronous visibility flips,
+  adv not restoring an unadvertised service, and the shutdown/reboot
+  exit-code pair
 - tests/impl/qm: wider real-time margins in the expiry and rollback
   retry scans (1s timers vs 2s sleeps left no room for a loaded CI
   runner; sleeps now allow 2s of slack) after tests/impl/qm failed

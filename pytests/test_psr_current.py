@@ -3,7 +3,8 @@
 While a service sleeps on a server, tmadmin psr must name it in the
 Current Service column; when the call returns the server reads
 "(  IDLE )" again. The platform populates the column at dispatch and
-clears it at tpreturn; this pins the fuxedo behavior end to end.
+clears it at tpreturn; this pins the behavior end to end on fuxedo
+and Oracle 12.2.2.
 """
 
 import os
@@ -12,12 +13,7 @@ import time
 
 import tuxedo as t
 
-import test_online_updates as tou
-from fuxtest import main, run
-
-if not tou.is_fuxedo():
-    print("not a fuxedo installation, skipping psr current service test")
-    raise SystemExit(0)
+from fuxtest import is_fuxedo, main, run, scratch
 
 UBB = """*RESOURCES
 SECURITY NONE
@@ -86,7 +82,8 @@ if __name__ == "__main__":
 
 
 def psr_line(env, cwd, prog):
-    proc = tou.tmadmin(env, "psr", cwd)
+    proc = run(["tmadmin"], input="psr\nq\n", env=env, cwd=cwd,
+               expect=None)
     for line in proc.stdout.splitlines():
         if line.startswith(prog):
             return line
@@ -94,7 +91,7 @@ def psr_line(env, cwd, prog):
 
 
 def test_psr_shows_current_service():
-    with tou.scratch("psrcur") as dir:
+    with scratch("psrcur") as dir:
         ubb = UBB.format(ipckey=49711 + os.getpid() % 500,
                          host=socket.gethostname(), dir=dir,
                          tuxdir=os.environ["TUXDIR"])
