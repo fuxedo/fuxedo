@@ -6,6 +6,14 @@ compatible. The suites below run twice: against fuxedo (`make check`,
 CI (`check-compat`, `check-compat-221`). Where 12.x and 22.x differ, the
 tests detect the generation at runtime and pin both.
 
+The pytests rows marked "runs on fuxedo and Oracle" execute unchanged
+against either install, which is how they are pinned during training:
+build the Python binding against the target TUXDIR (`python3 setup.py
+build` in the tuxedo-python tree), put that build directory plus
+`pytests/` on PYTHONPATH, and run the test file with TUXDIR, PATH and
+LD_LIBRARY_PATH pointing at the target install. The same recipe works
+for a classroom Oracle install and a fuxedo prefix.
+
 ## Buffer formats (FML/VIEW)
 
 | Suite | Pins |
