@@ -98,6 +98,38 @@ extern "C" int _tmloadcf_main(int argc, char *argv[]) {
 
     auto tables = fux::cfg::build(config);
 
+    // heads-up when the configured instances (BBL and TMS servers take
+    // slots too) exceed the reserved table: the excess is dropped from
+    // the tail at boot, like the platform
+    {
+      long need = 1;  // BBL
+      for (auto &srv : config.servers) {
+        // MAX defaults to MIN, MIN defaults to 1
+        long mx = 1;
+        auto minit = srv.second.find("MIN");
+        if (minit != srv.second.end()) {
+          mx = std::stol(minit->second);
+        }
+        auto maxit = srv.second.find("MAX");
+        if (maxit != srv.second.end()) {
+          mx = std::stol(maxit->second);
+        }
+        need += mx;
+      }
+      for (auto &grp : config.groups) {
+        if (grp.second.count("TMSNAME") != 0) {
+          auto tms = grp.second.find("TMSCOUNT");
+          need += tms != grp.second.end() ? std::stol(tms->second) : 3;
+        }
+      }
+      if (need > tables.dom.maxservers) {
+        std::cerr << "tmloadcf: warning: the configuration expands to " << need
+                  << " server instances but MAXSERVERS=" << tables.dom.maxservers
+                  << "; the excess entries drop from the tail at boot"
+                  << std::endl;
+      }
+    }
+
     if (fux::compat::is221) {
       // 22.x requires SECURITY in *RESOURCES and refuses to load on a
       // non-master node; 12.x defaults SECURITY and loads anywhere

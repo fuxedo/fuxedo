@@ -19,6 +19,7 @@ import subprocess
 import time
 
 import itertools
+from pathlib import Path
 
 # unique board key per boot inside one process: a
 # bulletin board left behind by an escalated
@@ -281,6 +282,66 @@ def test_k_term_stops_idle_server_gracefully():
             assert proc.returncode == 0
             assert not server_up(dir, env, "quitsrv")
             assert "QUITSVR_TPSVRDONE" in ulog_text(dir)
+        finally:
+            run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
+                expect=None)
+            run(["tmipcrm", "-y"], env=env, cwd=dir, expect=None)
+
+
+def test_maxservers_bounds_the_instance_table_tail_clipped():
+    """The BBL takes one of the MAXSERVERS slots and the excess server
+    entries drop from the tail at boot (pinned on 12.2.2: MAXSERVERS=8
+    with ten configured entries boots the first seven plus the BBL);
+    the saved configuration keeps every entry, and the load warns about
+    the overflow."""
+    with scratch("maxsrvclip") as dir:
+        compile_tool(dir, "buildserver", QUITSVR, "stubborn",
+                     services=("PING",))
+        servers = "\n".join(
+            'stubborn SRVGRP=GROUP1 SRVID=%d MIN=1 MAX=1 CLOPT="-A"'
+            % (100 + i) for i in range(10))
+        ubb = UBB.replace("IPCKEY {ipckey}", "IPCKEY {ipckey}\nMAXSERVERS 8")
+        ubb = ubb.format(ipckey=58111 + next(_KEYS) % 400,
+                         host=socket.gethostname(), dir=dir,
+                         tuxdir=os.environ["TUXDIR"])
+        ubb = ubb.replace(
+            'quitsrv SRVGRP=GROUP1 SRVID=1 MIN=1 MAX=1 CLOPT="-A"\n'
+            'loopsvr SRVGRP=GROUP1 SRVID=2 MIN=1 MAX=1 CLOPT="-A"',
+            servers)
+        (dir / "ubbconfig").write_text(ubb)
+        env = load_boot(dir, {"FLDTBLDIR32": os.path.join(
+            os.environ["TUXDIR"], "udataobj"), "FIELDTBLS32": "tpadm"},
+            boot=False)
+        proc = run(["tmloadcf", "-y", "ubbconfig"], env=env, cwd=dir,
+                   expect=None)
+        assert proc.returncode == 0, proc.stderr
+        if (Path(os.environ["TUXDIR"]) / "lib" / "libfuxedo.so").exists():
+            # fuxedo warns about the overflow at load; the platform
+            # stays silent and only reports the dropped entries at boot
+            # (pinned on 12.2.2)
+            assert "warning" in (proc.stdout + proc.stderr).lower(), \
+                proc.stdout + proc.stderr
+        # the dropped instances report as per-server failures and the
+        # command exits 1, like the platform (pinned on 12.2.2; the
+        # wording differs - a bare "Failed." there, the 1685 row here)
+        boot = run(["tmboot", "-y"], env=env, cwd=dir, expect=None)
+        assert boot.returncode == 1, boot.stderr
+        fail_rows = sum(
+            1 for l in boot.stderr.splitlines()
+            if l.strip() == "Failed." or
+            "server initialization failed" in l)
+        assert fail_rows == 3, boot.stderr
+        try:
+            psr = run(["tmadmin"], input="psr\nq\n", env=env, cwd=dir,
+                      expect=None)
+            rows = [l for l in psr.stdout.splitlines()
+                    if l.startswith("stubborn")]
+            assert len(rows) == 7, psr.stdout
+            ids = sorted(int(l.split()[3]) for l in rows)
+            assert ids == list(range(100, 107)), ids
+            # the saved configuration still carries every entry
+            unload = run(["tmunloadcf"], env=env, cwd=dir)
+            assert unload.stdout.count("SRVID=") == 10, unload.stdout
         finally:
             run(["tmshutdown", "-k", "KILL", "-y"], env=env, cwd=dir,
                 expect=None)

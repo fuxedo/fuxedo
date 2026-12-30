@@ -338,6 +338,16 @@ struct mibmem {
     std::atomic<long> numtranabt;
   } stats;
 
+  // server instances that did not fit the servers table (MAXSERVERS)
+  // at conversion: tmboot reports them as per-server failures, like
+  // the platform, and exits 1; only the first few names are kept,
+  // enough for the report
+  uint32_t dropped_count;
+  struct {
+    char name[128];
+    char clopt[1024];
+  } dropped[8];
+
   mibarr<group> groups;
   mibarr<server> servers;
   mibarr<fux_queue> queues;
@@ -521,6 +531,16 @@ class mib {
   // administrator" for SECURITY NONE); the in-heap test mib answers
   // the current euid
   uid_t owner_uid();
+
+  // instances the servers table had no room for (MAXSERVERS): tmboot
+  // reports them as per-server failures, like the platform
+  uint32_t dropped_servers() const { return mem_->dropped_count; }
+  const char *dropped_server_name(size_t i) const {
+    return mem_->dropped[i].name;
+  }
+  const char *dropped_server_clopt(size_t i) const {
+    return mem_->dropped[i].clopt;
+  }
 
  private:
   size_t find_advertisement(size_t service, size_t queue, size_t server);

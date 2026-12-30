@@ -6,6 +6,15 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- MAXSERVERS overflow matches the platform (pinned on 12.2.2): a
+  configuration that expands past the servers table no longer aborts
+  the load with a bare exception; the excess instances drop, the saved
+  configuration keeps every entry, tmboot reports each dropped
+  instance as a per-server failure ("exec NAME -CLOPT :" + the 1685
+  row) and exits 1, and tmloadcf warns about the overflow (the
+  platform stays silent at load). MAXSERVICES overflows clip the same
+  way. MAXQUEUES defaults to MAXSERVERS+MAXACCESSERS+16 so a full
+  server set plus clients fits the queue table
 - shutdown semantics pinned on Oracle 12.2.2. The server runtime
   installs a SIGTERM handler that initiates an orderly shutdown
   (in-flight services run to completion, then tpsvrdone), so

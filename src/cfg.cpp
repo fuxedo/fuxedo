@@ -67,10 +67,15 @@ tables build(const ubbconfig &ubb) {
                                  "MAXSERVICES", 1, 1048575, 100);
   t.dom.maxgroups =
       to_long(param(ubb.resources, "MAXGROUPS"), "MAXGROUPS", 1, 32768, 100);
-  t.dom.maxqueues =
-      to_long(param(ubb.resources, "MAXQUEUES"), "MAXQUEUES", 1, 8192, 50);
   t.dom.maxaccessers = to_long(param(ubb.resources, "MAXACCESSERS"),
                                   "MAXACCESSERS", 1, 32768, 50);
+  // every server instance and every attached client needs a queue
+  // besides the BBL's own; default the table to cover the configured
+  // ceiling so a full server set plus clients never overflows it
+  // (an overflow kills the BBL silently at boot)
+  long default_queues = t.dom.maxservers + t.dom.maxaccessers + 16;
+  t.dom.maxqueues = to_long(param(ubb.resources, "MAXQUEUES"),
+                            "MAXQUEUES", 1, 8192, default_queues);
   t.dom.notify = param(ubb.resources, "NOTIFY");
   t.dom.sanityscan = param(ubb.resources, "SANITYSCAN");
   t.dom.maxgtt = static_cast<uint16_t>(

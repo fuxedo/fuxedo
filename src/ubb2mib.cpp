@@ -7,6 +7,7 @@
 
 #include <fml.h>
 #include <fml32.h>
+#include <userlog.h>
 
 #include "fux.h"
 #include "mib.h"
@@ -100,6 +101,33 @@ void ubb2mib(ubbconfig &u, mib &m) {
     server.autostart = true;
   }
 
+  // the platform sizes the bulletin board for MAXSERVERS instances
+  // (BBL and the TMS servers take slots too); entries past the limit
+  // are dropped from the tail with a warning, load keeps going
+  bool servers_full = false;
+  long dropped_total = 0;
+  size_t dropped_recorded = 0;
+  auto servers_warn = [&]() {
+    if (!servers_full) {
+      servers_full = true;
+      std::cerr << "tmloadcf: WARNING: MAXSERVERS=" << m.cfg().maxservers
+                << " leaves no room for every configured server; the"
+                << " remaining entries were dropped" << std::endl;
+      userlog("MAXSERVERS=%d too small, remaining server entries dropped",
+              m.cfg().maxservers);
+    }
+  };
+  // remembered for tmboot's per-server failure report, the platform's
+  // shape: only the first few names fit
+  auto drop_entry = [&](const std::string &name, const std::string &clopt,
+                        long count) {
+    dropped_total += count;
+    if (dropped_recorded < 8) {
+      auto &slot = m->dropped[dropped_recorded++];
+      checked_copy(name, slot.name);
+      checked_copy(clopt, slot.clopt);
+    }
+  };
   for (auto &grpconf : u.groups) {
     auto grpno = checked_get(grpconf.second, "GRPNO", 1, 30000);
 
@@ -113,6 +141,11 @@ void ubb2mib(ubbconfig &u, mib &m) {
 
     auto tmscount = checked_get(grpconf.second, "TMSCOUNT", 1, 100, 3);
     for (auto n = 0; n < tmscount; n++) {
+      if (servers.length() >= m.cfg().maxservers) {
+        servers_warn();
+        drop_entry(grpconf.second["TMSNAME"], "-A", tmscount - n);
+        break;
+      }
       // the group's TMS servers share one queue named <group>_TMS,
       // the platform's naming (visible through psr and the MIB)
       auto &server = servers.at(m.make_server(
@@ -130,12 +163,21 @@ void ubb2mib(ubbconfig &u, mib &m) {
     if (max < min) {
       throw std::out_of_range("MAX must not be less than MIN");
     }
+    if (servers_full) {
+      drop_entry(srvconf.first, srvconf.second["CLOPT"], max);
+      continue;
+    }
     auto minthreads =
         checked_get(srvconf.second, "MINDISPATCHTHREADS", 1, 1000, 1);
     auto maxthreads =
         checked_get(srvconf.second, "MAXDISPATCHTHREADS", 1, 1000, 1);
     auto grpno = group_ids.at(srvconf.second.at("SRVGRP"));
     for (auto n = 0; n < max; n++) {
+      if (servers.length() >= m.cfg().maxservers) {
+        servers_warn();
+        drop_entry(srvconf.first, srvconf.second["CLOPT"], max - n);
+        break;
+      }
       auto srvid = basesrvid + n;
       auto rqaddr = srvconf.second["RQADDR"];
       if (rqaddr.empty()) {
@@ -167,7 +209,21 @@ void ubb2mib(ubbconfig &u, mib &m) {
       checked_get(u.resources, "TRANTIME", 0, 2147483647, 30);
   long res_svctimeout =
       checked_get(u.resources, "SVCTIMEOUT", 0, 2147483647, 0);
+  m->dropped_count = static_cast<uint32_t>(dropped_total);
+
+  bool services_full = false;
   for (auto &svcconf : u.services) {
+    if (services.length() >= m.cfg().maxservices) {
+      if (!services_full) {
+        services_full = true;
+        std::cerr << "tmloadcf: WARNING: MAXSERVICES=" << m.cfg().maxservices
+                  << " leaves no room for every configured service; the"
+                  << " remaining entries were dropped" << std::endl;
+        userlog("MAXSERVICES=%d too small, remaining service entries dropped",
+                m.cfg().maxservices);
+      }
+      break;
+    }
     auto service = m.make_service(svcconf.first);
     auto conv = svcconf.second.find("BUFTYPECONV");
     if (conv != svcconf.second.end() && conv->second != "NOCONVERT") {

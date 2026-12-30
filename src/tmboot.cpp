@@ -645,18 +645,36 @@ extern "C" int _tmboot_main(int argc, char *argv[]) {
       }
     }
 
+    // instances the servers table had no room for are reported as
+    // per-server failures, like the platform (pinned on 12.2.2:
+    // "exec NAME -CLOPT :" + the 1685 row, and the command exits 1)
+    bool dropped_overflow = m.dropped_servers() > 0;
+    if (!quiet) {
+      size_t shown = std::min<size_t>(m.dropped_servers(), 8);
+      for (size_t i = 0; i < shown; i++) {
+        std::cerr << "exec " << m.dropped_server_name(i) << " "
+                  << m.dropped_server_clopt(i) << " :" << std::endl;
+        std::cerr << "\tCMDTUX_CAT:1685: ERROR: server initialization failed"
+                  << std::endl;
+      }
+    }
+
     if (!no && !quiet) {
       std::cerr << started << " process" << (started == 1 ? "" : "es")
                 << " started." << std::endl;
     }
 
     // 22.x tmboot exits non-zero when any server initialization failed;
-    // 12.x exits 0 either way
+    // 12.x exits 0 either way; an overflowing MAXSERVERS exits 1 on
+    // both (the dropped instances count as failed boots)
     if (fux::compat::is221 && any_failed) {
       if (!errcmd.empty()) {
         if (system(errcmd.c_str()) == -1) {
         }
       }
+      return 1;
+    }
+    if (dropped_overflow) {
       return 1;
     }
     if (!fux::compat::is221 && any_failed && !errcmd.empty()) {
