@@ -5,6 +5,7 @@ default:
 
 check:
 	mkdir -p tmp
+	$(MAKE) -C race
 	$(MAKE) -C unit
 	$(MAKE) -C view 
 	$(MAKE) -C build
@@ -77,6 +78,7 @@ check-compat-221:
 
 clean:
 	mkdir -p tmp
+	$(MAKE) -C race clean
 	$(MAKE) -C unit clean
 	$(MAKE) -C view clean
 	$(MAKE) -C build clean

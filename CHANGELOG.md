@@ -66,6 +66,14 @@ All notable changes to Fuxedo are documented here. The format follows
   device fails to open with a clear message
 
 ### Added
+- install-tests/race: the concurrency/race suite (runs everywhere
+  installcheck does, including the RHEL matrix): parallel boots of
+  different entries in one domain both succeed, two boots racing the
+  same entry leave exactly one instance with a single "Duplicate
+  server" report, advertise/unadvertise under load answers only
+  success or TPENOENT while a stable service stays up, and a RESTART=Y
+  server killed while a boot of the same entry runs converges on one
+  instance
 - pytests/test_qconditions.py: queue depth cases - message expiry
   (relative and absolute in the past move to the failure queue on the
   home-queue scan, explicit none/future survive), correlation-id depth

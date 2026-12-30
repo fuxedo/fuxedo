@@ -1,0 +1,9 @@
+racesrv
+client
+*.o
+tuxconfig
+ubbconfig
+stdout
+stderr
+dup*.out
+ULOG.*
