@@ -6,6 +6,36 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- tmunloadcf emits the platform's layout: RESOURCES keys padded with
+  tabs so every value starts at column 16, string values and entity
+  names quoted, and MACHINES/GROUPS/SERVERS/SERVICES/ROUTING entries
+  split onto tab-indented continuation lines. The text still round-trips
+  through tmloadcf unchanged (unload -> load -> unload is textually
+  identical) and the parser accepts the platform's own multi-line
+  entries, so unload output produced by either side loads on both
+- tpadmcall MIB semantic failures (bad class, unknown group, SET on a
+  missing object, and the like) answer TPEMIB on the direct API, pinned
+  on 12.2.2; they surfaced as TPESYSTEM before. The .TMIB service path
+  is unchanged: TPESVCFAIL with the detail in TA_STATUS
+- T_GROUP invalidation with member servers is refused like the platform
+  (TPEMIB, pinned on 12.2.2); previously fuxedo erased the group and
+  left its servers dangling, which its own save then rejected with
+  TPESYSTEM
+- pytests/test_tpadmcall.py runs unmodified on fuxedo and Oracle
+  12.2.2 (offline tpadmcall against the text configuration, verified
+  through tmunloadcf). The live Oracle pins it documents: offline MIB
+  has no cursor so GETNEXT answers TPEMIB until a bulletin board
+  exists, GETNEXT rejects TA_FILTER (TPEMIB), TA_STATE=NEW on the
+  implicitly created machine fails (a plain SET updates it), offline
+  T_SERVER SET of TA_MIN is refused (TPEMIB) while TA_GRACE updates,
+  and invalidating a group that still has servers answers TPEMIB.
+  fuxtest.main honours a module-level REINIT_BETWEEN_TESTS flag: the
+  platform pins TUXCONFIG at client-init, so suites that point it at a
+  fresh file per test must restart the session between tests
+- pytests/test_tmadmin.py transaction resolution no longer assumes its
+  transaction occupies GTT slot 0: TMQFORWARD holds its own idle
+  transaction (begin plus blocking dequeue) in the same group, so the
+  scripts resolve every active index
 - pytests/test_psr_current.py now runs unmodified on fuxedo and Oracle
   12.2.2 (the fuxedo-only gate is gone; the tmadmin helper is local)
 - pytests/test_online_updates.py stays fuxedo-gated for now, but a live

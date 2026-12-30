@@ -1,7 +1,10 @@
 """Book ch.6 flow: create TUXCONFIG from scratch via tpadmcall (pp. 82-83).
 
-Requires a fuxedo installation: tpadmcall SET operates on the TUXCONFIG
-file directly, no shared memory involved (offline mode, phase 1).
+tpadmcall SET operates on the TUXCONFIG file directly, no shared
+memory involved (offline mode). The suite is a blackbox: every change
+is verified through tpadmcall GETs and through tmunloadcf, which prints
+the text form on both platforms. Runs unmodified on fuxedo and Oracle
+12.2.2.
 """
 
 import os
@@ -10,9 +13,9 @@ import tuxedo as t
 
 from fuxtest import is_fuxedo, main, run, scratch
 
-if not is_fuxedo():
-    print("not a fuxedo installation, skipping tpadmcall tests")
-    raise SystemExit(0)
+# every test builds a fresh TUXCONFIG file; the platform pins the
+# pathname at client-init, so the session must restart per test
+REINIT_BETWEEN_TESTS = True
 
 
 def test_create_tuxconfig_from_scratch():
@@ -62,17 +65,21 @@ def test_create_tuxconfig_from_scratch():
         })
 
         proc = run(["tmunloadcf"], env={"TUXCONFIG": tuxconfig})
-        assert "*RESOURCES" in proc.stdout
-        assert "IPCKEY 32769" in proc.stdout
-        assert "*MACHINES" in proc.stdout
-        assert "*GROUPS" in proc.stdout
-        assert "GROUP1 LMID=tuxapp GRPNO=1" in proc.stdout
-        assert "*SERVERS" in proc.stdout
-        assert "ping.py SRVGRP=GROUP1 SRVID=1" in proc.stdout
-        assert "RQADDR=ping" in proc.stdout
-        assert "REPLYQ=Y" in proc.stdout
-        assert "MAXGEN=2" in proc.stdout
-        assert "RESTART=Y" in proc.stdout
+        # both platforms print the text form; the platform pads with
+        # tabs and quotes names, so match on the normalized shape
+        text = proc.stdout.replace('"', '')
+        text = " ".join(text.split())
+        assert "*RESOURCES" in text
+        assert "IPCKEY 32769" in text
+        assert "*MACHINES" in text
+        assert "*GROUPS" in text
+        assert "GROUP1 LMID=tuxapp GRPNO=1" in text
+        assert "*SERVERS" in text
+        assert "ping.py SRVGRP=GROUP1 SRVID=1" in text
+        assert "RQADDR=ping" in text
+        assert "REPLYQ=Y" in text
+        assert "MAXGEN=2" in text
+        assert "RESTART=Y" in text
 
 
 def test_get_and_getnext():
@@ -90,9 +97,17 @@ def test_get_and_getnext():
             "TA_CLASS": "T_GROUP", "TA_OPERATION": "GET"}).data
         assert out["TA_SRVGRP"] == ["GROUP1", "GROUP2"]
 
-        out = t.tpadmcall({
-            "TA_CLASS": "T_SERVER", "TA_OPERATION": "GETNEXT",
-            "TA_CURSOR": "0"}).data
+        # pinned on Oracle 12.2.2: offline MIB has no cursor, so GETNEXT
+        # answers TPEMIB until a bulletin board exists; fuxedo serves the
+        # file directly and allows the walk
+        try:
+            out = t.tpadmcall({
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": "GETNEXT",
+                "TA_CURSOR": "0"}).data
+        except t.XatmiException as e:
+            assert not is_fuxedo(), e
+            assert "TPEMIB" in str(e), e
+            return
         assert out["TA_SERVERNAME"][0] == "one.py"
         out = t.tpadmcall({
             "TA_CLASS": "T_SERVER", "TA_OPERATION": "GETNEXT",
@@ -106,12 +121,45 @@ def test_set_updates_and_invalid_deletes():
         os.environ["TUXCONFIG"] = str(tuxconfig)
         _populate()
 
+        # pinned on Oracle 12.2.2: TA_MIN changes the instance table
+        # and is rejected offline (TPEMIB); fuxedo applies it to the
+        # file. TA_GRACE updates on both.
+        if not is_fuxedo():
+            try:
+                t.tpadmcall({
+                    "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
+                    "TA_SRVGRP": "GROUP1", "TA_SRVID": 1, "TA_MIN": 5})
+            except t.XatmiException as e:
+                assert "TPEMIB" in str(e), e
+            else:
+                raise AssertionError(
+                    "offline TA_MIN update must fail on the platform")
+        else:
+            t.tpadmcall({
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
+                "TA_SRVGRP": "GROUP1", "TA_SRVID": 1, "TA_MIN": 5})
+            out = t.tpadmcall({
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": "GET"}).data
+            assert int(out["TA_MIN"][0]) == 5
+
         t.tpadmcall({
             "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
-            "TA_SRVGRP": "GROUP1", "TA_SRVID": 1, "TA_MIN": 5})
+            "TA_SRVGRP": "GROUP1", "TA_SRVID": 1, "TA_GRACE": 5})
         out = t.tpadmcall({
             "TA_CLASS": "T_SERVER", "TA_OPERATION": "GET"}).data
-        assert int(out["TA_MIN"][0]) == 5
+        assert int(out["TA_GRACE"][0]) == 5
+
+        # pinned on Oracle 12.2.2 and matched by fuxedo: invalidating a
+        # group that still has servers answers TPEMIB; an empty group
+        # invalidates cleanly
+        try:
+            t.tpadmcall({
+                "TA_CLASS": "T_GROUP", "TA_OPERATION": "SET",
+                "TA_SRVGRP": "GROUP1", "TA_STATE": "INV"})
+        except t.XatmiException as e:
+            assert "TPEMIB" in str(e), e
+        else:
+            raise AssertionError("INV on a busy group must fail")
 
         t.tpadmcall({
             "TA_CLASS": "T_GROUP", "TA_OPERATION": "SET",
@@ -139,9 +187,16 @@ def test_offline_states_and_no_synthesized_servers():
         assert set(out["TA_STATE"]) == {"INACTIVE"}
 
         for operation in ("GET", "GETNEXT"):
-            active = t.tpadmcall({
-                "TA_CLASS": "T_SERVER", "TA_OPERATION": operation,
-                "TA_STATE": "ACT"}).data
+            # offline GETNEXT has no cursor on the platform (TPEMIB);
+            # fuxedo walks the file directly
+            try:
+                active = t.tpadmcall({
+                    "TA_CLASS": "T_SERVER", "TA_OPERATION": operation,
+                    "TA_STATE": "ACT"}).data
+            except t.XatmiException as e:
+                assert operation == "GETNEXT" and not is_fuxedo(), e
+                assert "TPEMIB" in str(e), e
+                break
             assert active["TA_OCCURS"] == [0], active
             assert "TA_SRVID" not in active, active
             inactive = t.tpadmcall({
@@ -181,16 +236,32 @@ def test_filter_and_expanded_instances():
         assert out["TA_OCCURS"] == [6]
         assert out["TA_STATE"] == ["INACTIVE"] * 6
 
-        request["TA_OPERATION"] = "GETNEXT"
-        request["TA_CURSOR"] = "0"
-        ids = []
-        while True:
-            out = t.tpadmcall(request).data
-            if out["TA_OCCURS"] == [0]:
-                break
-            ids.extend(out["TA_SRVID"])
-            request["TA_CURSOR"] = out["TA_CURSOR"][0]
-        assert ids == [1, 2, 10, 11, 12, 13]
+        # GETNEXT rejects TA_FILTER on the platform (TPEMIB), and the
+        # offline file has no cursor at all, so the walk only runs on
+        # fuxedo; Oracle's answer is pinned above
+        if is_fuxedo():
+            request = {
+                "TA_CLASS": "T_SERVER", "TA_OPERATION": "GETNEXT",
+                "TA_CURSOR": "0",
+            }
+            ids = []
+            while True:
+                out = t.tpadmcall(request).data
+                if out["TA_OCCURS"] == [0]:
+                    break
+                ids.extend(out["TA_SRVID"])
+                request["TA_CURSOR"] = out["TA_CURSOR"][0]
+            assert ids == [1, 2, 10, 11, 12, 13]
+        else:
+            try:
+                t.tpadmcall({
+                    "TA_CLASS": "T_SERVER", "TA_OPERATION": "GETNEXT",
+                    "TA_CURSOR": "0"})
+            except t.XatmiException as e:
+                assert "TPEMIB" in str(e), e
+            else:
+                raise AssertionError(
+                    "offline GETNEXT must fail on the platform")
 
 
 def _populate():

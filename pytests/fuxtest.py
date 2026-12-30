@@ -116,7 +116,16 @@ def main(globs):
         (name, fn) for name, fn in globs.items()
         if name.startswith("test_") and callable(fn))
     assert tests, "no test_ functions found"
+    # suites that point TUXCONFIG at a fresh file per test set this: the
+    # platform resolves TUXCONFIG once per client session, so the context
+    # must end for the next test's directory to take effect
+    reinit = globs.get("REINIT_BETWEEN_TESTS", False)
     for name, fn in tests:
-        fn()
+        try:
+            fn()
+        finally:
+            if reinit:
+                import tuxedo
+                tuxedo.tpterm()
         print(f"{name}: OK")
     print(f"{globs['__file__']}: {len(tests)} tests passed")

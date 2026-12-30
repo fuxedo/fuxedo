@@ -365,7 +365,10 @@ pinger SRVGRP=GROUP1 SRVID=1
     }
     if (rc == -1) {
       REQUIRE(Ffind32(out, TA_ERROR, 0, nullptr) != nullptr);
-      REQUIRE((tperrno == TPESYSTEM || tperrno == TPEDIAGNOSTIC));
+      // MIB semantic failures answer TPEMIB since the 12.2.2 pin;
+      // TPESYSTEM/TPEDIAGNOSTIC remain for transport-level failures
+      REQUIRE((tperrno == TPESYSTEM || tperrno == TPEDIAGNOSTIC ||
+               tperrno == TPEMIB));
     }
 
     // SET with no fields reaches the class validation, not the wire

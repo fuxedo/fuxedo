@@ -509,6 +509,13 @@ void set_group(fux::cfg::tables &t, fml32buf &in, fml32buf & /*out*/) {
     }
     auto inv = in.get(TA_STATE, 0, "");
     if (inv == "INV") {
+      // the platform rejects invalidating a group that still has servers
+      if (std::any_of(t.servers.begin(), t.servers.end(), [&](auto &s) {
+            return s.srvgrp == srvgrp;
+          })) {
+        throw std::logic_error("T_GROUP " + srvgrp +
+                               " still has servers, remove them first");
+      }
       t.groups.erase(it);
       return;
     }
@@ -1702,7 +1709,11 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
         } catch (const std::logic_error &e) {
           out.put(TA_ERROR, 0, (long)TAEINVAL);
           out.put(TA_STATUS, 0, e.what());
-          throw;
+          // MIB semantic failures answer TPEMIB on the direct API (the
+          // .TMIB path turns the -1 into TPESVCFAIL with the detail in
+          // TA_STATUS), pinned on 12.2.2
+          TPERROR(TPEMIB, "%s", e.what());
+          return -1;
         } catch (const std::exception &e) {
           out.put(TA_ERROR, 0, (long)TAESYSTEM);
           out.put(TA_STATUS, 0, e.what());

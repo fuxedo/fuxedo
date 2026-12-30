@@ -138,7 +138,10 @@ q.domain()
 t.tpbegin(20, 0)
 q.enqueue('QTX', 'commit-admin')
 state = q._state
-proc = run(['tmadmin'], input='committrans -yes -g QUE 0\\nquit\\n',
+# TMQFORWARD holds its own idle transaction in the same group, so the
+# enqueue's index is not necessarily 0: resolve every active index
+proc = run(['tmadmin'], input='committrans -yes -g QUE 0\\n'
+           'committrans -yes -g QUE 1\\nquit\\n',
            env=state['env'], cwd=state['dir'])
 assert 'Transaction 0 committed' in proc.stdout, proc.stdout + proc.stderr
 assert q.dequeue('QTX')[1] == 'commit-admin'
@@ -154,7 +157,9 @@ q.domain()
 t.tpbegin(20, 0)
 q.enqueue('QTX', 'abort-admin')
 state = q._state
-proc = run(['tmadmin'], input='aborttrans -yes -g QUE 0\\nquit\\n',
+# see COMMIT_SCRIPT: the group's idle transaction shares the table
+proc = run(['tmadmin'], input='aborttrans -yes -g QUE 0\\n'
+           'aborttrans -yes -g QUE 1\\nquit\\n',
            env=state['env'], cwd=state['dir'])
 assert 'Transaction 0 aborted' in proc.stdout, proc.stdout + proc.stderr
 q.empty('QTX')

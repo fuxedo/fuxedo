@@ -36,6 +36,18 @@ std::string param(const ubb_params &params, const std::string &key) {
   return it == params.end() ? "" : it->second;
 }
 
+// the platform pads RESOURCES keys with tabs so every value starts
+// at column 16
+std::string reskey(const std::string &key) {
+  std::string out = key;
+  long col = static_cast<long>(key.size());
+  do {
+    out += '\t';
+    col = (col / 8 + 1) * 8;
+  } while (col < 16);
+  return out;
+}
+
 }  // namespace
 
 tables build(const ubbconfig &ubb) {
@@ -227,102 +239,102 @@ std::string emit(const tables &t) {
   std::string out;
 
   out += "*RESOURCES\n";
-  out += "IPCKEY " + std::to_string(t.dom.ipckey) + "\n";
+  out += reskey("IPCKEY") + std::to_string(t.dom.ipckey) + "\n";
   if (!t.dom.master.empty()) {
-    out += "MASTER " + t.dom.master + "\n";
+    out += reskey("MASTER") + "\"" + t.dom.master + "\"\n";
   }
-  out += "MODEL " + t.dom.model + "\n";
   if (!t.dom.domainid.empty()) {
-    out += "DOMAINID " + t.dom.domainid + "\n";
+    out += reskey("DOMAINID") + "\"" + t.dom.domainid + "\"\n";
   }
-  out += "LDBAL " + t.dom.ldbal + "\n";
-  out += "MAXACCESSERS " + std::to_string(t.dom.maxaccessers) + "\n";
-  out += "MAXSERVERS " + std::to_string(t.dom.maxservers) + "\n";
-  out += "MAXSERVICES " + std::to_string(t.dom.maxservices) + "\n";
-  out += "MAXGROUPS " + std::to_string(t.dom.maxgroups) + "\n";
-  out += "MAXQUEUES " + std::to_string(t.dom.maxqueues) + "\n";
+  out += reskey("MAXACCESSERS") + std::to_string(t.dom.maxaccessers) + "\n";
+  if (t.dom.maxgtt != 0) {
+    out += reskey("MAXGTT") + std::to_string(t.dom.maxgtt) + "\n";
+  }
+  out += reskey("MAXGROUPS") + std::to_string(t.dom.maxgroups) + "\n";
+  out += reskey("MAXQUEUES") + std::to_string(t.dom.maxqueues) + "\n";
+  out += reskey("MAXSERVERS") + std::to_string(t.dom.maxservers) + "\n";
+  out += reskey("MAXSERVICES") + std::to_string(t.dom.maxservices) + "\n";
+  out += reskey("MODEL") + t.dom.model + "\n";
+  out += reskey("LDBAL") + t.dom.ldbal + "\n";
   if (!t.dom.notify.empty()) {
-    out += "NOTIFY " + t.dom.notify + "\n";
+    out += reskey("NOTIFY") + "\"" + t.dom.notify + "\"\n";
   }
   if (!t.dom.sanityscan.empty()) {
-    out += "SANITYSCAN " + t.dom.sanityscan + "\n";
-  }
-  if (t.dom.maxgtt != 0) {
-    out += "MAXGTT " + std::to_string(t.dom.maxgtt) + "\n";
+    out += reskey("SANITYSCAN") + t.dom.sanityscan + "\n";
   }
   if (t.dom.svctimeout != 0) {
-    out += "SVCTIMEOUT " + std::to_string(t.dom.svctimeout) + "\n";
+    out += reskey("SVCTIMEOUT") + std::to_string(t.dom.svctimeout) + "\n";
   }
 
   out += "\n*MACHINES\n";
-  out += "\"" + t.mach.pmid + "\" LMID=" + t.mach.lmid;
-  if (!t.mach.appdir.empty()) {
-    out += " APPDIR=\"" + t.mach.appdir + "\"";
-  }
+  out += "\"" + t.mach.pmid + "\"\tLMID=\"" + t.mach.lmid + "\"\n";
   if (!t.mach.tuxconfig.empty()) {
-    out += " TUXCONFIG=\"" + t.mach.tuxconfig + "\"";
+    out += "\tTUXCONFIG=\"" + t.mach.tuxconfig + "\"\n";
   }
   if (!t.mach.tuxdir.empty()) {
-    out += " TUXDIR=\"" + t.mach.tuxdir + "\"";
+    out += "\tTUXDIR=\"" + t.mach.tuxdir + "\"\n";
   }
-  if (!t.mach.ulogpfx.empty()) {
-    out += " ULOGPFX=\"" + t.mach.ulogpfx + "\"";
+  if (!t.mach.appdir.empty()) {
+    out += "\tAPPDIR=\"" + t.mach.appdir + "\"\n";
   }
   if (!t.mach.tlogdevice.empty()) {
-    out += " TLOGDEVICE=\"" + t.mach.tlogdevice + "\"";
+    out += "\tTLOGDEVICE=\"" + t.mach.tlogdevice + "\"\n";
+  }
+  if (!t.mach.ulogpfx.empty()) {
+    out += "\tULOGPFX=\"" + t.mach.ulogpfx + "\"\n";
   }
   if (!t.mach.envfile.empty()) {
-    out += " ENVFILE=\"" + t.mach.envfile + "\"";
+    out += "\tENVFILE=\"" + t.mach.envfile + "\"\n";
   }
-  out += "\n";
 
   if (!t.groups.empty()) {
     out += "\n*GROUPS\n";
     for (auto &g : t.groups) {
-      out += g.srvgrp + " LMID=" + g.lmid + " GRPNO=" + std::to_string(g.grpno);
+      out += "\"" + g.srvgrp + "\"\tLMID=\"" + g.lmid +
+             "\"\tGRPNO=" + std::to_string(g.grpno) + "\n";
       if (!g.openinfo.empty()) {
-        out += " OPENINFO=\"" + g.openinfo + "\"";
+        out += "\tOPENINFO=\"" + g.openinfo + "\"\n";
       }
       if (!g.closeinfo.empty()) {
-        out += " CLOSEINFO=\"" + g.closeinfo + "\"";
+        out += "\tCLOSEINFO=\"" + g.closeinfo + "\"\n";
       }
       if (!g.tmsname.empty()) {
-        out += " TMSNAME=\"" + g.tmsname + "\"";
+        out += "\tTMSNAME=\"" + g.tmsname + "\"\n";
       }
-      // the platform emits the count and the MRM flag for every group
-      out += " TMSCOUNT=" + std::to_string(g.tmscount);
-      out += " MRM=N";
-      out += "\n";
+      out += "\tTMSCOUNT=" + std::to_string(g.tmscount) + "\n";
+      out += "\tMRM=N\n";
     }
   }
 
   if (!t.servers.empty()) {
     out += "\n*SERVERS\n";
     for (auto &s : t.servers) {
-      out += s.servername + " SRVGRP=" + s.srvgrp + " SRVID=" +
-             std::to_string(s.srvid) + " MIN=" + std::to_string(s.min) +
-             " MAX=" + std::to_string(s.max) + " MINDISPATCHTHREADS=" +
-             std::to_string(s.mindispatchthreads) + " MAXDISPATCHTHREADS=" +
-             std::to_string(s.maxdispatchthreads) + " CLOPT=\"" + s.clopt +
-             "\" RQADDR=" + s.rqaddr + " REPLYQ=" +
-             (s.replyq ? "Y" : "N") + " MAXGEN=" + std::to_string(s.maxgen) +
-             " RESTART=" + (s.restart ? "Y" : "N") +
-             " GRACE=" + std::to_string(s.grace) +
-             " SECONDARYRQ=" + (s.secondaryrq ? "Y" : "N");
-      if (!s.envfile.empty()) {
-        out += " ENVFILE=\"" + s.envfile + "\"";
-      }
+      out += "\"" + s.servername + "\"\tSRVGRP=\"" + s.srvgrp +
+             "\"\tSRVID=" + std::to_string(s.srvid) + "\n";
       if (!s.dependson.empty()) {
-        out += " DEPENDSON=\"" + s.dependson + "\"";
+        out += "\tDEPENDSON=\"" + s.dependson + "\"\n";
+      }
+      out += "\tCLOPT=\"" + s.clopt + "\"\n";
+      if (!s.envfile.empty()) {
+        out += "\tENVFILE=\"" + s.envfile + "\"\n";
       }
       if (s.sequence != 0) {
-        out += " SEQUENCE=" + std::to_string(s.sequence);
+        out += "\tSEQUENCE=" + std::to_string(s.sequence) + "\n";
       }
+      out += "\tRQADDR=\"" + s.rqaddr + "\"\n";
+      out += "\tREPLYQ=" + std::string(s.replyq ? "Y" : "N") +
+             "\tSECONDARYRQ=" + (s.secondaryrq ? "Y" : "N") + "\n";
       if (!s.rcmd.empty()) {
-        out += " RCMD=\"" + s.rcmd + "\"";
+        out += "\tRCMD=\"" + s.rcmd + "\"\n";
       }
+      out += "\tMAXGEN=" + std::to_string(s.maxgen) +
+             "\tGRACE=" + std::to_string(s.grace) +
+             "\tRESTART=" + (s.restart ? "Y" : "N") + "\n";
+      out += "\tMIN=" + std::to_string(s.min) + "\tMAX=" + std::to_string(s.max) +
+             "\tMINDISPATCHTHREADS=" + std::to_string(s.mindispatchthreads) +
+             "\tMAXDISPATCHTHREADS=" + std::to_string(s.maxdispatchthreads);
       if (s.threadstacksize != 0) {
-        out += " THREADSTACKSIZE=" + std::to_string(s.threadstacksize);
+        out += "\tTHREADSTACKSIZE=" + std::to_string(s.threadstacksize);
       }
       out += "\n";
     }
@@ -331,23 +343,27 @@ std::string emit(const tables &t) {
   if (!t.services.empty()) {
     out += "\n*SERVICES\n";
     for (auto &s : t.services) {
-      out += s.servicename + " SVCTIMEOUT=" + std::to_string(s.svctimeout) +
-             " LOAD=" + std::to_string(s.load) + " PRIO=" +
-             std::to_string(s.prio) + " AUTOTRAN=" + s.autotran +
-             " TRANTIME=" + std::to_string(s.trantime) + " BLOCKTIME=" +
-             std::to_string(s.blocktime) + " BUFTYPE=\"" + s.buftype + "\"";
+      out += "\"" + s.servicename + "\"\n";
+      out += "\tLOAD=" + std::to_string(s.load) +
+             "\tPRIO=" + std::to_string(s.prio) + "\n";
+      out += "\tBUFTYPE=\"" + s.buftype + "\"\n";
       if (!s.routingname.empty()) {
-        out += " ROUTING=\"" + s.routingname + "\"";
+        out += "\tROUTING=\"" + s.routingname + "\"\n";
       }
-      out += "\n";
+      out += "\tTRANTIME=" + std::to_string(s.trantime) + "\n";
+      out += "\tAUTOTRAN=" + s.autotran + "\n";
+      out += "\tSVCTIMEOUT=" + std::to_string(s.svctimeout) + "\n";
+      out += "\tBLOCKTIME=" + std::to_string(s.blocktime) + "\n";
     }
   }
 
   if (!t.routings.empty()) {
     out += "\n*ROUTING\n";
     for (auto &r : t.routings) {
-      out += r.name + " FIELD=" + r.field + " BUFTYPE=\"" + r.buftype +
-             "\" RANGES=\"" + r.ranges + "\"\n";
+      out += "\"" + r.name + "\"\n";
+      out += "\tFIELD=\"" + r.field + "\"\n";
+      out += "\tRANGES=\"" + r.ranges + "\"\n";
+      out += "\tBUFTYPE=\"" + r.buftype + "\"\n";
     }
   }
 
