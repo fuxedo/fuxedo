@@ -6,6 +6,14 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- shutdown contract extended: pinned on 12.2.2 with the BBL under
+  strace, a threaded-build server (built with the threads option) with
+  MAXDISPATCHTHREADS=1 whose service never returns gets no signal from
+  plain tmshutdown or the MIB T_SERVER setstate INACTIVE - the
+  TA_ERROR=-10, request-pending answer is the platform's own for that
+  shape, and only an explicit escalation (-w, -k) delivers SIGTERM.
+  fuxedo already answers the same way; docs/compat.md and
+  private/notes/shutdown-contract.md carry the pin
 - a server instance that registers while a stop request for its entry
   is pending (the entry was respawned between the request and the
   registration) no longer reactivates the entry: every registration
