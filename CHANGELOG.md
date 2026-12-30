@@ -66,6 +66,13 @@ All notable changes to Fuxedo are documented here. The format follows
   device fails to open with a clear message
 
 ### Added
+- pytests/test_qconditions.py: queue depth cases - message expiry
+  (relative and absolute in the past move to the failure queue on the
+  home-queue scan, explicit none/future survive), correlation-id depth
+  (duplicate ids dequeue in enqueue order; the id truncates to
+  TMCORRIDLEN-1 on both store and selector), and the poison-message
+  path (TMQFORWARD target returns TPFAIL, the message burns its
+  retries and lands in the error queue)
 - pytests/test_stuck_shutdown.py: four cases for servers that never
   return from a service - the -w escalation unwinding a loop that
   catches SIGTERM, the spare-thread pattern (tpsvrthrdone breaks the

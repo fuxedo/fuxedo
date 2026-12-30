@@ -24,6 +24,11 @@ QUE LMID=tuxapp GRPNO=2 OPENINFO="TUXEDO/QM:{dir}/QUE:QSPACE" TMSNAME=TMS_QM TMS
 
 *SERVERS
 TMQUEUE SRVGRP=QUE SRVID=1 CLOPT="-s QSPACE:TMQUEUE -- "
+poisonsvr.py SRVGRP=QUE SRVID=2 MIN=1 MAX=1
+TMQFORWARD SRVGRP=QUE SRVID=3 CLOPT="-- -q POISON"
+
+*SERVICES
+POISON
 """
 
 QUEUES = (
@@ -39,6 +44,8 @@ QUEUES = (
     ("QRETRY", "fifo"),
     ("QFULL", "fifo"),
     ("ERRORQ", "fifo"),
+    ("QEXPIRE", "fifo"),
+    ("POISON", "fifo"),
 )
 
 _state = None
@@ -107,8 +114,8 @@ def domain():
     ]
     for name, order in QUEUES:
         outoforder = "top,msgid" if name == "QTOP" else "none"
-        retries = {"QTX": 3, "QRETRY": 2}.get(name, 0)
-        delay = 1 if name == "QRETRY" else 0
+        retries = {"QTX": 3, "QRETRY": 2, "POISON": 1}.get(name, 0)
+        delay = 1 if name in ("QRETRY", "POISON") else 0
         script.append("qcreate %s %s %s %d %d 100%% 0%% none" %
                       (name, order, outoforder, retries, delay))
     script.append("quit")
@@ -346,6 +353,103 @@ def test_06_capacity_and_retry_exhaustion():
     time.sleep(1.2)
     empty("QRETRY")
     assert dequeue("ERRORQ")[1] == "retry"
+
+
+POISON_SERVER = """#!/usr/bin/env python3
+import sys
+import tuxedo as t
+
+
+class Server:
+    def tpsvrinit(self, args):
+        t.tpadvertise("POISON")
+        return 0
+
+    def POISON(self, args):
+        # the poison pill: every forward fails, so the message rides
+        # retries to the error queue
+        return t.tpreturn(t.TPFAIL, 0, "poisoned")
+
+
+t.run(Server(), sys.argv)
+"""
+
+
+# the binding exports the constant with a trailing space (upstream
+# tuxedo-python quirk); look it up defensively
+TPQEXPTIME_NONE = getattr(t, "TPQEXPTIME_NONE", None) or \
+    getattr(t, "TPQEXPTIME_NONE ")
+
+
+def test_07_expired_messages_move_to_the_failure_queue():
+    """Message expiry (as opposed to deq_time availability): a REL
+    expiry in the past plus an ABS expiry in the past both move the
+    message to the failure queue on the next scan; EXPTIME_NONE and a
+    future ABS expiry leave the message alone."""
+    domain()
+    enqueue("QEXPIRE", "expired-rel",
+            flags=t.TPQMSGID | t.TPQFAILUREQ | t.TPQEXPTIME_REL,
+            failurequeue="ERRORQ", exp_time=1)
+    enqueue("QEXPIRE", "expired-abs",
+            flags=t.TPQMSGID | t.TPQFAILUREQ | t.TPQEXPTIME_ABS,
+            failurequeue="ERRORQ", exp_time=1)
+    enqueue("QEXPIRE", "immortal",
+            flags=t.TPQMSGID | t.TPQFAILUREQ | t.TPQEXPTIME_ABS,
+            failurequeue="ERRORQ", exp_time=int(time.time()) + 600)
+    enqueue("QEXPIRE", "no-expiry",
+            flags=t.TPQMSGID | t.TPQFAILUREQ | TPQEXPTIME_NONE,
+            failurequeue="ERRORQ")
+    time.sleep(1.2)
+    # dequeuing the home queue runs the scan: the expired messages
+    # move to the failure queue while the survivors dequeue in order
+    assert dequeue("QEXPIRE")[1] == "immortal"
+    got = [dequeue("ERRORQ")[1] for _ in range(2)]
+    assert sorted(got) == ["expired-abs", "expired-rel"], got
+    assert dequeue("QEXPIRE")[1] == "no-expiry"
+
+
+def test_08_correlation_id_depth():
+    """Duplicate correlation ids dequeue in enqueue order, and the
+    corrid truncates to TMCORRIDLEN on both the store and the selector
+    side, so an overlong selector still matches."""
+    domain()
+    enqueue("QSEL", "first", flags=t.TPQMSGID | t.TPQCORRID, corrid="dup")
+    enqueue("QSEL", "second", flags=t.TPQMSGID | t.TPQCORRID, corrid="dup")
+    assert dequeue("QSEL", flags=t.TPQGETBYCORRID, corrid="dup")[1] == \
+        "first"
+    assert dequeue("QSEL", flags=t.TPQGETBYCORRID, corrid="dup")[1] == \
+        "second"
+
+    long_id = "x" * 40
+    enqueue("QSEL", "truncated",
+            flags=t.TPQMSGID | t.TPQCORRID, corrid=long_id)
+    ctl, data = dequeue("QSEL", flags=t.TPQGETBYCORRID, corrid=long_id)
+    assert data == "truncated", data
+    # TMCORRIDLEN counts the NUL, so 31 characters survive
+    assert len(ctl.corrid) == 31, repr(ctl.corrid)
+
+
+def test_09_poison_message_rides_retries_to_the_error_queue():
+    """A message TMQFORWARD cannot deliver (the target service returns
+    TPFAIL) burns its retries and lands in the error queue, which is
+    the operational poison-message path."""
+    state = domain()
+    server = state["dir"] / "poisonsvr.py"
+    server.write_text(POISON_SERVER)
+    import stat
+    server.chmod(server.stat().st_mode | stat.S_IEXEC)
+    run(["tmboot", "-s", "poisonsvr.py", "-y"], env=state["env"],
+        cwd=state["dir"])
+    enqueue("POISON", "poison pill")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            assert dequeue("ERRORQ")[1] == "poison pill"
+            break
+        except t.QmException:
+            time.sleep(0.5)
+    else:
+        raise AssertionError("poison message never reached ERRORQ")
 
 
 def test_06_server_queue_counters():
