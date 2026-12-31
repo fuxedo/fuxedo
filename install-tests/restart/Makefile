@@ -1,7 +1,7 @@
 include ../mk/domain.mk
 
 check: restartme client tuxconfig
-	-rm -f ULOG.*
+	-rm -f ULOG.* restartme.argv
 	-tmshutdown -y 2>/dev/null
 	-tmipcrm -y 2>/dev/null
 	-sleep 2
@@ -29,6 +29,10 @@ check: restartme client tuxconfig
 	./client
 	kill -9 `pgrep -x restartme`
 	sh waitup.sh
+	# a respawn re-execs the server with its full CLOPT, the way tmboot
+	# started it (pinned on the customer container: respawns used to
+	# lose the application arguments)
+	grep -q -- "marker-argument" restartme.argv
 	./client
 	# MAXGEN=2 spent within GRACE: the third death is final
 	kill -9 `pgrep -x restartme`

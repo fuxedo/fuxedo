@@ -1,6 +1,8 @@
-# wait until restartme is back (BBL auto-restart), fail after 60s
+# wait until restartme is back (BBL auto-restart), fail after 180s:
+# fuxedo's watchdog respawns in about a second, Oracle's BBL takes a
+# sanityscan or two (and a loaded CI box stretches both)
 i=0
-while [ $i -lt 60 ]; do
+while [ $i -lt 180 ]; do
   if pgrep -x restartme >/dev/null 2>&1; then
     # give tpsvrinit a moment, then require the service to answer
     sleep 1

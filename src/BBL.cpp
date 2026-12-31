@@ -82,8 +82,17 @@ static void monitor_servers();
 static void respawn(server &srv, const std::string &path) {
   std::string grpno = std::to_string(srv.grpno);
   std::string srvid = std::to_string(srv.srvid);
+  // the platform re-execs a restarted server with its full command
+  // line; a bare -A here made respawns parse application arguments
+  // (database connect strings) as "-A" (pinned on the customer
+  // container: REPLORG/NETSW/MEDIA_WAREHOUSE restart loops)
+  auto clopt = split_clopt(srv.clopt);
   std::vector<const char *> argv = {srv.servername, "-g", grpno.c_str(),
-                                    "-i", srvid.c_str(), "-A", nullptr};
+                                    "-i", srvid.c_str()};
+  for (auto &tok : clopt) {
+    argv.push_back(tok.c_str());
+  }
+  argv.push_back(nullptr);
 
   auto appdir = fux::compat::first_appdir(getmib().mach().appdir);
   pid_t pid = 0;
