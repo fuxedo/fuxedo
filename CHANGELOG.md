@@ -56,6 +56,12 @@ All notable changes to Fuxedo are documented here. The format follows
   fuxedo, and makes GWTDOMAIN/WSL buffer transfer platform-readable;
   fuxedo's own /Q and IPC persistence keep their full-64-bit-long
   private format via the internal tpexport_raw/import_raw pair
+- the impexp round-trip comparator understands the 22.x long contract
+  (zero-extended 32-bit images; negatives compare modulo 2^32) so the
+  22.1-emulation build of the suite passes without goldens, and the
+  qmadmin pytest re-injects a stored persistence image instead of a wire
+  export (the public tpexport has been DER since the wire work; the /Q
+  payload stays the private persistence format)
 - the DER encoder writes length words past 64K properly: the old
   2-byte form silently truncated anything larger (the workstation
   stress test caught it with a 2 MB payload); goldens for 70000-byte

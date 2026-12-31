@@ -116,9 +116,14 @@ def test_message_written_by_python_is_visible():
         messages = [f for f in queue.iterdir() if not f.name.startswith(".")]
         assert len(messages) == 1
 
+        saved = (queue / messages[0].name).read_bytes()
         proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nqlist\nqprint {id}\nqdeletemsg -y {id}\nqscan\nqlist\nq\n".format(id=messages[0].name))
-        msglen = len(t.tpexport({"TA_OPERATION": ["from-python"]}))
-        assert f"Msgid {messages[0].name}, priority 50, retrycnt 0, msglen {msglen}" in output_lines(proc)
+        # the stored length is the private /Q persistence image, not the
+        # public wire export; the exact byte count is fuxedo-internal
+        assert any(
+            line.startswith(
+                f"Msgid {messages[0].name}, priority 50, retrycnt 0, msglen ")
+            for line in output_lines(proc))
         assert "  Delivery qos: persistent,      Reply qos: default" in output_lines(proc)
         assert "Message id: " + messages[0].name in proc.stdout
         assert "payload: " in proc.stdout
@@ -127,15 +132,12 @@ def test_message_written_by_python_is_visible():
         proc = qmadmin(dir, "qopen QS1\nqset Q1\nqscan\nqlist\nq\n")
         assert "priority 50" not in proc.stdout
 
-        # and the python module can read messages written by qmadmin users:
-        # enqueue a plain-text message file the way the C++ tests do
-        header = ("FUXQ1\ncorrid:\nreplyq:\nfailq:\npriority:50\n"
-                  "enq:{0}\ndeq:0\nexp:0\n\n".format(int(time.time())))
-        exported = t.tpexport({"TA_OPERATION": ["from-qmadmin"]})
-        (queue / "050.0000000000000099").write_bytes(
-            header.encode() + exported)
+        # and the python module can read a message re-injected by external
+        # tooling: the payload is the private persistence image, so reuse
+        # the bytes tpenqueue stored instead of a public wire export
+        (queue / "050.0000000000000099").write_bytes(saved)
         ctl, data = t.tpdequeue("QS1", "Q1", t.TPQCTL())
-        assert data == {"TA_OPERATION": ["from-qmadmin"]}
+        assert data == {"TA_OPERATION": ["from-python"]}
 
 
 def test_scan_filters_message_listing():

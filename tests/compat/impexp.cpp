@@ -119,7 +119,73 @@ struct sample {
         import_type(std::move(it)) {}
 };
 
-static int same_fml32(char *a, char *b) { return Fcmp32((FBFR32 *)a, (FBFR32 *)b); }
+// 22.x carries longs as zero-extended 32-bit values on the wire, so a
+// round-tripped negative long comes back as its unsigned 32-bit image;
+// the 12.x generation compares exactly (pinned by the goldens)
+static bool zero_extend_longs = false;
+
+static int same_fml32_masked(FBFR32 *a, FBFR32 *b);
+
+static int same_field32(FLDID32 id, char *av, FLDLEN32 alen, char *bv,
+                        FLDLEN32 blen) {
+  if (alen != blen) {
+    return 1;
+  }
+  if (Fldtype32(id) == FLD_FML32) {
+    return same_fml32_masked(reinterpret_cast<FBFR32 *>(av),
+                             reinterpret_cast<FBFR32 *>(bv));
+  }
+  if (Fldtype32(id) == FLD_LONG) {
+    return *reinterpret_cast<uint32_t *>(av) !=
+           *reinterpret_cast<uint32_t *>(bv);
+  }
+  return memcmp(av, bv, alen);
+}
+
+// field-by-field equality with longs compared modulo 2^32; the walk
+// zips both buffers in field order, so a count check plus ordered
+// comparison covers extras on either side
+static int same_fml32_masked(FBFR32 *a, FBFR32 *b) {
+  std::map<FLDID32, FLDOCC32> seen;
+  FLDID32 id = BADFLDID;
+  FLDOCC32 oc = 0;
+  char aval[70000] = {};
+  FLDLEN32 alen = 0;
+  while (Fnext32(a, &id, &oc, aval, &alen) == 0) {
+    if (id == BADFLDID) {
+      break;
+    }
+    auto want = seen[id]++;
+    if (oc != want) {
+      return 1;
+    }
+    FLDLEN32 blen = 0;
+    auto *bp = Ffind32(b, id, oc, &blen);
+    if (bp == nullptr || same_field32(id, aval, alen, bp, blen)) {
+      return 1;
+    }
+  }
+  id = BADFLDID;
+  oc = 0;
+  char bval[70000] = {};
+  FLDLEN32 blen2 = 0;
+  std::map<FLDID32, FLDOCC32> bseen;
+  while (Fnext32(b, &id, &oc, bval, &blen2) == 0) {
+    if (id == BADFLDID) {
+      break;
+    }
+    bseen[id]++;
+  }
+  return bseen == seen ? 0 : 1;
+}
+
+static int same_fml32(char *a, char *b) {
+  if (!zero_extend_longs) {
+    return Fcmp32((FBFR32 *)a, (FBFR32 *)b);
+  }
+  return same_fml32_masked((FBFR32 *)a, (FBFR32 *)b);
+}
+
 static int same_mem(char *a, char *b) {
   long la = strlen(a), lb = strlen(b);
   return la == lb ? memcmp(a, b, la) : 1;
@@ -547,6 +613,7 @@ TEST_CASE("tpexport matches the platform wire format", "[impexp]") {
   g_golden_dir = dir + "/testdata/tpexport";
   const bool record = getenv("TPEXPORT_RECORD") != nullptr;
   const std::string gen = generation();
+  zero_extend_longs = gen == "221";
 
   for (auto &s : samples()) {
     DYNAMIC_SECTION(s.name) {
