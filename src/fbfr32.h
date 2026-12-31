@@ -183,6 +183,11 @@ struct Fbfr32 {
   long used() const { return len_; }
   long unused() const { return buflen_ - len_; }
 
+  // raw record walk for the wire converter (src/impexp.cpp)
+  char *wire_data() { return data_; }
+  const char *wire_data() const { return data_; }
+  long wire_used() const { return len_; }
+
   long chksum() {
     return crc32b(reinterpret_cast<unsigned char *>(data_), len_ - min_size());
   }
@@ -1093,6 +1098,7 @@ struct Fbfr32 {
     return end;
   }
 
+ public:
   enum storage_class { FIELD8, FIELD16, FIELDN };
 
   static constexpr storage_class fldclass(FLDID32 fieldid) {

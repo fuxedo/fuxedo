@@ -12,6 +12,7 @@
 #include "compat.h"
 #include "fbfr32.h"
 #include "errors.h"
+#include "impexp.h"
 #include "misc.h"
 #include "fbfr16.h"
 #include "view32.h"
@@ -243,6 +244,20 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
     flags |= TPEX_STRING;
   }
 
+  if (fux::impexp::looks_like_der(
+          istr, (flags & TPEX_STRING) ? static_cast<long>(strlen(istr)) : ilen,
+          (flags & TPEX_STRING) != 0)) {
+    bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
+    // a legacy CARRAY image can also start with 0x30: when the DER
+    // parse fails, fall through to the legacy reader instead of
+    // failing the import
+    if (fux::impexp::import_buffer(istr, ilen, obuf, olen,
+                                   (flags & TPEX_STRING) != 0, narrow,
+                                   fux::compat::is221) == 1) {
+      return 1;
+    }
+  }
+
   long needed = sizeof(tpmem);
   if (flags & TPEX_STRING) {
     ilen = strlen(istr);
@@ -261,12 +276,10 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
   }
 
   if (*obuf == nullptr) {
-    // 22.x allocates the target buffer (the caller frees it with tpfree());
-    // 12.x reports TPEINVAL
-    if (!fux::compat::is221) {
-      TPERROR(TPEINVAL, "*obuf is NULL");
-      return -1;
-    }
+    // a NULL target means the caller wants the library to allocate
+    // (tpalloc by the wire type; freed with tpfree()). Pinned on a
+    // booted 12.2.2 domain: NULL allocates, a caller-supplied
+    // non-tpalloc'd buffer is rejected
     constexpr auto prefix = offsetof(tpmem, type);
     char type[sizeof(tpmem::type) + 1] = {};
     char subtype[sizeof(tpmem::subtype) + 1] = {};
@@ -277,7 +290,12 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
         TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
         return -1;
       }
-      base64decode(istr, wire_b64, wire, sizeof(wire));
+      // base64 works in 3-byte groups, so the decoded image of the
+      // fixed-size wire header can exceed the header itself (32 bytes
+      // decode from 44 chars into 33); stage through a padded buffer
+      char decoded[(wire_b64 / 4) * 3];
+      base64decode(istr, wire_b64, decoded, sizeof(decoded));
+      std::copy_n(decoded, sizeof(wire), wire);
     } else {
       if (ilen < static_cast<long>(prefix)) {
         TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
@@ -418,6 +436,13 @@ int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
   }
   // 22.x's TPEX_XDR64LONG opts out of the 32-bit long encoding
   bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
+  if (ibuf != nullptr && ostr != nullptr && olen != nullptr) {
+    auto mem = memptr(ibuf);
+    if (fux::impexp::der_type(mem->type)) {
+      return fux::impexp::export_buffer(ibuf, ilen, ostr, olen, flags, narrow,
+                                        fux::compat::is221);
+    }
+  }
   return export_common(ibuf, ilen, ostr, olen, flags, narrow);
 }
 

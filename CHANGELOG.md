@@ -6,6 +6,28 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- tpimport pin corrections from the live format work: a NULL
+  target allocates on both generations (12.2 allocates too, probed
+  unattached; the old fuxedo-only TPEINVAL pin was wrong), and a
+  caller-supplied target is never grown for FML32 (12.2 fails; it
+  overwrites past the end instead) while STRING and CARRAY targets
+  grow as before. The duplicate-fields test no longer holds a dangling
+  getenv pointer across setenv
+- tpexport/tpimport speak the platform's portable wire format
+  (pinned byte-exact against 12.2.2 goldens, tests/compat/impexp):
+  FML32 images are big-endian records sorted by field id with nested
+  FML32 as self-delimiting images; STRING carries a big-endian length
+  word (empty strings carry no data bytes); CARRAY is raw bytes under
+  the PKCS#7-data OID; everything DER-wrapped, TPEX_STRING base64 over
+  the DER including the platform's trailer-pad rule (boundary zeros
+  plus 4 whenever the payload held a STRING, DOUBLE or FML32 field).
+  tpimport sniffs the DER shape and also reads the legacy fuxedo
+  format, so data written by either generation loads. A NULL import
+  target now allocates the buffer - pinned live on 12.2.2, the
+  previous pin (requiring a caller-supplied buffer) was backwards.
+  This unblocks the customer's database-stored serialized messages
+  and legacy crash dumps on fuxedo, and makes GWTDOMAIN/WSL buffer
+  transfer platform-readable going forward
 - T_SVCGRP GET honors the TA_SERVICENAME filter key (pinned on a
   booted 12.2.2 domain: only the matching service's rows come back,
   TA_SVCRNAM carries the routine name): the key was accepted and

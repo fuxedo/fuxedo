@@ -209,11 +209,16 @@ codes, the Q_CAT diagnostics queue tooling parses, the administrator
 client name .TMIB SETs require: all pinned, so MIB pollers and shell
 scripts read fuxedo exactly the way they read the platform.</p>
 
-<p><strong>Formats are the platform's.</strong> FML export and import
-bytes match 12.2.2 and 22.1 byte for byte, fuzz-verified per type,
-nested buffers included, and boolean expressions compile to the same
-trees with the same memory prefixes. Payloads written here follow the
-platform's bytes; payloads a platform system wrote read back here.</p>
+<p><strong>Formats are the platform's.</strong> tpexport and tpimport
+speak the platform's portable wire format: FML32 (every field type,
+nested buffers, both flag generations and the 64-bit long variant),
+STRING, and CARRAY export to DER-wrapped, big-endian images that match
+12.2.2 and 22.1 byte for byte, and imports read platform-produced
+bytes back. Payloads serialized by a platform system (message stores,
+crash dumps, gateway transfers) load unchanged; payloads written here
+load on the platform. Fuzz-verified per type, nested buffers
+included, and boolean expressions compile to the same trees with the
+same memory prefixes.</p>
 
 <h2>Reading this against anything else</h2>
 

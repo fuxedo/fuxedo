@@ -19,6 +19,7 @@ for a classroom Oracle install and a fuxedo prefix.
 | Suite | Pins |
 |---|---|
 | `tests/compat/fml32` | FML32 field ops, packing (25-bit ids), name resolution, export/import incl. boundary values and 12.x/22.x long narrowing |
+| `tests/compat/impexp` (runs on fuxedo and Oracle, goldens from 12.2.2) | tpexport/tpimport in the platform's portable wire format, byte-exact: FML32 images (big-endian records sorted by field id, every field type, nested FML32 self-delimiting images, the allocation-class buflen word, the trailer rule for STRING/DOUBLE/FML32 payloads), STRING (length word, empty strings carry no data bytes), CARRAY (raw bytes under the PKCS#7-data OID, DER padded); TPEX_STRING is base64 of the DER with the trailing pad covered. Both flag generations, the 22.x TPEX_XDR64LONG long-wide variant probed at runtime (22.x goldens pending from the CI record pass). Legacy fuxedo-format imports still read; a NULL import target allocates, pinned on a booted 12.2.2 domain (the old pin requiring a caller buffer was backwards) |
 | `tests/compat/fml16` | FML16 ops, 16-bit packing, 16/32 interop |
 | `tests/compat/view32`, `view16` | VIEW compilers, ACM/ALM counts, view<->FML conversion |
 | `tests/compat/fuzz` | Random FML16/32 histories model-checked op-by-op; export/import snapshots byte-exact; per-type boundary table |

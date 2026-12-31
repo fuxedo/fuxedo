@@ -61,7 +61,7 @@ include_HEADERS = include/atmi.h include/xatmi.h \
 
 lib_LTLIBRARIES = src/libfuxedo.la
 
-noinst_HEADERS = src/compat.h src/tpmem.h src/fbfr16.h src/errors.h src/joltwire.h src/jsl.h
+noinst_HEADERS = src/compat.h src/tpmem.h src/fbfr16.h src/errors.h src/impexp.h src/joltwire.h src/jsl.h
 
 fuxedo_sources = \
 	src/BBL.cpp \
@@ -94,6 +94,7 @@ fuxedo_sources = \
 	src/evsrv.cpp \
 	src/expr.cpp \
 	src/fml16.cpp \
+	src/impexp.cpp \
 	src/fml32.cpp \
 	src/fux.cpp \
 	src/fv16.cpp \
@@ -441,7 +442,7 @@ fuxenvdir = $(prefix)
 nodist_fuxenv_DATA = fux.env
 CLEANFILES = fux.env src/version.h
 
-TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/fuzz tests/compat/errno tests/compat/tx tests/compat/view16 tests/impl/endian tests/impl/json tests/impl/jsonfml tests/impl/http tests/impl/saltcfg
+TESTS = tests/impl/routing tests/compat/xatmi tests/compat/fml32 tests/compat/expr tests/compat/view32 tests/compat/hardening tests/compat/flags tests/compat/xmlfml tests/impl/mib tests/impl/dmlink tests/impl/ipcq tests/compat/base64 tests/impl/userlog tests/impl/trx tests/impl/qm tests/impl/cfg tests/impl/tlog tests/impl/qmtx tests/impl/qmadmin tests/compat/fml16 tests/compat/fuzz tests/compat/errno tests/compat/tx tests/compat/view16 tests/compat/impexp tests/impl/endian tests/impl/json tests/impl/jsonfml tests/impl/http tests/impl/saltcfg
 check_PROGRAMS = $(TESTS)
 
 AM_TESTS_ENVIRONMENT = FUXEDO_SRCDIR=$(abs_top_srcdir) \
@@ -535,6 +536,18 @@ tests_compat_xmlfml_SOURCES = tests/compat/xmlfml.cpp $(catchmain_source)
 tests_compat_xmlfml_CPPFLAGS = $(catchmain_cppflags)
 tests_compat_xmlfml_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
 tests_compat_xmlfml_DEPENDENCIES = src/libfuxedo_internal.la
+
+tests_compat_impexp_SOURCES = tests/compat/impexp.cpp $(catchmain_source)
+tests_compat_impexp_LDADD = src/libfuxedo_internal.la $(OPENSSL_LIBS) $(LIBS)
+tests_compat_impexp_DEPENDENCIES = src/libfuxedo_internal.la
+tests_compat_impexp_CPPFLAGS = -I$(top_builddir)/tests/compat \
+                        -I$(top_srcdir)/tests/compat \
+                        -I$(top_builddir)/src \
+                        -I$(top_srcdir)/src \
+                        -I$(top_srcdir)/third_party/GSL/include \
+                        -I$(top_srcdir)/third_party/clara \
+                        -I$(top_srcdir)/third_party/catch \
+                        -I$(top_builddir)/include -I$(top_srcdir)/include
 
 tests_compat_fml16_SOURCES = tests/compat/fml16.cpp $(catchmain_source)
 tests_compat_fml16_CPPFLAGS = $(catchmain_cppflags)
@@ -657,6 +670,43 @@ EXTRA_DIST = src/fuxedo.map src/toolwrapper.c tests/clean-build.sh pytests/check
 	docs/api/examples/enqueue.c docs/api/examples/dequeue.c \
 	docs/api/examples/demo \
 	tests/compat/view16test.v tests/compat/view32test.v
+
+EXTRA_DIST += tests/compat/testdata/tpexport/fml32-types-all.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-types-all.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-occurrences.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-occurrences.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-bounds.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-bounds.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-char.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-char.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-short.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-short.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-long.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-long.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-float.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-float.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-double.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-double.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-string.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-string.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-carray.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-carray.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-nested.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-t-nested.str.121.hex \
+tests/compat/testdata/tpexport/fml32-empty.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-empty.str.121.hex \
+	tests/compat/testdata/tpexport/fml32-high-fieldno.bin.121.hex \
+	tests/compat/testdata/tpexport/fml32-high-fieldno.str.121.hex \
+	tests/compat/testdata/tpexport/string-ascii.bin.121.hex \
+	tests/compat/testdata/tpexport/string-ascii.str.121.hex \
+	tests/compat/testdata/tpexport/string-unicode.bin.121.hex \
+	tests/compat/testdata/tpexport/string-unicode.str.121.hex \
+	tests/compat/testdata/tpexport/string-empty.bin.121.hex \
+	tests/compat/testdata/tpexport/string-empty.str.121.hex \
+	tests/compat/testdata/tpexport/carray-odd.bin.121.hex \
+	tests/compat/testdata/tpexport/carray-odd.str.121.hex \
+tests/compat/testdata/tpexport/carray-bytes.bin.121.hex \
+	tests/compat/testdata/tpexport/carray-bytes.str.121.hex
 
 EXTRA_DIST += $(JOLT_DIST_FILES)
 

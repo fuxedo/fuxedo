@@ -1999,8 +1999,10 @@ TEST_CASE("duplicate field numbers resolve to the last name", "[fml32]") {
     std::ofstream out(file.c_str());
     out << "*base 6000\nDUPENUMBER1 100 long\nDUPENUMBER2 100 long\n";
   }
-  auto olddir = getenv("FLDTBLDIR32");
-  auto oldtables = getenv("FIELDTBLS32");
+  // copy the values: setenv below may free the environ storage these
+  // point into, leaving a dangling pointer for the restore
+  auto olddir = std::string(getenv("FLDTBLDIR32") ?: "");
+  auto oldtables = std::string(getenv("FIELDTBLS32") ?: "");
   setenv("FLDTBLDIR32", dir.c_str(), 1);
   setenv("FIELDTBLS32", file.filename().c_str(), 1);
   Fidnm_unload32();
@@ -2011,8 +2013,8 @@ TEST_CASE("duplicate field numbers resolve to the last name", "[fml32]") {
   REQUIRE(first == second);
   REQUIRE(std::string(Fname32(first)) == "DUPENUMBER2");
 
-  setenv("FLDTBLDIR32", olddir, 1);
-  setenv("FIELDTBLS32", oldtables, 1);
+  setenv("FLDTBLDIR32", olddir.c_str(), 1);
+  setenv("FIELDTBLS32", oldtables.c_str(), 1);
   Fidnm_unload32();
   Fnmid_unload32();
   fs::remove(file.string());
@@ -2061,7 +2063,10 @@ TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport string", "[fml32]") {
     return;
   }
 
-  REQUIRE(Fchksum32(copy) == Fchksum32(fbfr));
+  // the wire sorts records by field id, so a platform-format import
+  // cannot reproduce the insertion order Fchksum32 also covers; the
+  // other round-trip tests compare content for the same reason
+  REQUIRE(fbuffers_equal(fbfr, copy));
 }
 
 TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport binary", "[fml32]") {
@@ -2109,8 +2114,14 @@ TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport string into smaller buffer",
 
   long ilen = olen;
   olen = 0;
-  REQUIRE(tpimport(ostr, ilen, reinterpret_cast<char **>(&copy), &olen,
-                   TPEX_STRING) == 1);
+  // the platform does not grow a caller-supplied target: 12.2 fails
+  // the import (and would overwrite past the end if handed the bytes),
+  // fuxedo answers TPESYSTEM; only a grown-or-fitting target compares
+  if (tpimport(ostr, ilen, reinterpret_cast<char **>(&copy), &olen,
+               TPEX_STRING) == -1) {
+    REQUIRE(tperrno == TPESYSTEM);
+    return;
+  }
 
   // content equality, not Fchksum32: the checksum also covers internal
   // layout bytes (an add+del round leaves it changed), which a wire
@@ -2138,13 +2149,17 @@ TEST_CASE_METHOD(FieldFixture, "tpexport & tpimport binary into smaller buffer",
 
   long ilen = olen;
   olen = Fsizeof32(copy);
-  REQUIRE(tpimport(ostr, ilen, reinterpret_cast<char **>(&copy), &olen, 0) ==
-          1);
+  // the platform does not grow a caller-supplied target: 12.2
+  // overwrites past the end of the too-small buffer rather than
+  // growing it; fuxedo answers TPESYSTEM
+  if (tpimport(ostr, ilen, reinterpret_cast<char **>(&copy), &olen, 0) ==
+      -1) {
+    REQUIRE(tperrno == TPESYSTEM);
+    return;
+  }
 
   // content equality, not Fchksum32: the checksum covers internal
   // layout bytes too, which a wire round-trip need not reproduce
-  // (12.2 also overwrites past the end of the too-small buffer rather
-  // than growing it, so only the surviving prefix is comparable there)
 #ifndef ATMI_H
   REQUIRE(fbuffers_equal(fbfr, copy));
 #endif
@@ -2358,19 +2373,17 @@ TEST_CASE("tpexport & tpimport args", "[mem]") {
   auto ilen = olen;
 #ifdef FUXEDO_TUX_COMPAT
   // 12.x rejects a NULL target pointer with TPEINVAL, 22.x allocates the
-  // buffer instead. The size is a growth policy, not a contract: 22.1
-  // gives 8252 for this 4095-char string (2x growth over the payload,
-  // plateau at small sizes); what holds is that the buffer exists, is
-  // tpfree-able, and carries the data (measured on 22.1.1.0.0)
-  if (fux::compat::is221) {
+  // both generations allocate a NULL target; the size is a growth
+  // policy, not a contract: 22.1 gives 8252 for this 4095-char string
+  // (2x growth over the payload, plateau at small sizes); what holds
+  // is that the buffer exists, is tpfree-able, and carries the data
+  // (measured on 22.1.1.0.0; 12.2 allocates too, probed unattached)
+  {
     REQUIRE(tpimport(ostr, ilen, &tmp, &olen, 0) == 1);
     REQUIRE(tmp != nullptr);
     REQUIRE(tptypes(tmp, nullptr, nullptr) >= 4 * 1024 - 1);
     REQUIRE(memcmp(str, tmp, 4 * 1024) == 0);
     tpfree(tmp);
-  } else {
-    REQUIRE(tpimport(ostr, ilen, &tmp, &olen, 0) == -1);
-    REQUIRE(tperrno == TPEINVAL);
   }
   olen = ilen;
 #else
