@@ -3,7 +3,7 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.24] - 2026-12-31
 
 ### Changed
 - docs/compat scorecard gains an Admin API (.TMIB, tpadmcall) row and
