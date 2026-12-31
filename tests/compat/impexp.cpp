@@ -607,43 +607,6 @@ TEST_CASE("tpexport matches the platform wire format", "[impexp]") {
   }
 }
 
-#ifndef ATMI_H
-#include "../../src/misc.h"
-// exports are always the platform format, but the import falls back to
-// the private pre-DER fuxedo image: database rows written by earlier
-// fuxedo builds must keep loading (the customer stores tpexport
-// strings in tables). On the platform this test does not exist.
-TEST_CASE("the pre-DER fuxedo format still imports", "[impexp]") {
-  char *b = tpalloc((char *)"STRING", nullptr, 64);
-  REQUIRE(b != nullptr);
-  strcpy(b, "legacy payload");
-  char wire[512];
-  long wlen = sizeof(wire);
-  REQUIRE(fux::mem::tpexport_raw(b, 0, wire, &wlen, 0) == 1);
-  tpfree(b);
-
-  char *imp = nullptr;
-  long ilen = 0;
-  REQUIRE(tpimport(wire, wlen, &imp, &ilen, 0) == 1);
-  REQUIRE(imp != nullptr);
-  REQUIRE(strcmp(imp, "legacy payload") == 0);
-  tpfree(imp);
-
-  // the text flavor too
-  char text[1024];
-  long tlen = sizeof(text);
-  b = tpalloc((char *)"STRING", nullptr, 64);
-  strcpy(b, "legacy text");
-  REQUIRE(fux::mem::tpexport_raw(b, 0, text, &tlen, TPEX_STRING) == 1);
-  tpfree(b);
-  imp = nullptr;
-  REQUIRE(tpimport(text, 0, &imp, &ilen, TPEX_STRING) == 1);
-  REQUIRE(imp != nullptr);
-  REQUIRE(strcmp(imp, "legacy text") == 0);
-  tpfree(imp);
-}
-#endif
-
 // The platform refuses its unmanaged types: X_COMMON is not even
 // tpalloc-able (12.x answers TPEOS), and X_OCTET/XML exports demand
 // an explicit length (ilen 0 is TPESYSTEM; pinned on 12.2.2). 22.x

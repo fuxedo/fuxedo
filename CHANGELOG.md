@@ -24,16 +24,16 @@ All notable changes to Fuxedo are documented here. The format follows
   overwrites past the end instead) while STRING and CARRAY targets
   grow as before. The duplicate-fields test no longer holds a dangling
   getenv pointer across setenv
-- tpexport always speaks the platform's portable wire format; tpimport
-  parses it first and falls back to the private pre-DER fuxedo image
-  only when the parse fails (the customer's databases hold tpexport
-  strings written by earlier fuxedo builds, and their servers abort on
-  a failed import - the fallback keeps those rows loadable while
-  exports and all platform-written data stay on the wire format; the
-  old sniff-first dispatch is gone). Every tpalloc'd type either
-  exports the platform way or fails the platform's way (pinned
-  byte-exact and error-exact against 12.2.2 goldens,
-  tests/compat/impexp): FML32 images are big-endian records
+- tpexport/tpimport speak the platform's portable wire format and
+  nothing else: the private pre-DER reader, the DER sniffer, and every
+  other inter-fuxedo-version compatibility path are gone (no
+  compatibility between fuxedo versions is carried; the container's
+  pre-DER database rows are the customer's to regenerate). Every
+  tpalloc'd type either exports the platform way or fails the
+  platform's way (pinned byte-exact and error-exact against 12.2.2
+  goldens, tests/compat/impexp), and the 22.x TPEX_XDR64LONG variant
+  keeps FLD_LONG at 64 bits in the FML32/FML16/VIEW images (the 22.x
+  view image layout stays unrecorded until the CI golden pass): FML32 images are big-endian records
   sorted by field id with nested FML32 as self-delimiting images;
   FML16 joins with magic ffffd8f1 and 4-byte value words (len+4 record
   words); VIEW16/VIEW32 images carry the type, a second PrintableString
@@ -55,8 +55,15 @@ All notable changes to Fuxedo are documented here. The format follows
   This unblocks the customer's database-stored serialized messages on
   fuxedo, and makes GWTDOMAIN/WSL buffer transfer platform-readable;
   fuxedo's own /Q and IPC persistence keep their full-64-bit-long
-  private format via the internal tpexport_raw/import_raw pair, which
-  is also the fallback reader
+  private format via the internal tpexport_raw/import_raw pair
+- a BBL restart (MAXGEN/RESTART respawn) re-execs the server with its
+  full command line, CLOPT application arguments included - the
+  respawn used to hand the server a bare "-A", which is how the
+  customer container's REPLORG/NETSW/MEDIA_WAREHOUSE came to parse
+  their database connect string out of "-A" and die in their wallet
+  lookup; pinned by the install-tests/restart marker-argument argv pin
+  (fuxedo and Oracle 12.2.2, whose restart argv also carries -u/-U/-m
+  and -R <previous pid>, a shape fuxedo does not emulate yet)
 - T_SVCGRP GET honors the TA_SERVICENAME filter key (pinned on a
   booted 12.2.2 domain: only the matching service's rows come back,
   TA_SVCRNAM carries the routine name): the key was accepted and

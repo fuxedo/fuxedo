@@ -158,14 +158,19 @@ bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
         memcpy(&bits, &dv, sizeof(bits));
         put_be64(r.bytes, bits);
       } else {
-        uint32_t nv;
-        long err = 0;
-        if (!narrow_long(fd->l(), is221, nv, err)) {
-          TPERROR(static_cast<int>(err),
-                  "FLD_LONG value does not fit 32 bits");
-          return false;
+        if (narrow) {
+          uint32_t nv;
+          long err = 0;
+          if (!narrow_long(fd->l(), is221, nv, err)) {
+            TPERROR(static_cast<int>(err),
+                    "FLD_LONG value does not fit 32 bits");
+            return false;
+          }
+          put_be32(r.bytes, nv);
+        } else {
+          // 22.x TPEX_XDR64LONG keeps longs at 64 bits
+          put_be64(r.bytes, static_cast<uint64_t>(fd->l()));
         }
-        put_be32(r.bytes, nv);
       }
       p += sizeof(field16b);
     } else {
@@ -212,7 +217,7 @@ bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
 // the 16-bit FML image (pinned on 12.2.2): the FML32 shape with magic
 // ffffd8f1, 4-byte ids keeping the 16-bit packing (type in bits 13-15)
 // and 4-byte value words for every fixed type but double (8)
-bool fml16_wire(fbfr16 *h, bool is221, std::string &img) {
+bool fml16_wire(fbfr16 *h, bool narrow, bool is221, std::string &img) {
   std::vector<wire_rec> recs;
   char *p = reinterpret_cast<char *>(h + 1);
   char *end = reinterpret_cast<char *>(h) + h->len;
@@ -241,13 +246,19 @@ bool fml16_wire(fbfr16 *h, bool is221, std::string &img) {
     } else if (t == 1) {  // long
       long lv;
       memcpy(&lv, p + 2, 8);
-      uint32_t nv;
-      long err = 0;
-      if (!narrow_long(lv, is221, nv, err)) {
-        TPERROR(static_cast<int>(err), "FLD_LONG value does not fit 32 bits");
-        return false;
+      if (narrow) {
+        uint32_t nv;
+        long err = 0;
+        if (!narrow_long(lv, is221, nv, err)) {
+          TPERROR(static_cast<int>(err),
+                  "FLD_LONG value does not fit 32 bits");
+          return false;
+        }
+        put_be32(r.bytes, nv);
+      } else {
+        // 22.x TPEX_XDR64LONG keeps longs at 64 bits
+        put_be64(r.bytes, static_cast<uint64_t>(lv));
       }
-      put_be32(r.bytes, nv);
       p += 10;
     } else if (t == 4) {  // double
       double dv;
@@ -300,23 +311,29 @@ struct wireview {
   int32_t size = 0;
 };
 
-bool view_wire_layout(const fux::view::viewdef &v, wireview &w) {
+bool view_wire_layout(const fux::view::viewdef &v, wireview &w, bool narrow) {
   int32_t off = 0;
   for (const auto &m : v.members) {
     if ((m.flags & (F_COUNT | F_LENGTH)) != 0) {
       TPERROR(TPESYSTEM, "counted view members have no wire format");
       return false;
     }
-    int align = m.type == FLD_DOUBLE ? 8 : 4;
+    // 22.x TPEX_XDR64LONG carries longs at 64 bits (the 22.x view image
+    // layout is unrecorded until the CI golden pass; wide longs align
+    // to 8 here)
+    int align =
+        (m.type == FLD_DOUBLE || (m.type == FLD_LONG && !narrow)) ? 8 : 4;
     off = (off + align - 1) & ~(align - 1);
     w.offs.push_back(off);
     int32_t span;
     switch (m.type) {
       case FLD_SHORT:
       case FLD_CHAR:
-      case FLD_LONG:
       case FLD_FLOAT:
         span = 4 * m.count;
+        break;
+      case FLD_LONG:
+        span = (narrow ? 4 : 8) * m.count;
         break;
       case FLD_DOUBLE:
         span = 8 * m.count;
@@ -344,10 +361,10 @@ void put_be64_at(std::string &s, size_t at, uint64_t v) {
   }
 }
 
-bool view_wire(const fux::view::viewdef &v, const char *data, bool is221,
-               std::string &img) {
+bool view_wire(const fux::view::viewdef &v, const char *data, bool narrow,
+               bool is221, std::string &img) {
   wireview w;
-  if (!view_wire_layout(v, w)) {
+  if (!view_wire_layout(v, w, narrow)) {
     return false;
   }
   img.assign(static_cast<size_t>(w.size), '\0');
@@ -386,14 +403,19 @@ bool view_wire(const fux::view::viewdef &v, const char *data, bool is221,
         case FLD_LONG: {
           long lv;
           memcpy(&lv, base + k * m.elsize, 8);
-          uint32_t nv;
-          long err = 0;
-          if (!narrow_long(lv, is221, nv, err)) {
-            TPERROR(static_cast<int>(err),
-                    "FLD_LONG value does not fit 32 bits");
-            return false;
+          if (narrow) {
+            uint32_t nv;
+            long err = 0;
+            if (!narrow_long(lv, is221, nv, err)) {
+              TPERROR(static_cast<int>(err),
+                      "FLD_LONG value does not fit 32 bits");
+              return false;
+            }
+            put_be32_at(img, at + 4 * static_cast<size_t>(k), nv);
+          } else {
+            put_be64_at(img, at + 8 * static_cast<size_t>(k),
+                        static_cast<uint64_t>(lv));
           }
-          put_be32_at(img, at + 4 * static_cast<size_t>(k), nv);
           break;
         }
         default: {  // string/carray
@@ -458,7 +480,8 @@ int export_buffer(char *ibuf, long ilen, char *ostr, long *olen, long flags,
     declared = payload.size();
     oid.assign(oid_fml, sizeof(oid_fml) - 1);
   } else if (strncmp(type, "FML", 4) == 0) {
-    if (!fml16_wire(reinterpret_cast<fbfr16 *>(mem->data), is221, payload)) {
+    if (!fml16_wire(reinterpret_cast<fbfr16 *>(mem->data), narrow, is221,
+                    payload)) {
       return -1;
     }
     declared = payload.size();
@@ -483,7 +506,7 @@ int export_buffer(char *ibuf, long ilen, char *ostr, long *olen, long flags,
       TPERROR(TPESYSTEM, "unknown VIEW %.16s", mem->subtype);
       return -1;
     }
-    if (!view_wire(*v, mem->data, is221, payload)) {
+    if (!view_wire(*v, mem->data, narrow, is221, payload)) {
       return -1;
     }
     name = v->name;
@@ -852,7 +875,7 @@ bool fml16_from_wire(const std::string &img, bool narrow, bool is221,
 bool view_from_wire(const std::string &img, fux::view::viewdef &v, bool is16,
                     bool narrow, bool is221, char **obuf) {
   wireview w;
-  if (!view_wire_layout(v, w)) {
+  if (!view_wire_layout(v, w, narrow)) {
     return false;
   }
   if (img.size() < static_cast<size_t>(w.size)) {

@@ -265,16 +265,9 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
   }
 
   bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
-  if (fux::impexp::import_buffer(istr, ilen, obuf, olen,
-                                 (flags & TPEX_STRING) != 0, narrow,
-                                 fux::compat::is221) == 1) {
-    return 1;
-  }
-  // exports are always the platform format, but imports fall back to
-  // the private pre-DER fuxedo image: the customer stores tpexport
-  // strings in databases and those rows were written by earlier fuxedo
-  // builds (on the platform itself the fallback never fires)
-  return import_raw(istr, ilen, obuf, olen, flags);
+  return fux::impexp::import_buffer(istr, ilen, obuf, olen,
+                                    (flags & TPEX_STRING) != 0, narrow,
+                                    fux::compat::is221);
 }
 
 namespace {
