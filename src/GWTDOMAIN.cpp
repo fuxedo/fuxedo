@@ -44,8 +44,8 @@
 #include "dmcfg.h"
 #include "dmib.h"
 #include "dmlink.h"
+#include "envelope.h"
 #include "tlog.h"
-#include "wire.h"
 #include "fux.h"
 #include "mib.h"
 #include "misc.h"
@@ -200,15 +200,37 @@ uint32_t query_outcome(const XID &xid) {
 }
 
 
+// build the FML32 envelope frame and queue it; false when the link is
+// gone or the envelope fails to encode
+bool queue_envl(int fd, fux::link::frame_type t, const fux::envl::message &m) {
+  fux::link::frame f{t, {}};
+  if (!fux::envl::encode(m, f.payload)) {
+    return false;
+  }
+  return eng.queue(fd, std::move(f));
+}
+
+// decode a frame payload; a malformed envelope is a protocol error and
+// costs the link, like the hand-rolled codec before it
+bool unpack(int fd, const fux::link::frame &f, fux::envl::message &m,
+            const char *what) {
+  if (!fux::envl::decode(f.payload.data(), f.payload.size(), m)) {
+    userlog("GWTDOMAIN: malformed %s, dropping link", what);
+    eng.cut(fd);
+    return false;
+  }
+  return true;
+}
+
 void queue_reply(int fd, uint32_t corrid, long rval, long rcode,
                  std::vector<char> payload) {
-  fux::link::frame f{fux::link::reply, {}};
-  fux::wire::writer w(f.payload);
-  w.u32(corrid);
-  w.u32(static_cast<uint32_t>(rval));
-  w.u64(static_cast<uint64_t>(rcode));
-  w.bytes(payload.data(), payload.size());
-  eng.queue(fd, std::move(f));
+  fux::envl::message m;
+  m.cd = corrid;
+  m.rval = rval;
+  m.rcode = rcode;
+  m.has_payload = true;
+  m.payload = std::move(payload);
+  queue_envl(fd, fux::link::reply, m);
 }
 
 void greet(int fd) {
@@ -217,20 +239,14 @@ void greet(int fd) {
     return;
   }
   {
-    fux::link::frame f{fux::link::hello, {}};
-    fux::wire::writer w(f.payload);
-    w.str(lap_id);
-    eng.queue(fd, std::move(f));
+    fux::envl::message m;
+    m.accesspoint = lap_id;
+    queue_envl(fd, fux::link::hello, m);
   }
   {
-    fux::link::frame f{fux::link::services, {}};
-    fux::wire::writer w(f.payload);
-    auto svcs = exported_services();
-    w.u16(static_cast<uint16_t>(svcs.size()));
-    for (auto &s : svcs) {
-      w.str(s);
-    }
-    eng.queue(fd, std::move(f));
+    fux::envl::message m;
+    m.services = exported_services();
+    queue_envl(fd, fux::link::services, m);
   }
   l.greeted = true;
   l.last_io = now;
@@ -308,12 +324,12 @@ void on_close(int fd) {
   links.erase(it);
   if (was_pending) {
     fux::link::frame f{fux::link::reply, {}};
-    fux::wire::writer w(f.payload);
-    w.u32(pending_corrid);
-    w.u32(TPESYSTEM);
-    w.u64(0);
-    auto payload = fux::link::dummy_export();
-    w.bytes(payload.data(), payload.size());
+    fux::envl::message m;
+    m.cd = pending_corrid;
+    m.rval = TPESYSTEM;
+    m.has_payload = true;
+    m.payload = fux::link::dummy_export();
+    fux::envl::encode(m, f.payload);
     pending_frame = std::move(f);
   }
   for (auto &r : remotes) {
@@ -325,20 +341,16 @@ void on_close(int fd) {
 }
 
 void handle_request(int fd, fux::link::frame &f) {
-  fux::wire::reader r(f.payload);
-  std::string name;
-  uint32_t corrid, flags;
-  std::vector<char> payload;
-  if (!r.str(name) || !r.u32(corrid) || !r.u32(flags) || !r.bytes(payload) ||
-      name.empty()) {
-    userlog("GWTDOMAIN: malformed request frame, dropping link");
-    eng.cut(fd);
+  fux::envl::message m;
+  if (!unpack(fd, f, m, "request frame") || m.service.empty()) {
     return;
   }
-  // transactional requests carry the caller's transaction id after the
-  // payload; absent on links that predate cross-domain transactions
-  std::string gtrid;
-  r.str(gtrid);
+  const std::string name = std::move(m.service);
+  const uint32_t corrid = static_cast<uint32_t>(m.cd);
+  const long flags = m.flags;
+  std::vector<char> payload = std::move(m.payload);
+  // transactional requests carry the caller's transaction id
+  std::string gtrid = std::move(m.xid);
   links[fd].last_io = now;
   if ((flags & TPTRAN) && !dmtlog.has_value()) {
     // without a DMTLOG this gateway group may not process requests in
@@ -362,9 +374,8 @@ void handle_request(int fd, fux::link::frame &f) {
     queue_reply(fd, corrid, TPESYSTEM, 0, fux::link::dummy_export());
     return;
   }
-  // tpimport reports the exported size; the XATMI calls take the
-  // logical data length
-  long ilen = olen - fux::mem::headersize();
+  // the DER import reports the logical data length the XATMI calls take
+  long ilen = olen;
   bool intx = (flags & TPTRAN) != 0;
   if (intx) {
     try {
@@ -422,12 +433,11 @@ std::string dotted_gtrid(const std::string &raw) {
 void handle_txnctrl(int fd, uint32_t corrid, uint16_t op,
                     const std::string &xids) {
   auto ack = [&](uint32_t result) {
-    fux::link::frame a{fux::link::txnctrl, {}};
-    fux::wire::writer w(a.payload);
-    w.u32(corrid);
-    w.u32(result);
-    w.str(xids);
-    eng.queue(fd, std::move(a));
+    fux::envl::message m;
+    m.cd = corrid;
+    m.rval = result;
+    m.xid = xids;
+    queue_envl(fd, fux::link::txnctrl, m);
   };
   XID xid;
   try {
@@ -547,12 +557,11 @@ uint32_t queue_txnctrl(int fd, uint16_t op, const std::string &xids,
   if (corrid == 0) {
     corrid = next_corrid++;
   }
-  fux::link::frame f{fux::link::txnctrl, {}};
-  fux::wire::writer w(f.payload);
-  w.u32(corrid);
-  w.u16(op);
-  w.str(xids);
-  eng.queue(fd, std::move(f));
+  fux::envl::message m;
+  m.cd = corrid;
+  m.txop = op;
+  m.xid = xids;
+  queue_envl(fd, fux::link::txnctrl, m);
   if (track) {
     pending_queries.insert(corrid);
   }
@@ -598,12 +607,13 @@ void gwtm_service(TPSVCINFO *svcinfo) {
         } else {
           fux::link::frame reply = std::move(*pending_frame);
           pending_frame.reset();
-          fux::wire::reader r(reply.payload);
-          uint32_t rcvd, result;
-          if (!r.u32(rcvd) || rcvd != corrid || !r.u32(result)) {
+          fux::envl::message rm;
+          if (!fux::envl::decode(reply.payload.data(), reply.payload.size(),
+                                 rm) ||
+              rm.cd != corrid) {
             ret = XAER_RMERR;
           } else {
-            ret = static_cast<int>(result);
+            ret = static_cast<int>(rm.rval);
           }
         }
       }
@@ -624,13 +634,11 @@ void on_frame(int fd, fux::link::frame f) {
   it->second.last_io = now;
   switch (f.type) {
     case fux::link::hello: {
-      fux::wire::reader r(f.payload);
-      std::string apid;
-      if (!r.str(apid)) {
-        userlog("GWTDOMAIN: malformed hello, link dropped");
-        eng.cut(fd);
+      fux::envl::message m;
+      if (!unpack(fd, f, m, "hello")) {
         return;
       }
+      std::string apid = m.accesspoint;
       it->second.apid = apid;
       it->second.dialing = false;
       for (auto &r : remotes) {
@@ -675,11 +683,11 @@ void on_frame(int fd, fux::link::frame f) {
       break;
     }
     case fux::link::txnctrl: {
-      fux::wire::reader r(f.payload);
-      uint32_t corrid;
-      if (!r.u32(corrid)) {
-        break;
+      fux::envl::message m;
+      if (!unpack(fd, f, m, "txnctrl frame")) {
+        return;
       }
+      const uint32_t corrid = static_cast<uint32_t>(m.cd);
       if (corrid != 0 && corrid == pending_corrid) {
         pending_frame = std::move(f);
         break;
@@ -687,52 +695,29 @@ void on_frame(int fd, fux::link::frame f) {
       auto q = pending_queries.find(corrid);
       if (q != pending_queries.end()) {
         pending_queries.erase(q);
-        uint32_t result;
-        std::string xids;
-        fux::wire::reader ar(f.payload);
-        ar.u32(corrid);
-        if (ar.u32(result) && ar.str(xids)) {
-          apply_recovery(xids, result);
-        }
+        apply_recovery(m.xid, static_cast<uint32_t>(m.rval));
         break;
       }
-      uint16_t op;
-      std::string xids;
-      if (!r.u16(op) || !r.str(xids)) {
-        userlog("GWTDOMAIN: malformed txnctrl frame, dropping link");
-        eng.cut(fd);
-        return;
-      }
-      handle_txnctrl(fd, corrid, op, xids);
+      handle_txnctrl(fd, corrid, static_cast<uint16_t>(m.txop), m.xid);
       break;
     }
     case fux::link::services: {
-      fux::wire::reader r(f.payload);
-      uint16_t count;
-      if (!r.u16(count)) {
-        break;
+      fux::envl::message m;
+      if (!unpack(fd, f, m, "services frame")) {
+        return;
       }
-      std::vector<std::string> svcs;
-      for (uint16_t i = 0; i < count; i++) {
-        std::string s;
-        if (!r.str(s)) {
-          return;
-        }
-        svcs.push_back(s);
-      }
-      it->second.services = std::move(svcs);
+      it->second.services = std::move(m.services);
       break;
     }
     case fux::link::request:
       handle_request(fd, f);
       break;
     case fux::link::reply: {
-      fux::wire::reader r(f.payload);
-      uint32_t corrid;
-      if (!r.u32(corrid)) {
-        break;
+      fux::envl::message m;
+      if (!unpack(fd, f, m, "reply frame")) {
+        return;
       }
-      if (corrid != 0 && corrid == pending_corrid) {
+      if (m.cd != 0 && m.cd == pending_corrid) {
         pending_frame = std::move(f);
       }
       break;
@@ -889,15 +874,14 @@ void forward_service(TPSVCINFO *svcinfo) {
     corrid = next_corrid++;
   }
   {
-    fux::link::frame f{fux::link::request, {}};
-    fux::wire::writer w(f.payload);
-    std::string rname = imp->rname.empty() ? imp->servicename : imp->rname;
-    w.str(rname);
-    w.u32(corrid);
-    w.u32(gtrid.empty() ? 0 : TPTRAN);
-    w.bytes(wire.data(), wire.size());
-    w.str(gtrid);
-    if (!eng.queue(fd, std::move(f))) {
+    fux::envl::message m;
+    m.service = imp->rname.empty() ? imp->servicename : imp->rname;
+    m.cd = corrid;
+    m.flags = gtrid.empty() ? 0 : TPTRAN;
+    m.has_payload = true;
+    m.payload = std::move(wire);
+    m.xid = gtrid;
+    if (!queue_envl(fd, fux::link::request, m)) {
       ::tpreturn(TPFAIL, 0, svcinfo->data, 0, 0);
       return;
     }
@@ -923,15 +907,15 @@ void forward_service(TPSVCINFO *svcinfo) {
   }
   fux::link::frame reply = std::move(*pending_frame);
   pending_frame.reset();
-  fux::wire::reader r(reply.payload);
-  uint32_t rcvd, rval;
-  uint64_t rcode;
-  std::vector<char> payload;
-  if (!r.u32(rcvd) || rcvd != corrid || !r.u32(rval) || !r.u64(rcode) ||
-      !r.bytes(payload)) {
+  fux::envl::message rm;
+  if (!fux::envl::decode(reply.payload.data(), reply.payload.size(), rm) ||
+      rm.cd != corrid) {
     ::tpreturn(TPFAIL, 0, svcinfo->data, 0, 0);
     return;
   }
+  const long rval = rm.rval;
+  const long rcode = rm.rcode;
+  std::vector<char> payload = std::move(rm.payload);
   if (rval != TPMINVAL) {
     userlog("GWTDOMAIN: peer %s for %s returned %s (rcode %ld)",
             rmt->apid.c_str(), svcinfo->name, tpstrerror(rval),
@@ -943,8 +927,8 @@ void forward_service(TPSVCINFO *svcinfo) {
       long flen = 0;
       if (tpimport(payload.data(), static_cast<long>(payload.size()), &fbuf,
                    &flen, 0) != -1) {
-        ::tpreturn(TPFAIL, static_cast<long>(rcode), fbuf,
-                   flen - fux::mem::headersize(), 0);
+        // the DER import reports the logical data length
+        ::tpreturn(TPFAIL, static_cast<long>(rcode), fbuf, flen, 0);
         return;
       }
       tpfree(fbuf);
@@ -965,8 +949,7 @@ void forward_service(TPSVCINFO *svcinfo) {
     ::tpreturn(TPFAIL, 0, svcinfo->data, 0, 0);
     return;
   }
-  ::tpreturn(TPSUCCESS, static_cast<long>(rcode), buf,
-             olen - fux::mem::headersize(), 0);
+  ::tpreturn(TPSUCCESS, static_cast<long>(rcode), buf, olen, 0);
 }
 
 bool split_nwaddr(const std::string &nwaddr, std::string &host, uint16_t &port) {

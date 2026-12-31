@@ -8,6 +8,8 @@ namespace fux::impexp {
 // the platform's FML32 allocation classes (1024 floor, 4-byte steps)
 long oracle_buflen(long n);
 
+// envelope field ids ride in src/envelope.h
+
 // export a tpalloc'd buffer in the platform DER wire format; narrow
 // follows the pinned 12.x/22.x long-field rules. Types the platform
 // does not export (X_COMMON, TPINIT, unknown) fail with TPESYSTEM

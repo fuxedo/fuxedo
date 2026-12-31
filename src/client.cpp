@@ -610,7 +610,8 @@ size_t client::dispatch_unsol(fux::ipc::msg &res) {
     return 0;
   }
   long olen = 0;
-  if (tpimport(res->data, res.size_data(), &buf, &olen, 0) == -1) {
+  if (fux::mem::import_raw(res->data, res.size_data(), &buf, &olen, 0) ==
+        -1) {
     userlog("tpchkunsol: cannot import unsolicited message: %s",
             tpstrerror(tperrno));
     tpfree(buf);
@@ -805,7 +806,8 @@ int client::tprecv(int cd, char **data, long *len, long flags, long *revent) {
       return -1;
     }
     long olen = 0;
-    if (tpimport(res->data, res.size_data(), data, &olen, 0) == -1) {
+    if (fux::mem::import_raw(res->data, res.size_data(), data, &olen, 0) ==
+        -1) {
       return -1;
     }
     if (len != nullptr) {

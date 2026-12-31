@@ -38,7 +38,7 @@
 #include "mib.h"
 #include "misc.h"
 #include "trx.h"
-#include "wire.h"
+#include "envelope.h"
 #include "servermain.h"
 #include "jsl.h"
 
@@ -133,13 +133,26 @@ bool on_verify_bridge(int fd, const std::string &fp, bool dialed) {
 }
 
 
-void handle_login(int fd, fux::link::frame &f) {
-  fux::wire::reader r(f.payload);
-  std::string cltname, usrname, grpname, passwd;
-  if (!r.str(cltname) || !r.str(usrname) || !r.str(grpname) || !r.str(passwd)) {
+bool unpack(int fd, const std::vector<char> &payload, fux::envl::message &m,
+            const char *what) {
+  if (!fux::envl::decode(payload.data(), payload.size(), m)) {
+    listener_log("malformed %s on fd %d, link dropped", what, fd);
     eng.cut(fd);
+    return false;
+  }
+  return true;
+}
+
+void handle_login(int fd, fux::link::frame &f) {
+  fux::envl::message lm;
+  if (!unpack(fd, f.payload, lm, "login")) {
     return;
   }
+  std::string cltname = lm.cltname;
+  std::string usrname = lm.usrname;
+  std::string grpname = lm.grpname;
+  std::string passwd = lm.passwd;
+  (void)lm;
   (void)usrname;
   (void)grpname;
   (void)passwd;  // SECURITY NONE: the identity is carried for later
@@ -155,8 +168,9 @@ void handle_login(int fd, fux::link::frame &f) {
     listener_log("client limit %zu reached, refusing %s", max_clients,
             cltname.c_str());
     std::vector<char> ack;
-    fux::wire::writer w(ack);
-    w.u32(static_cast<uint32_t>(TPELIMIT));
+    fux::envl::message am;
+    am.rval = TPELIMIT;
+    fux::envl::encode(am, ack);
     send_frame(fd, fux::link::login, std::move(ack));
     return;
   }
@@ -172,10 +186,10 @@ void handle_login(int fd, fux::link::frame &f) {
     return;
   }
   std::vector<char> ack;
-  fux::wire::writer w(ack);
-  w.u32(0);
-  w.u32(static_cast<uint32_t>(getmib().mach().scanunit_ms));
-  w.u32(getmib().mach().scanunit_ms_units != 0 ? 1 : 0);
+  fux::envl::message am;
+  am.scanunit = getmib().mach().scanunit_ms;
+  am.units = getmib().mach().scanunit_ms_units != 0 ? 1 : 0;
+  fux::envl::encode(am, ack);
   send_frame(fd, fux::link::login, std::move(ack));
   listener_log("client %s logged in on fd %d", cltname.c_str(), fd);
 }
@@ -188,30 +202,27 @@ void handle_request(int fd, fux::link::frame &f) {
   }
   auto &l = it->second;
 
-  fux::wire::reader r(f.payload);
-  std::string svc;
-  uint32_t cd, flags;
-  std::vector<char> payload;
-  if (!r.str(svc) || !r.u32(cd) || !r.u32(flags) || !r.bytes(payload)) {
+  fux::envl::message m;
+  if (!unpack(fd, f.payload, m, "request") || m.service.empty()) {
     eng.cut(fd);
     return;
   }
-  if (svc.empty()) {
-    eng.cut(fd);
-    return;
-  }
+  std::string svc = std::move(m.service);
+  const uint32_t cd = static_cast<uint32_t>(m.cd);
+  const long flags = m.flags;
+  std::vector<char> payload = std::move(m.payload);
 
   char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
                       static_cast<long>(payload.size()) + 1024);
   auto refuse = [&](long rval) {
-    std::vector<char> dummy = fux::link::dummy_export();
+    fux::envl::message rm;
+    rm.cd = cd;
+    rm.rval = rval;
+    rm.errdetail = tperrordetail(0);
+    rm.has_payload = true;
+    rm.payload = fux::link::dummy_export();
     std::vector<char> reply;
-    fux::wire::writer w(reply);
-    w.u32(cd);
-    w.u32(static_cast<uint32_t>(rval));
-    w.u64(0);
-    w.bytes(dummy.data(), dummy.size());
-    w.u32(static_cast<uint32_t>(tperrordetail(0)));
+    fux::envl::encode(rm, reply);
     send_frame(fd, fux::link::reply, std::move(reply));
   };
   if (buf == nullptr) {
@@ -226,12 +237,9 @@ void handle_request(int fd, fux::link::frame &f) {
     refuse(tperrno);
     return;
   }
-  ilen -= fux::mem::headersize();
 
-  // transactional requests carry the connection's transaction id after
-  // the payload; links that predate workstation transactions omit it
-  std::string gtrid;
-  r.str(gtrid);
+  // transactional requests carry the connection's transaction id
+  std::string gtrid = std::move(m.xid);
   bool intx = (flags & TPTRAN) != 0;
   if (intx && gtrid != l.tx) {
     // a client may only run the transaction it began on this connection
@@ -287,21 +295,21 @@ void handle_txctl(int fd, fux::link::frame &f) {
     return;
   }
   auto &l = it->second;
-  fux::wire::reader r(f.payload);
-  uint16_t op;
-  uint32_t timeout;
-  std::string xids;
-  if (!r.u16(op) || !r.u32(timeout) || !r.str(xids)) {
-    eng.cut(fd);
+  fux::envl::message m;
+  if (!unpack(fd, f.payload, m, "txctl")) {
     return;
   }
+  const uint16_t op = static_cast<uint16_t>(m.txop);
+  const uint32_t timeout = static_cast<uint32_t>(m.txtimeout);
+  std::string xids = std::move(m.xid);
   (void)timeout;
 
   auto ack = [&](uint32_t rval, const std::string &xid) {
+    fux::envl::message am;
+    am.rval = rval;
+    am.xid = xid;
     std::vector<char> payload;
-    fux::wire::writer w(payload);
-    w.u32(rval);
-    w.str(xid);
+    fux::envl::encode(am, payload);
     send_frame(fd, fux::link::txctl, std::move(payload));
   };
 
@@ -442,6 +450,10 @@ void drain_replies() {
 
       long rcode = tpurcode;
       std::vector<char> wire;
+      char tty[9] = {};
+      if (buf != nullptr) {
+        tptypes(buf, tty, nullptr);
+      }
       if (!fux::link::export_buffer(buf, len, wire)) {
         rval = TPESYSTEM;
         wire = fux::link::dummy_export();
@@ -449,12 +461,14 @@ void drain_replies() {
       tpfree(buf);
 
       std::vector<char> reply;
-      fux::wire::writer w(reply);
-      w.u32(wire_cd);
-      w.u32(static_cast<uint32_t>(rval));
-      w.u64(static_cast<uint64_t>(rcode));
-      w.bytes(wire.data(), wire.size());
-      w.u32(static_cast<uint32_t>(detail));
+      fux::envl::message rm;
+      rm.cd = wire_cd;
+      rm.rval = rval;
+      rm.rcode = rcode;
+      rm.errdetail = detail;
+      rm.has_payload = true;
+      rm.payload = std::move(wire);
+      fux::envl::encode(rm, reply);
       send_frame(fd, fux::link::reply, std::move(reply));
     }
   }

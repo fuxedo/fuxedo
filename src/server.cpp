@@ -413,7 +413,7 @@ struct server_thread {
     }
     if (static_cast<long>(m.size_data()) > fux::mem::headersize()) {
       long olen = 0;
-      if (tpimport(m->data, m.size_data(), data, &olen, 0) == -1) {
+      if (fux::mem::import_raw(m->data, m.size_data(), data, &olen, 0) == -1) {
         throw fux::xatmi_error();
       }
       if (len != nullptr) {

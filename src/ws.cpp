@@ -1,6 +1,7 @@
 // This file is part of Fuxedo
 // Copyright (C) 2017 Aivars Kalvans <aivars.kalvans@gmail.com>
 
+#include "envelope.h"
 #include "ws.h"
 
 #include <fcntl.h>
@@ -129,8 +130,8 @@ bool wsconn::send_frame(fux::link::frame_type type, std::vector<char> payload) {
   const char magic[4] = {'F', 'U', 'X', '1'};
   wire.insert(wire.end(), magic, magic + 4);
   wire.push_back(static_cast<char>(type));
-  fux::wire::writer len(wire);
-  len.u32(static_cast<uint32_t>(payload.size()));
+  uint32_t n = htonl(static_cast<uint32_t>(payload.size()));
+  wire.insert(wire.end(), reinterpret_cast<const char *>(&n), reinterpret_cast<const char *>(&n) + 4);
   wire.insert(wire.end(), payload.begin(), payload.end());
 
   size_t off = 0;
@@ -175,12 +176,9 @@ bool wsconn::recv_frame(fux::link::frame_type *type, std::vector<char> *payload,
     return false;
   }
   *type = static_cast<fux::link::frame_type>(static_cast<uint8_t>(buf[4]));
-  std::vector<char> lenbytes(buf.begin() + 5, buf.end());
-  fux::wire::reader r(lenbytes);
   uint32_t len = 0;
-  if (!r.u32(len)) {
-    return false;
-  }
+  memcpy(&len, buf.data() + 5, sizeof(len));
+  len = ntohl(len);
   payload->assign(len, '\0');
   off = 0;
   while (off < payload->size()) {
@@ -287,13 +285,14 @@ int wsconn::login(const char *cltname, const char *usrname, const char *grpname,
     sec_->pin_store(pin_name, fp);
   }
 
+  fux::envl::message lm;
+  lm.cltname = cltname != nullptr ? cltname : "";
+  lm.usrname = usrname != nullptr ? usrname : "";
+  lm.grpname = grpname != nullptr ? grpname : "";
+  lm.passwd = passwd != nullptr ? passwd : "";
   std::vector<char> payload;
-  fux::wire::writer w(payload);
-  w.str(cltname != nullptr ? cltname : "");
-  w.str(usrname != nullptr ? usrname : "");
-  w.str(grpname != nullptr ? grpname : "");
-  w.str(passwd != nullptr ? passwd : "");
-  if (!send_frame(fux::link::login, std::move(payload))) {
+  if (!fux::envl::encode(lm, payload) ||
+      !send_frame(fux::link::login, std::move(payload))) {
     return -1;
   }
   fux::link::frame_type type = fux::link::login;
@@ -301,22 +300,20 @@ int wsconn::login(const char *cltname, const char *usrname, const char *grpname,
   if (!recv_frame(&type, &reply, deadline) || type != fux::link::login) {
     return -1;
   }
-  uint32_t rval = 0;
-  fux::wire::reader r(reply);
-  if (!r.u32(rval)) {
+  fux::envl::message am;
+  if (!fux::envl::decode(reply.data(), reply.size(), am)) {
     TPERROR(TPESYSTEM, "bad login reply from WSL");
     return -1;
   }
-  if (rval != 0) {
-    TPERROR(static_cast<int>(rval), "WSL refused the login");
+  if (am.rval != 0) {
+    TPERROR(static_cast<int>(am.rval), "WSL refused the login");
     return -1;
   }
   // newer WSLs append the domain SCANUNIT; an older reply just ends
   // here and the seconds defaults stand
-  uint32_t scan_ms = 0, scan_units = 0;
-  if (r.u32(scan_ms) && r.u32(scan_units)) {
-    scanunit_ms_ = scan_ms;
-    scanunit_ms_units_ = scan_units != 0;
+  if (am.scanunit != 0) {
+    scanunit_ms_ = static_cast<uint32_t>(am.scanunit);
+    scanunit_ms_units_ = am.units != 0;
   }
   fux::atmi::reset_tperrno();
   return 0;
@@ -343,15 +340,16 @@ int wsconn::tpacall(const char *svc, char *data, long len, long flags) {
     return -1;
   }
 
+  fux::envl::message m;
+  m.service = svc != nullptr ? svc : "";
+  m.cd = cd;
+  m.flags = (flags & (TPNOTRAN | TPNOREPLY)) | (intx ? TPTRAN : 0);
+  m.has_payload = true;
+  m.payload = std::move(wire);
+  m.xid = intx ? tx_ : "";
   std::vector<char> payload;
-  fux::wire::writer w(payload);
-  w.str(svc != nullptr ? svc : "");
-  w.u32(cd);
-  w.u32(static_cast<uint32_t>((flags & (TPNOTRAN | TPNOREPLY)) |
-                                (intx ? TPTRAN : 0)));
-  w.bytes(wire.data(), wire.size());
-  w.str(intx ? tx_ : "");
-  if (!send_frame(fux::link::request, std::move(payload))) {
+  if (!fux::envl::encode(m, payload) ||
+      !send_frame(fux::link::request, std::move(payload))) {
     return -1;
   }
   fux::atmi::reset_tperrno();
@@ -363,12 +361,13 @@ int wsconn::tpacall(const char *svc, char *data, long len, long flags) {
 // from the ack (0 on success) with tperrno set on wire errors.
 int wsconn::tx_rpc(uint16_t op, const std::string &xid, unsigned long timeout,
                    std::string *reply_xid) {
+  fux::envl::message m;
+  m.txop = op;
+  m.txtimeout = static_cast<long>(timeout);
+  m.xid = xid;
   std::vector<char> payload;
-  fux::wire::writer w(payload);
-  w.u16(op);
-  w.u32(static_cast<uint32_t>(timeout));
-  w.str(xid);
-  if (!send_frame(fux::link::txctl, std::move(payload))) {
+  if (!fux::envl::encode(m, payload) ||
+      !send_frame(fux::link::txctl, std::move(payload))) {
     return -1;
   }
   long deadline = next_blocktime();
@@ -379,30 +378,28 @@ int wsconn::tx_rpc(uint16_t op, const std::string &xid, unsigned long timeout,
       return -1;
     }
     if (type == fux::link::txctl) {
-      fux::wire::reader r(reply);
-      uint32_t rval = 0;
-      if (!r.u32(rval)) {
+      fux::envl::message am;
+      if (!fux::envl::decode(reply.data(), reply.size(), am)) {
         TPERROR(TPESYSTEM, "bad transaction reply from WSL");
         return -1;
       }
       if (reply_xid != nullptr) {
-        r.str(*reply_xid);
+        *reply_xid = std::move(am.xid);
       }
-      return static_cast<int>(rval);
+      return static_cast<int>(am.rval);
     }
     if (type == fux::link::reply) {
       // a late service reply: keep it for tpgetrply unless the call was
       // abandoned, in which case drop it with the same warning the
       // native path logs
-      fux::wire::reader r(reply);
-      uint32_t rcvd = 0;
-      if (r.u32(rcvd)) {
-        if (stale_.count(rcvd) != 0) {
+      fux::envl::message rm;
+      if (fux::envl::decode(reply.data(), reply.size(), rm)) {
+        if (stale_.count(static_cast<uint32_t>(rm.cd)) != 0) {
           userlog("discarding late reply for call descriptor %d",
-                  static_cast<int>(rcvd));
-          stale_.erase(rcvd);
+                  static_cast<int>(rm.cd));
+          stale_.erase(static_cast<uint32_t>(rm.cd));
         } else {
-          buffered_[rcvd] = std::move(reply);
+          buffered_[static_cast<uint32_t>(rm.cd)] = std::move(reply);
         }
       }
       continue;
@@ -510,40 +507,36 @@ int wsconn::tpgetrply(int *cd, char **data, long *len, long flags) {
       }
       std::vector<char> reply = std::move(it->second);
       buffered_.erase(it);
-      fux::wire::reader r(reply);
-      uint32_t rcvd, rval;
-      uint64_t rcode;
-      uint32_t detail = 0;
-      std::vector<char> payload;
-      if (!r.u32(rcvd) || !r.u32(rval) || !r.u64(rcode) || !r.bytes(payload)) {
+      fux::envl::message rm;
+      if (!fux::envl::decode(reply.data(), reply.size(), rm)) {
         TPERROR(TPESYSTEM, "bad reply from WSL");
         return -1;
       }
-      r.u32(detail);
-      *cd = static_cast<int>(rcvd);
-      tpurcode = static_cast<long>(rcode);
-      long ilen = static_cast<long>(payload.size()) - fux::mem::headersize();
-      if (len != nullptr) {
-        *len = ilen;
-      }
+      const long rval = rm.rval;
+      std::vector<char> payload = std::move(rm.payload);
+      tpurcode = rm.rcode;
+      const long detail = rm.errdetail;
+      long ilen = 0;
       if (rval == TPMINVAL) {
         if (!payload.empty() &&
             tpimport(payload.data(), static_cast<long>(payload.size()), data,
                      &ilen, 0) == -1) {
           return -1;
         }
+        if (len != nullptr) {
+          *len = ilen;
+        }
         fux::atmi::reset_tperrno();
         return 0;
       }
       if (!payload.empty()) {
-        long imported = 0;
         if (tpimport(payload.data(), static_cast<long>(payload.size()), data,
-                     &imported, 0) != -1 && len != nullptr) {
-          *len = imported;
+                     &ilen, 0) != -1 && len != nullptr) {
+          *len = ilen;
         }
       }
-      TPERROR(static_cast<int>(rval), "Service failed with %d", rval);
-      fux::atmi::set_tperrordetail(detail);
+      TPERROR(static_cast<int>(rval), "Service failed with %ld", rval);
+      fux::atmi::set_tperrordetail(static_cast<int>(detail));
       return -1;
     }
 
@@ -563,13 +556,12 @@ int wsconn::tpgetrply(int *cd, char **data, long *len, long flags) {
       }
       return -1;
     }
-    fux::wire::reader r(reply);
-    uint32_t rcvd = 0;
-    if (!r.u32(rcvd)) {
+    fux::envl::message rm;
+    if (!fux::envl::decode(reply.data(), reply.size(), rm)) {
       TPERROR(TPESYSTEM, "bad reply from WSL");
       return -1;
     }
-    buffered_[rcvd] = std::move(reply);
+    buffered_[static_cast<uint32_t>(rm.cd)] = std::move(reply);
   }
 }
 

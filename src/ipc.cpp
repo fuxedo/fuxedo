@@ -416,7 +416,9 @@ void msg::set_data(char *data, long len) {
 }
 
 void msg::get_data(char **data) {
-  if (tpimport((*this)->data, size_data(), data, 0, 0) == -1) {
+  // the queue image is the private raw format tpexport_raw writes; the
+  // public tpimport speaks the platform wire format instead
+  if (fux::mem::import_raw((*this)->data, size_data(), data, 0, 0) == -1) {
     throw std::runtime_error("tpimport failed");
   }
 }

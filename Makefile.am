@@ -95,6 +95,7 @@ fuxedo_sources = \
 	src/expr.cpp \
 	src/fml16.cpp \
 	src/impexp.cpp \
+	src/envelope.cpp \
 	src/fml32.cpp \
 	src/fux.cpp \
 	src/fv16.cpp \
@@ -720,7 +721,11 @@ tests/compat/testdata/tpexport/carray-bytes.bin.121.hex \
 	tests/compat/testdata/tpexport/x_octet-bytes.bin.121.hex \
 	tests/compat/testdata/tpexport/x_octet-bytes.str.121.hex \
 	tests/compat/testdata/tpexport/xml-doc.bin.121.hex \
-	tests/compat/testdata/tpexport/xml-doc.str.121.hex
+	tests/compat/testdata/tpexport/xml-doc.str.121.hex \
+	tests/compat/testdata/tpexport/carray-big.bin.121.hex \
+	tests/compat/testdata/tpexport/carray-big.str.121.hex \
+	tests/compat/testdata/tpexport/string-big.bin.121.hex \
+	tests/compat/testdata/tpexport/string-big.str.121.hex
 
 EXTRA_DIST += $(JOLT_DIST_FILES)
 

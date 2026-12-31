@@ -480,6 +480,29 @@ static std::vector<sample> &samples() {
 
   // X_OCTET exports like CARRAY (anonymous OCTET STRING under the
   // pkcs7-data OID) and imports back as CARRAY, pinned on 12.2.2
+  // sizes past the 64K DER length boundary: the length words switch to
+  // the 3-byte form (pinned after the workstation stress caught a
+  // truncating 2-byte encoder)
+  s.push_back({"carray-big", "CARRAY",
+               [] {
+                 char *b = tpalloc((char *)"CARRAY", nullptr, 70000);
+                 for (int i = 0; i < 70000; i++) {
+                   b[i] = static_cast<char>(i * 31 % 251);
+                 }
+                 return b;
+               },
+               same_carray, 70000});
+  s.push_back({"string-big", "STRING",
+               [] {
+                 char *b = tpalloc((char *)"STRING", nullptr, 70000);
+                 for (int i = 0; i < 69999; i++) {
+                   b[i] = static_cast<char>('a' + i % 26);
+                 }
+                 b[69999] = 0;
+                 return b;
+               },
+               same_mem});
+
   s.push_back({"x_octet-bytes", "X_OCTET",
                [] {
                  char *b = tpalloc((char *)"X_OCTET", nullptr, 16);

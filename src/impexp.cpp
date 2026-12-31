@@ -42,6 +42,20 @@ static tpmem *memhdr(char *ptr) {
   return reinterpret_cast<tpmem *>(ptr) - 1;
 }
 
+// a caller-supplied target becomes the wire type: the content is
+// replaced wholesale, and callers (tuxedo-python preallocates FML32,
+// the gateways CARRAY) rely on the platform's replace-the-buffer
+// semantics the raw image used to give them
+void retarget(char *buf, const char *type, const char *subtype) {
+  auto *mem = memhdr(buf);
+  memset(mem->type, 0, sizeof(mem->type));
+  strncat(mem->type, type, sizeof(mem->type) - 1);
+  memset(mem->subtype, 0, sizeof(mem->subtype));
+  if (subtype != nullptr) {
+    strncat(mem->subtype, subtype, sizeof(mem->subtype) - 1);
+  }
+}
+
 long oracle_buflen(long n) {
   if (n <= 1024) {
     return 1024;
@@ -61,8 +75,19 @@ void put_len(std::string &o, size_t n) {
   } else if (n <= 0xff) {
     o += static_cast<char>(0x81);
     o += static_cast<char>(n);
-  } else {
+  } else if (n <= 0xffff) {
     o += static_cast<char>(0x82);
+    o += static_cast<char>(n >> 8);
+    o += static_cast<char>(n);
+  } else if (n <= 0xffffff) {
+    o += static_cast<char>(0x83);
+    o += static_cast<char>(n >> 16);
+    o += static_cast<char>(n >> 8);
+    o += static_cast<char>(n);
+  } else {
+    o += static_cast<char>(0x84);
+    o += static_cast<char>(n >> 24);
+    o += static_cast<char>(n >> 16);
     o += static_cast<char>(n >> 8);
     o += static_cast<char>(n);
   }
@@ -1021,6 +1046,7 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
       }
     }
     memcpy(memhdr(*obuf)->data, payload.data(), payload.size());
+    retarget(*obuf, "CARRAY", nullptr);
     if (olen != nullptr) {
       *olen = static_cast<long>(payload.size());
     }
@@ -1079,6 +1105,8 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     }
     if (*obuf == nullptr) {
       *obuf = buf;
+    } else {
+      retarget(*obuf, "FML32", nullptr);
     }
     if (olen != nullptr) {
       *olen = static_cast<long>(payload.size());
@@ -1094,6 +1122,8 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     }
     if (*obuf == nullptr) {
       *obuf = buf;
+    } else {
+      retarget(*obuf, "FML", nullptr);
     }
     if (olen != nullptr) {
       *olen = static_cast<long>(payload.size());
@@ -1131,6 +1161,7 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     }
     memcpy(memhdr(*obuf)->data, payload.data() + 4, copy);
     memhdr(*obuf)->data[copy] = '\0';
+    retarget(*obuf, "STRING", nullptr);
     if (olen != nullptr) {
       *olen = static_cast<long>(copy);
     }
@@ -1148,6 +1179,9 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     }
     if (!view_from_wire(payload, *v, is16, narrow, is221, obuf)) {
       return -1;
+    }
+    if (*obuf != nullptr) {
+      retarget(*obuf, type.c_str(), v->name.c_str());
     }
     if (olen != nullptr) {
       *olen = static_cast<long>(payload.size());
@@ -1170,6 +1204,7 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     }
     memcpy(memhdr(*obuf)->data, payload.data(), payload.size());
     memhdr(*obuf)->data[payload.size()] = '\0';
+    retarget(*obuf, "XML", nullptr);
     if (olen != nullptr) {
       *olen = static_cast<long>(payload.size());
     }

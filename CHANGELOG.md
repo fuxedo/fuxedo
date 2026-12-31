@@ -56,6 +56,20 @@ All notable changes to Fuxedo are documented here. The format follows
   fuxedo, and makes GWTDOMAIN/WSL buffer transfer platform-readable;
   fuxedo's own /Q and IPC persistence keep their full-64-bit-long
   private format via the internal tpexport_raw/import_raw pair
+- the DER encoder writes length words past 64K properly: the old
+  2-byte form silently truncated anything larger (the workstation
+  stress test caught it with a 2 MB payload); goldens for 70000-byte
+  STRING/CARRAY payloads now pin the 3-byte form
+- GWTDOMAIN and WSL link frames are one FML32 envelope now: every
+  frame parameter (service, corrid, rval, rcode, errdetail, flags,
+  transaction op/xid, login identity, advertised services) is an
+  envelope field and the user buffer rides as its exported platform
+  image in a carray field, so the whole protocol speaks the single
+  serializer tpimport/tpexport dogfoods, big-endian by construction,
+  64-bit longs on, frames inspectable with ud32/Fprint32. The
+  hand-rolled per-frame encoders (fux::wire over the link payloads)
+  are gone; the link header keeps only magic/type/length transport
+  framing
 - a BBL restart (MAXGEN/RESTART respawn) re-execs the server with its
   full command line, CLOPT application arguments included - the
   respawn used to hand the server a bare "-A", which is how the

@@ -340,9 +340,10 @@ void EVT(TPSVCINFO *svcinfo) {
       char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
                           static_cast<long>(wire.size()) + 64);
       long olen = 0;
+      // f_data rides the private raw image the event server stashed
       if (!wire.empty() &&
-          tpimport(&wire[0], static_cast<long>(wire.size()), &buf, &olen,
-                   0) == -1) {
+          fux::mem::import_raw(&wire[0], static_cast<long>(wire.size()), &buf,
+                               &olen, 0) == -1) {
         TPERROR(TPEINVAL, "cannot import posted data");
         fail = true;
       } else {
