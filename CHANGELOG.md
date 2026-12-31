@@ -3,6 +3,17 @@
 All notable changes to Fuxedo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- tools/name-check.sh scans staged changes, untracked files, and the
+  commit message against the private customer-name blocklist, and the
+  pre-commit/commit-msg hooks now run it, so new content stays
+  name-free by construction (history predating the rule is unchanged)
+- customer service names genericized in code comments and the compat
+  scorecard wording; the historical changelog entries stay as the
+  deliberate record
+
 ## [1.0.24] - 2026-12-31
 
 ### Changed

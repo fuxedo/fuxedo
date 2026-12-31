@@ -85,7 +85,7 @@ static void respawn(server &srv, const std::string &path) {
   // the platform re-execs a restarted server with its full command
   // line; a bare -A here made respawns parse application arguments
   // (database connect strings) as "-A" (pinned on the customer
-  // container: REPLORG/NETSW/MEDIA_WAREHOUSE restart loops)
+  // container's restart loops)
   auto clopt = split_clopt(srv.clopt);
   std::vector<const char *> argv = {srv.servername, "-g", grpno.c_str(),
                                     "-i", srvid.c_str()};
