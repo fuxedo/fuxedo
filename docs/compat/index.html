@@ -159,6 +159,19 @@ those few commands swapped; the surface is listed on the
 tuxmon, and ad-hoc pollers written for the platform keep working;
 tpadmcall and .TMIB answer the same queries.</td></tr>
 
+<tr><td>Admin API (.TMIB, tpadmcall)</td><td class="carry">unchanged</td>
+<td>The management plane tooling drives, not just reads: provisioning
+code that builds a TUXCONFIG from nothing through offline tpadmcall
+runs unmodified (the file is read and written through the same calls,
+including tmunloadcf round-trips), and runtime administration goes
+through the .TMIB service with the platform's contracts - the
+administrator client name SETs require, GET/GETNEXT and the filter
+keys (service name included), the pending-shutdown answers for wedged
+servers, the restart-loop and provider-walk semantics. A production
+card-processing estate administers its domains through these calls
+unchanged, with its pytest suite running against it. The pins ride
+the public suite on fuxedo and on 12.2.2/22.1.</td></tr>
+
 <tr><td>SALT / web services</td><td class="carry">unchanged configs</td>
 <td>wsloadcf reads SALTDEPLOY XML and GWWS serves REST/JSON in both
 directions. Gap: SOAP bindings and HTTPS endpoints are the next
@@ -207,7 +220,17 @@ restart wrappers keep working.</p>
 psc layouts, the count lines, changetrace output and its catalog
 codes, the Q_CAT diagnostics queue tooling parses, the administrator
 client name .TMIB SETs require: all pinned, so MIB pollers and shell
-scripts read fuxedo exactly the way they read the platform.</p>
+scripts read fuxedo exactly the way they read the platform. Underneath
+the commands sits the API those commands and third-party tools
+actually call, and it matches too: offline tpadmcall provisions a
+TUXCONFIG from an empty file (the create-from-scratch flow
+provisioning systems use), the .TMIB service applies runtime changes
+with the platform's pending-shutdown, wedged-server, and restart
+semantics, and filter keys (down to the service name on T_SVCGRP)
+narrow answers the same way. The proof is an estate, not a demo: a
+production card-processing deployment with thousand-server configs,
+queue groups, and MSSQ sets administers its domains and runs its test
+suite against fuxedo through the unchanged calls.</p>
 
 <p><strong>Formats are the platform's.</strong> tpexport and tpimport
 speak the platform's portable wire format: FML32 (every field type,

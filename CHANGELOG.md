@@ -6,6 +6,11 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- docs/compat scorecard gains an Admin API (.TMIB, tpadmcall) row and
+  the below-the-API section now leads the admin-plane paragraph with
+  the management API evidence: offline tpadmcall provisioning, the
+  .TMIB runtime contracts, and the production card-processing estate
+  administering its domains through the unchanged calls
 - pytests/test_mib_filters.py gains test_svcgrp_servicename_filter, a
   direct pin (on fuxedo and Oracle 12.2.2) that T_SVCGRP GET honors
   the TA_SERVICENAME filter - the fix came from the container (an
