@@ -34,6 +34,16 @@ All notable changes to Fuxedo are documented here. The format follows
   generation-specific behavior without build-time flags
 
 ### Fixed
+- the FML16 layer answers the classic presence/delete contracts the
+  32-bit layer already pinned: Fget with a NULL value and NULL length
+  is a presence check (1 when the field occurrence exists, -1/FNOTPRES
+  otherwise; it used to answer FNOSPACE), and Fchg with a NULL value
+  deletes the occurrence (1 on success, -1/FNOTPRES when absent; it
+  used to answer FEINVAL and delete nothing). A customer's
+  FinalizeOfeFee broke exactly there: its presence probe returned -1
+  on fuxedo while the field was present, so it posted a marker field
+  the platform never posts; pinned against Oracle 12.2.2 in
+  tests/compat/hardening.cpp's new FML16 block
 - runtime MIB SETs (.TMIB T_SERVER, T_APPQMSG delete) decide admin by
   the caller's own accesser slot: the request carries the caller's
   tpinit context (msgmem.caller_slot through svcinfo cltid), and the

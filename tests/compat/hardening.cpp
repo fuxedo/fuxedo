@@ -9,6 +9,7 @@
 
 #include <catch.hpp>
 
+#include <fml.h>
 #include <fml32.h>
 #include <tpadm.h>
 #include <xatmi.h>
@@ -85,6 +86,25 @@ TEST_CASE("FML32 argument validation", "[hardening]") {
   auto *fresh = mkfbfr();
   REQUIRE(Fget32(fresh, NAME, 0, nullptr, nullptr) == -1);
   Ffree32(fresh);
+
+  // the FML16 layer answers the same contracts (pinned on Oracle
+  // 12.2.2; a customer's FinalizeOfeFee broke because the 16-bit
+  // Fget presence probe returned -1/FNOSPACE there while the field
+  // was present, driving a post-the-marker branch)
+  {
+    auto id = Fmkfldid(FLD_STRING, 150);
+    auto *f16 = static_cast<FBFR *>(Falloc(10, 200));
+    REQUIRE(Fadd(f16, id, DECONST("v"), 0) == 1);
+    REQUIRE(Fget(f16, id, 0, nullptr, nullptr) == 1);
+    REQUIRE(Fget(f16, Fmkfldid(FLD_STRING, 151), 0, nullptr, nullptr) ==
+            -1);
+    // Fchg with a NULL value deletes the occurrence: 1 on success,
+    // -1/FNOTPRES when absent
+    REQUIRE(Fchg(f16, id, 0, nullptr, 0) == 1);
+    REQUIRE(Foccur(f16, id) == 0);
+    REQUIRE(Fchg(f16, id, 0, nullptr, 0) == -1);
+    Ffree(f16);
+  }
 
   // Fchg32 with a null value deletes the occurrence and reports the
   // delete result (1 on success, pinned against Oracle 12.2)

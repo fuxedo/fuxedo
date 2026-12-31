@@ -338,6 +338,12 @@ long Fchksum(FBFR *fb) {
 }
 
 int Fchg(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN len) {
+  if (value == nullptr) {
+    // pinned on Oracle 12.2.2: a NULL value turns Fchg into a delete of
+    // the occurrence - 1 on success, -1/FNOTPRES when the occurrence is
+    // absent; the length is ignored (classic code deletes this way)
+    return Fdel(fb, fieldid, occ);
+  }
   return put(fb, fieldid, occ, value, len, false);
 }
 
@@ -398,6 +404,13 @@ int Fget(FBFR *fb, FLDID fieldid, FLDOCC occ, char *value, FLDLEN *len) {
   auto *v = Ffind(fb, fieldid, occ, &vlen);
   if (v == nullptr) {
     return -1;
+  }
+  // pinned on Oracle 12.2.2: a NULL value with a NULL length is the
+  // presence-check form and answers 1 for a present field (classic
+  // code such as bankapp relies on it); a NULL value with a real
+  // length stays an error
+  if (value == nullptr && len == nullptr) {
+    return 1;
   }
   if (value == nullptr) {
     F16ERROR(FNOSPACE, "value buffer too small");
