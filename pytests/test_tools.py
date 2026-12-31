@@ -8,7 +8,7 @@ import os
 import socket
 import shutil
 
-from fuxtest import is_fuxedo, main, run, scratch
+from fuxtest import is_221, is_fuxedo, main, run, scratch
 
 
 def test_mkfldhdr32_generates_header():
@@ -105,6 +105,11 @@ def test_tmipcrm_accepts_positional_tuxconfig_and_n():
     if not is_fuxedo():
         # 22.1 tmipcrm refuses to run without a booted bulletin board
         print("skipping tmipcrm positional test on non-fuxedo install")
+        return
+    if is_221():
+        # 22.x tmipcrm refuses to run without an attached bulletin board
+        # even for -n, so a never-booted config has no report to show
+        print("skipping tmipcrm positional test on a 22.x build")
         return
     with scratch("tmipcrm-pos") as dir:
         ubb = dir / "ubbconfig"

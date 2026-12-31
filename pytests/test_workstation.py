@@ -81,11 +81,16 @@ assert out.rcode == 7, out.rcode
 out = t.tpcall("PING", b"again")
 assert out.data == b"PONG", out.data
 
-# a client-side encode failure (>32-bit long over the 32-bit wire)
-# must not desync the connection's reply descriptors
+# a client-side encode of a >32-bit long must not desync the
+# connection's reply descriptors; the 12.x wire is 32-bit signed, so
+# the encode fails TPESYSTEM, while the 22.x zero-extended wire carries
+# the value and the call succeeds - accept either and pin the follow-up
+# correlation either way
 try:
-    t.tpcall("ECHOF", {"TA_SRVID": 0x123456789})
-    raise AssertionError("a >32-bit long must fail the WS export")
+    out = t.tpcall("ECHOF", {"TA_SRVID": 0x123456789})
+    # the 22.x wire carries longs zero-extended at 32 bits: the value
+    # truncates rather than failing the encode
+    assert out.data["TA_SRVID"] == [0x23456789], out.data
 except t.XatmiException as e:
     assert e.code == t.TPESYSTEM, e.code
 out = t.tpcall("ECHOF", {"TA_SRVID": 42})

@@ -43,6 +43,7 @@ RT_UBB = """*RESOURCES
 IPCKEY {ipckey}
 MASTER rtapp
 MODEL SHM
+SECURITY NONE
 
 *MACHINES
 "{host}" LMID=rtapp APPDIR="{dir}" TUXCONFIG="{dir}/tuxconfig" TUXDIR="{tuxdir}" TLOGDEVICE="{dir}/TLOG"
@@ -149,6 +150,7 @@ DM_UBB = """*RESOURCES
 IPCKEY {ipckey}
 MASTER dmrt
 MODEL SHM
+SECURITY NONE
 
 *MACHINES
 "{host}" LMID=dmrt APPDIR="{dir}" TUXCONFIG="{dir}/tuxconfig" TUXDIR="{tuxdir}"

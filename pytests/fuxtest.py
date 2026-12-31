@@ -34,6 +34,27 @@ def is_fuxedo(tuxdir=None):
                ("libfuxedo.so", "libfuxedo.so.0", "libfuxedo.dylib"))
 
 
+def is_221():
+    """True when the installation emulates the 22.x generation: the 22.x
+    loader refuses a RESOURCES section without SECURITY (CMDTUX_CAT:8422)
+    where the 12.x generation defaults it. The probe is a syntax-check
+    load of a throwaway config, so it works against fuxedo builds of
+    either generation and against Oracle installations."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        ubb = pathlib.Path(tmp) / "ubbconfig"
+        ubb.write_text("*RESOURCES\nIPCKEY 99999\nMASTER probe\nMODEL SHM\n\n"
+                       "*MACHINES\n\"probe\" LMID=probe\n")
+        proc = subprocess.run(
+            [str(pathlib.Path(os.environ["TUXDIR"]) / "bin" / "tmloadcf"),
+             "-n", str(ubb)],
+            env={"PATH": os.environ.get("PATH", ""),
+                 "TUXCONFIG": str(pathlib.Path(tmp) / "tuxconfig")},
+            capture_output=True, text=True)
+    return "8422" in proc.stderr
+
+
 class scratch:
     """Per-test scratch directory, with domain cleanup before removal."""
 

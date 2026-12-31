@@ -201,17 +201,24 @@ struct server_main {
       // 22.x restricts tpadvertise() to names declared with buildserver -s:
       // an exact table match or an extension of a "."-admin entry. A binary
       // with an empty dispatch table is a platform server and is
-      // unrestricted.
-      auto *rec = tmsvrargs->tmdsptchtbl;
-      bool allowed = rec->svcname == nullptr;
-      for (; !allowed && rec->svcname != nullptr; rec++) {
+      // unrestricted. Empty names are marker entries (the python bindings
+      // declare their trampoline as {""}), not declarations: skip them, and
+      // a table with nothing else is unrestricted the same way.
+      auto *rec = tmsvrargs != nullptr ? tmsvrargs->tmdsptchtbl : nullptr;
+      bool any_declared = false;
+      bool allowed = rec == nullptr || rec->svcname == nullptr;
+      for (; !allowed && rec != nullptr && rec->svcname != nullptr; rec++) {
+        if (rec->svcname[0] == '\0') {
+          continue;
+        }
+        any_declared = true;
         auto len = strlen(rec->svcname);
         if (strcmp(rec->svcname, svcname) == 0 ||
             (rec->svcname[0] == '.' && strncmp(rec->svcname, svcname, len) == 0)) {
           allowed = true;
         }
       }
-      if (!allowed) {
+      if (!allowed && any_declared) {
         TPERROR(TPEINVAL, "%s was not declared with buildserver -s", svcname);
         return -1;
       }
@@ -693,6 +700,7 @@ static void execute(server_thread *tp) {
               static_cast<long>(fux::mem::headersize()));
   tpsvcinfo.cd = tp->req->cd;
   tpsvcinfo.cltid.clientdata[0] = tp->req->caller;
+  tpsvcinfo.cltid.clientdata[1] = tp->req->caller_slot;
 
   if (tp->req->flags & TPTRAN) {
     fux::tx_join(tp->req->gttid);

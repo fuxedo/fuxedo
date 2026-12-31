@@ -28,6 +28,10 @@ struct domain {
   std::string notify;
   std::string sanityscan;
   uint16_t maxgtt = 0;
+  // SECURITY level; carried through so an unload/reload round trip
+  // answers the 22.x loader's SECURITY requirement. Empty when the
+  // source config omitted the key (loadable on 12.x, refused on 22.x)
+  std::string security;
   // SVCTIMEOUT default (seconds) for services that do not set their
   // own in *SERVICES; 0 = no timeout, like the platform
   long svctimeout = 0;

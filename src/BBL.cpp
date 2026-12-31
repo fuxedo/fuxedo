@@ -363,8 +363,8 @@ extern "C" void TMIB(TPSVCINFO *svcinfo) {
 
   // MIB failures fail the call; the reply carries TA_ERROR/TA_STATUS
   if (fux::tpadmcall_service(rq.ptr(), rs.ptrptr(), 0,
-                             static_cast<pid_t>(svcinfo->cltid.clientdata[0])) ==
-      -1) {
+                             static_cast<pid_t>(svcinfo->cltid.clientdata[0]),
+                             svcinfo->cltid.clientdata[1]) == -1) {
     fux::tpreturn(TPFAIL, 0, rs);
   }
 

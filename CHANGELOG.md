@@ -13,6 +13,52 @@ All notable changes to Fuxedo are documented here. The format follows
 - customer service names genericized in code comments and the compat
   scorecard wording; the historical changelog entries stay as the
   deliberate record
+- pytests/test_admin_context.py pins that the .TMIB admin gate reads
+  the calling tpinit context's cltname, not the pid's first accesser
+  slot: a process holding both a monitoring identity and "tpsysadm"
+  (the shape of the customer's tooling) gets the admin SET through
+  from the tpsysadm context and a permission violation (TA_ERROR=-5
+  plus the administrator status) from the other, whichever joined
+  first; the file fails on the old pid-scan lookup, where the
+  customer saw "SET requires an administrator client" on queue-server
+  stops and a phantom "Duplicate server" on the next boot
+- pytests/test_buffers.py gains an Ffprint32 canonical-text
+  before/after equality over an export/import cycle, multi-occurrences
+  included: dict-equality round trips cannot see a field-order change,
+  and a customer's whole-buffer text comparison can
+- fuxtest.is_221() probes the emulated generation through the 22.x
+  loader's SECURITY refusal (CMDTUX_CAT:8422), so tests can scope
+  generation-specific behavior without build-time flags
+
+### Fixed
+- runtime MIB SETs (.TMIB T_SERVER, T_APPQMSG delete) decide admin by
+  the caller's own accesser slot: the request carries the caller's
+  tpinit context (msgmem.caller_slot through svcinfo cltid), and the
+  check falls back to the pid scan only for slot-less originators
+- the 22.x tpadvertise restriction skips empty dispatch-table names:
+  the python bindings declare their trampoline as {""}, which is a
+  marker, not a declaration, so marker-only tables are unrestricted
+  the same way an empty table is; python servers boot under a 22.x
+  build again (the failure surfaced as CMDTUX_CAT:1685 init failures
+  because an exception crossing libfuxedo frames aborted the process)
+- Linux links libfuxedo against the shared C++ runtime: the embedded
+  libstdc++/libgcc_eh carried a private unwinder copy whose frame
+  personalities crashed (_Unwind_SetGR) whenever a foreign unwinder
+  (a Python extension, another gcc) initiated an exception crossing
+  libfuxedo frames; the static runtime stays on the embedded-runtime
+  platforms, and the libtool postdeps strip now only runs for them
+- tmunloadcf emits the SECURITY level it loaded, so an
+  unload/reload round trip answers the 22.x loader's SECURITY
+  requirement instead of dying with CMDTUX_CAT:8422
+- pytests/test_qconditions.py writes poisonsvr.py before the domain
+  boot: 12.x tmboot tolerated the missing file (exit 0 with a 1685
+  row) but 22.x exits 1, which failed the domain for every test
+- pytests/test_scripted_app.py detects the long-wire generation
+  behaviorally (12.x wraps 2147483648 to -2147483648, 22.x
+  zero-extends) so the FIELD_LONG expectation holds on both fuxedo
+  builds and both Oracle generations
+- pytests/test_tmloadcf.py and test_tools.py carry SECURITY NONE /
+  skip 12.x-shaped assertions under the 22.x loader and tmipcrm pins
 
 ## [1.0.24] - 2026-12-31
 

@@ -277,6 +277,15 @@ AS_CASE([$fux_cv_ts_filesystem], [*lstdc++fs*],
 # on the shared runtime (the -pthread link selects the threaded
 # variant) instead.
 AS_CASE([$host_os], [aix*], [static_cxx_ok=no])
+# Linux: never embed the C++ runtime. The embedded libgcc_eh drags a
+# private unwinder copy into libfuxedo whose frame personalities crash
+# the moment a foreign unwinder (a Python extension, a clang-built
+# binary, another gcc) initiates an exception crossing libfuxedo
+# frames - observed as _Unwind_SetGR aborts killing python servers at
+# their first failed ATMI call. The shared runtime keeps one unwinder
+# in the process; C clients pick libstdc++ up from the libtool
+# postdeps like every other C++ library consumer.
+AS_CASE([$host_os], [linux*], [static_cxx_ok=no])
 for lib in libstdc++.a libgcc_eh.a libgcc.a; do
   # CXXFLAGS carries the arch selection (-m64); without it
   # -print-file-name answers with the default multilib member
@@ -378,16 +387,21 @@ AS_CASE([$host_os], [aix*],
      LIBS="$LIBS $fux_pthr_stdcxx"])])
 # libtool appends its own dynamic -lstdc++/-lgcc_s after our static
 # archives and reorders any flag meant to stop it; strip the two from
-# its postdeps instead so the embedded runtime stays the only one
+# its postdeps instead so the embedded runtime stays the only one.
+# Only embedded-runtime builds strip: shared-runtime builds (Linux)
+# want the postdeps to pull libstdc++ in for C consumers.
 AC_CONFIG_COMMANDS([libtool-postdeps], [
   # static AIX tools link through libtool and need its -lstdc++ postdeps;
-  # elsewhere the embedded runtime replaces them
-  AS_CASE([$host_os], [aix*], [:], [
-    # AIX sed has no -i: edit via a temp file
-    sed -e '/BEGIN LIBTOOL TAG CONFIG: CXX/,/END LIBTOOL TAG CONFIG: CXX/{
-      /^postdeps=/s/ *-lstdc++//g
-      /^postdeps=/s/ *-lgcc_s//g
-    }' libtool > libtool.tmp && mv libtool.tmp libtool
+  # shared-runtime builds need them too; only an embedded-runtime
+  # non-AIX build strips
+  AS_IF([test "x$static_cxx_ok" = xyes], [
+    AS_CASE([$host_os], [aix*], [:], [
+      # AIX sed has no -i: edit via a temp file
+      sed -e '/BEGIN LIBTOOL TAG CONFIG: CXX/,/END LIBTOOL TAG CONFIG: CXX/{
+        /^postdeps=/s/ *-lstdc++//g
+        /^postdeps=/s/ *-lgcc_s//g
+      }' libtool > libtool.tmp && mv libtool.tmp libtool
+    ])
   ])
 ])
 

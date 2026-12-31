@@ -90,6 +90,7 @@ tables build(const ubbconfig &ubb) {
                             "MAXQUEUES", 1, 8192, default_queues);
   t.dom.notify = param(ubb.resources, "NOTIFY");
   t.dom.sanityscan = param(ubb.resources, "SANITYSCAN");
+  t.dom.security = param(ubb.resources, "SECURITY");
   t.dom.maxgtt = static_cast<uint16_t>(
       to_long(param(ubb.resources, "MAXGTT"), "MAXGTT", 0, 32768, 0));
   t.dom.svctimeout = to_long(param(ubb.resources, "SVCTIMEOUT"),
@@ -261,6 +262,9 @@ std::string emit(const tables &t) {
   }
   if (!t.dom.sanityscan.empty()) {
     out += reskey("SANITYSCAN") + t.dom.sanityscan + "\n";
+  }
+  if (!t.dom.security.empty()) {
+    out += reskey("SECURITY") + t.dom.security + "\n";
   }
   if (t.dom.svctimeout != 0) {
     out += reskey("SVCTIMEOUT") + std::to_string(t.dom.svctimeout) + "\n";

@@ -1378,10 +1378,13 @@ static uid_t uid_of_pid(pid_t pid) {
 // a client running as the bulletin board's owner (or root) that joined
 // with the administrator client name (pinned on 12.2.2: without the
 // "tpsysadm" cltname the .TMIB service answers LIBTMIB_CAT:147 even
-// for the owner). The caller travels in cltid, so the check works
-// for native clients, tools and WS clients alike (their requests
-// carry the WSL's identity).
-static bool caller_is_admin(pid_t caller) {
+// for the owner). The calling tpinit CONTEXT carries the name: one
+// process may hold several contexts under different names (a tool's
+// admin identity next to its monitoring identity), so the name is read
+// from the caller's own accesser slot; the pid scan is only a fallback
+// for originators without a slot (e.g. WS clients, which the platform
+// pins out of runtime SETs anyway)
+static bool caller_is_admin(pid_t caller, long caller_slot) {
   auto uid = uid_of_pid(caller);
   if (uid == static_cast<uid_t>(-1)) {
     return false;
@@ -1395,6 +1398,10 @@ static bool caller_is_admin(pid_t caller) {
   }
   auto &m = getmib();
   auto accessers = m.accessers();
+  if (caller_slot >= 0 && static_cast<size_t>(caller_slot) < accessers->len &&
+      accessers[caller_slot].pid == caller) {
+    return strcmp(accessers[caller_slot].cltname, "tpsysadm") == 0;
+  }
   for (size_t i = 0; i < accessers->len; i++) {
     auto &a = accessers[i];
     if (a.pid == caller) {
@@ -1405,7 +1412,8 @@ static bool caller_is_admin(pid_t caller) {
 }
 
 static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
-                                bool via_service, pid_t caller) {
+                                bool via_service, pid_t caller,
+                                long caller_slot) {
   return fux::atmi::exception_boundary(
       [&] {
         // the platform requires a preallocated FML32 output buffer and
@@ -1557,7 +1565,7 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           if (klass == "T_APPQMSG" && operation == "SET") {
             // delete a message by id (TA_STATE=INV + TA_APPQMSGID)
-            if (via_service && !caller_is_admin(caller)) {
+            if (via_service && !caller_is_admin(caller, caller_slot)) {
               out.put(TA_ERROR, 0, (long)TAEPERM);
               out.put(TA_STATUS, 0, "SET requires an administrator client");
               TPERROR(TPEPERM, "SET requires an administrator client");
@@ -1673,7 +1681,7 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
           }
           if (running) {
             if (via_service && klass == "T_SERVER") {
-              if (!caller_is_admin(caller)) {
+              if (!caller_is_admin(caller, caller_slot)) {
                 out.put(TA_ERROR, 0, (long)TAEPERM);
                 out.put(TA_STATUS, 0,
                         "SET requires an administrator client");
@@ -1726,8 +1734,9 @@ static int tpadmcall_unfiltered(FBFR32 *inbuf, FBFR32 **outbuf, long /*flags*/,
 }
 
 static int tpadmcall_impl(FBFR32 *inbuf, FBFR32 **outbuf, long flags,
-                          bool via_service, pid_t caller) {
-  int rc = tpadmcall_unfiltered(inbuf, outbuf, flags, via_service, caller);
+                          bool via_service, pid_t caller, long caller_slot) {
+  int rc = tpadmcall_unfiltered(inbuf, outbuf, flags, via_service, caller,
+                                caller_slot);
   if (rc != 0) {
     return rc;
   }
@@ -1771,19 +1780,21 @@ int tpadmcall(FBFR32 *inbuf, FBFR32 **outbuf, long flags) {
       TPERROR(TPESYSTEM, "Fcpy32 failed");
       return -1;
     }
-    int rc = tpadmcall_impl(copy, outbuf, flags, false, 0);
+    int rc = tpadmcall_impl(copy, outbuf, flags, false, 0, -1);
     tpfree(reinterpret_cast<char *>(copy));
     return rc;
   }
-  return tpadmcall_impl(inbuf, outbuf, flags, false, 0);
+  return tpadmcall_impl(inbuf, outbuf, flags, false, 0, -1);
 }
 
 namespace fux {
 // the .TMIB service entry: same dispatch, but runtime T_SERVER SETs
 // are applied to the live application instead of refused. `caller`
-// is the requesting process (svcinfo cltid) for the admin check.
+// is the requesting process (svcinfo cltid) for the admin check,
+// `caller_slot` its accesser slot so the check reads the calling
+// tpinit context's cltname
 int tpadmcall_service(FBFR32 *inbuf, FBFR32 **outbuf, long flags,
-                      pid_t caller) {
-  return tpadmcall_impl(inbuf, outbuf, flags, true, caller);
+                      pid_t caller, long caller_slot) {
+  return tpadmcall_impl(inbuf, outbuf, flags, true, caller, caller_slot);
 }
 }  // namespace fux

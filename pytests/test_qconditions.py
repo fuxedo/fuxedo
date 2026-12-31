@@ -96,6 +96,13 @@ def domain():
     (directory / "ubbconfig").write_text(UBB.format(
         ipckey=55000 + os.getpid() % 1000, host=socket.gethostname(),
         dir=directory, tuxdir=os.environ["TUXDIR"]))
+    # the UBB boots poisonsvr.py with the domain, so the file must exist
+    # before tmboot: 12.x tmboot tolerates the missing file (exit 0 with
+    # a 1685 row) but 22.x exits 1, which would fail the domain for every
+    # test. test_09 drives the poison flow against the running server.
+    server = directory / "poisonsvr.py"
+    server.write_text(POISON_SERVER)
+    server.chmod(0o755)
     env = dict(os.environ, TUXCONFIG=str(directory / "tuxconfig"),
                QMCONFIG=str(directory / "QUE"))
     _state = {"scratch": holder, "dir": directory, "env": env,
@@ -434,10 +441,9 @@ def test_09_poison_message_rides_retries_to_the_error_queue():
     TPFAIL) burns its retries and lands in the error queue, which is
     the operational poison-message path."""
     state = domain()
-    server = state["dir"] / "poisonsvr.py"
-    server.write_text(POISON_SERVER)
-    import stat
-    server.chmod(server.stat().st_mode | stat.S_IEXEC)
+    # the poison server already runs (the domain boots it); the call is
+    # the pinned operational shape and answers a duplicate-server INFO
+    # when the entry is ACTIVE
     run(["tmboot", "-s", "poisonsvr.py", "-y"], env=state["env"],
         cwd=state["dir"])
     enqueue("POISON", "poison pill")

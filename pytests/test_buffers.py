@@ -19,6 +19,43 @@ def test_export_import_roundtrip():
     assert t.tpimport(t.tpexport(buf, t.TPEX_STRING), t.TPEX_STRING) == buf
 
 
+def test_export_import_preserves_field_order():
+    # A customer's canonical-text comparison (Fprint-style before/after
+    # equality on a ~130-field buffer) caught an ordering change that
+    # dict-equality round trips cannot see: dict comparison ignores
+    # order, printed text does not. Insert in an order that is not
+    # field-id sorted and require the printed form to survive the
+    # export/import cycle byte for byte, multi-occurrences included.
+    import io
+    import os
+    import tempfile
+
+    buf = {
+        "TA_SRVID": [7, 3, 9],
+        "TA_CLASS": ["T_SERVER"],
+        "TA_OPERATION": ["SET"],
+        "TA_STATE": ["INA", "ACT"],
+        "TA_SRVGRP": ["G1"],
+    }
+
+    def printed(b):
+        fd, path = tempfile.mkstemp()
+        try:
+            with os.fdopen(fd, "w") as f:
+                t.Ffprint32(b, f)
+            with open(path) as f:
+                return f.read()
+        finally:
+            os.unlink(path)
+
+    before = printed(buf)
+    again = printed(t.tpimport(t.tpexport(buf)))
+    str_again = printed(t.tpimport(
+        t.tpexport(buf, t.TPEX_STRING), t.TPEX_STRING))
+    assert again == before, (before, again)
+    assert str_again == before, (before, str_again)
+
+
 def test_field_id_functions():
     assert t.Fname32(t.Fldid32("TA_OPERATION")) == "TA_OPERATION"
     assert t.Fldtype32(t.Fmkfldid32(t.FLD_STRING, 10)) == t.FLD_STRING

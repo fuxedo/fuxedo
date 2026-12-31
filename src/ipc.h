@@ -77,6 +77,13 @@ struct msgmem : msgbase {
   long rcode;
   long revent;  // conversational events (TPEV_*), 0 for plain traffic
   pid_t caller;  // originating client, surfaced as svcinfo->cltid
+  // the caller's accesser-table slot (its tpinit context): the .TMIB
+  // admin check reads the cltname of THIS context, not of whichever
+  // context shares the pid - one process may join with several names
+  // (a tool's admin and monitoring identities), and Oracle admits the
+  // SET by the calling context's name. -1 when the originator has no
+  // slot (server-originated traffic), falling back to a pid scan
+  long caller_slot;
   // the caller's tpsprio() value (50 when unset); readable in the
   // service through tpgprio() - it does NOT affect dispatch order
   // (pinned against Oracle 12.2.2 and 22.1)
@@ -98,6 +105,7 @@ class msg {
     as_msgmem().mtype = 1;
     as_msgmem().callinfo_len = 0;
     as_msgmem().errdetail = 0;
+    as_msgmem().caller_slot = -1;
   }
   msgfile &as_msgfile() { return *reinterpret_cast<msgfile *>(buf()); }
   msgmem &as_msgmem() { return *reinterpret_cast<msgmem *>(buf()); }

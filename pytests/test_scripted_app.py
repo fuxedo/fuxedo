@@ -144,8 +144,14 @@ def test_scripted_application():
 
         assert roundtrip({"FIELD_SHORT": [32767, 32768]}) == {
             "FIELD_SHORT": [32767, -32768]}
+        # the long wire is 32-bit signed on the 12.x generation (a value
+        # past INT32_MAX wraps) and zero-extended 32-bit on 22.x (it
+        # survives); detect the generation behaviorally so the file runs
+        # against both fuxedo builds and both Oracle generations
+        wraps = roundtrip({"FIELD_LONG": [2147483648]})["FIELD_LONG"][0] < 0
+        long_back = -2147483648 if wraps else 2147483648
         assert roundtrip({"FIELD_LONG": [2147483647, 2147483648]}) == {
-            "FIELD_LONG": [2147483647, -2147483648]}
+            "FIELD_LONG": [2147483647, long_back]}
         assert roundtrip({"FIELD_CHAR": "ABC"}) == {"FIELD_CHAR": ["A"]}
         assert abs(roundtrip({"FIELD_FLOAT": "1.234"})["FIELD_FLOAT"][0] -
                    1.234) < 0.000001
