@@ -89,6 +89,11 @@ char *tpalloc(char *type, char *subtype, long size) {
   if (tptype == nullptr) {
     return nullptr;
   }
+  if (strncmp(tptype->type, "X_COM", 5) == 0) {
+    // the platform rejects X_COMMON allocations (pinned: 12.2.2 TPEOS)
+    TPERROR(TPEOS, "X_COMMON is not supported");
+    return nullptr;
+  }
 
   // view-backed buffers (VIEW/VIEW32/X_COMMON) size against the view
   // definition and must fit the allocation; both an unknown view name
@@ -243,111 +248,33 @@ int tpimport(char *istr, long ilen, char **obuf, long *olen, long flags) {
   if (ilen == 0) {
     flags |= TPEX_STRING;
   }
-
-  if (fux::impexp::looks_like_der(
-          istr, (flags & TPEX_STRING) ? static_cast<long>(strlen(istr)) : ilen,
-          (flags & TPEX_STRING) != 0)) {
-    bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
-    // a legacy CARRAY image can also start with 0x30: when the DER
-    // parse fails, fall through to the legacy reader instead of
-    // failing the import
-    if (fux::impexp::import_buffer(istr, ilen, obuf, olen,
-                                   (flags & TPEX_STRING) != 0, narrow,
-                                   fux::compat::is221) == 1) {
-      return 1;
-    }
-  }
-
-  long needed = sizeof(tpmem);
   if (flags & TPEX_STRING) {
-    ilen = strlen(istr);
-    if (ilen % 4) {
-      // 12.x reports TPEPROTO, 22.x reports TPESYSTEM for malformed input
-      if (fux::compat::is221) {
-        TPERROR(TPESYSTEM, "Invalid base64 string");
-      } else {
-        TPERROR(TPEPROTO, "Invalid base64 string");
-      }
-      return -1;
-    }
-    needed += ilen / 4 * 3;
-  } else {
-    needed += ilen;
+    // text mode is strlen-bound (the DER reader re-measures, the
+    // fallback reader needs the materialized length)
+    ilen = static_cast<long>(strlen(istr));
   }
-
-  if (*obuf == nullptr) {
-    // a NULL target means the caller wants the library to allocate
-    // (tpalloc by the wire type; freed with tpfree()). Pinned on a
-    // booted 12.2.2 domain: NULL allocates, a caller-supplied
-    // non-tpalloc'd buffer is rejected
-    constexpr auto prefix = offsetof(tpmem, type);
-    char type[sizeof(tpmem::type) + 1] = {};
-    char subtype[sizeof(tpmem::subtype) + 1] = {};
-    char wire[sizeof(tpmem::type) + sizeof(tpmem::subtype)] = {};
-    if (flags & TPEX_STRING) {
-      constexpr auto wire_b64 = base64chars(sizeof(wire));
-      if (ilen < static_cast<long>(wire_b64)) {
-        TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
-        return -1;
-      }
-      // base64 works in 3-byte groups, so the decoded image of the
-      // fixed-size wire header can exceed the header itself (32 bytes
-      // decode from 44 chars into 33); stage through a padded buffer
-      char decoded[(wire_b64 / 4) * 3];
-      base64decode(istr, wire_b64, decoded, sizeof(decoded));
-      std::copy_n(decoded, sizeof(wire), wire);
+  if ((flags & TPEX_STRING) && ilen % 4 != 0) {
+    // 12.x reports TPEPROTO, 22.x reports TPESYSTEM for malformed input
+    // (pinned on 12.2.2/22.1.1)
+    if (fux::compat::is221) {
+      TPERROR(TPESYSTEM, "Invalid base64 string");
     } else {
-      if (ilen < static_cast<long>(prefix)) {
-        TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
-        return -1;
-      }
-      std::copy_n(istr, prefix, wire);
+      TPERROR(TPEPROTO, "Invalid base64 string");
     }
-    // the wire format starts at tpmem::type
-    std::copy_n(wire, sizeof(tpmem::type), type);
-    std::copy_n(wire + sizeof(tpmem::type), sizeof(tpmem::subtype), subtype);
-    *obuf = tpalloc(type, subtype, needed - prefix);
-    if (*obuf == nullptr) {
-      return -1;
-    }
-  }
-
-  auto omem = memptr(*obuf);
-  if (needed > omem->size) {
-    *obuf = tprealloc(*obuf, needed);
-    omem = memptr(*obuf);
-  }
-
-  if (flags & TPEX_STRING) {
-    (void)base64decode(istr, ilen,
-                       reinterpret_cast<char *>(omem) + offsetof(tpmem, type),
-                       ilen);
-  } else {
-    std::copy_n(istr, ilen,
-                reinterpret_cast<char *>(omem) + offsetof(tpmem, type));
-  }
-
-  const auto tptype = typeptr(omem->type, omem->subtype);
-  if (tptype == nullptr) {
-    // the platform answers TPESYSTEM for a malformed wire image, not
-    // the TPENOENT the unknown-type lookup reports
-    TPERROR(TPESYSTEM, "Malformed import buffer");
     return -1;
   }
-  if (tptype->reinit != nullptr) {
-    tptype->reinit(omem->data, omem->size);
-  }
-  if (tptype->to_host != nullptr) {
-    // a peer of the other byte order exports its buffers in its own
-    // order; the receiver converts (the buffer magic says which)
-    tptype->to_host(omem->data);
-  }
 
-  if (olen != nullptr) {
-    *olen = ilen;
+  bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
+  if (fux::impexp::import_buffer(istr, ilen, obuf, olen,
+                                 (flags & TPEX_STRING) != 0, narrow,
+                                 fux::compat::is221) == 1) {
+    return 1;
   }
-  fux::atmi::reset_tperrno();
-  return 1;
+  // exports are always the platform format, but imports fall back to
+  // the private pre-DER fuxedo image: the customer stores tpexport
+  // strings in databases and those rows were written by earlier fuxedo
+  // builds (on the platform itself the fallback never fires)
+  return import_raw(istr, ilen, obuf, olen, flags);
 }
 
 namespace {
@@ -437,17 +364,90 @@ int tpexport(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
   // 22.x's TPEX_XDR64LONG opts out of the 32-bit long encoding
   bool narrow = !(fux::compat::is221 && (flags & TPEX_XDR64LONG));
   if (ibuf != nullptr && ostr != nullptr && olen != nullptr) {
-    auto mem = memptr(ibuf);
-    if (fux::impexp::der_type(mem->type)) {
-      return fux::impexp::export_buffer(ibuf, ilen, ostr, olen, flags, narrow,
-                                        fux::compat::is221);
-    }
+    return fux::impexp::export_buffer(ibuf, ilen, ostr, olen, flags, narrow,
+                                      fux::compat::is221);
   }
-  return export_common(ibuf, ilen, ostr, olen, flags, narrow);
+  TPERROR(TPEINVAL, "Invalid arguments");
+  return -1;
 }
 
 int tpexport_raw(char *ibuf, long ilen, char *ostr, long *olen, long flags) {
   return export_common(ibuf, ilen, ostr, olen, flags, false);
+}
+
+int import_raw(const char *istr, long ilen, char **obuf, long *olen,
+               long flags) {
+  // the fuxedo-private image tpexport_raw writes: the bookkeeping
+  // prefix and the data bytes as they are; local IPC and /Q
+  // persistence read back what they wrote, no platform wire involved
+  long needed = sizeof(tpmem);
+  if (flags & TPEX_STRING) {
+    needed += ilen / 4 * 3;
+  } else {
+    needed += ilen;
+  }
+
+  if (*obuf == nullptr) {
+    constexpr auto prefix = offsetof(tpmem, type);
+    char type[sizeof(tpmem::type) + 1] = {};
+    char subtype[sizeof(tpmem::subtype) + 1] = {};
+    char wire[sizeof(tpmem::type) + sizeof(tpmem::subtype)] = {};
+    if (flags & TPEX_STRING) {
+      constexpr auto wire_b64 = base64chars(sizeof(wire));
+      if (ilen < static_cast<long>(wire_b64)) {
+        TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
+        return -1;
+      }
+      char decoded[(wire_b64 / 4) * 3];
+      base64decode(istr, wire_b64, decoded, sizeof(decoded));
+      std::copy_n(decoded, sizeof(wire), wire);
+    } else {
+      if (ilen < static_cast<long>(prefix)) {
+        TPERROR(TPESYSTEM, "Import buffer too small for a buffer header");
+        return -1;
+      }
+      std::copy_n(istr, prefix, wire);
+    }
+    std::copy_n(wire, sizeof(tpmem::type), type);
+    std::copy_n(wire + sizeof(tpmem::type), sizeof(tpmem::subtype), subtype);
+    *obuf = tpalloc(type, subtype, needed - prefix);
+    if (*obuf == nullptr) {
+      return -1;
+    }
+  }
+
+  auto omem = memptr(*obuf);
+  if (needed - static_cast<long>(sizeof(tpmem)) > omem->size) {
+    *obuf = tprealloc(*obuf, needed - sizeof(tpmem));
+    omem = memptr(*obuf);
+  }
+
+  if (flags & TPEX_STRING) {
+    (void)base64decode(istr, ilen,
+                       reinterpret_cast<char *>(omem) + offsetof(tpmem, type),
+                       ilen);
+  } else {
+    std::copy_n(istr, ilen,
+                reinterpret_cast<char *>(omem) + offsetof(tpmem, type));
+  }
+
+  const auto tptype = typeptr(omem->type, omem->subtype);
+  if (tptype == nullptr) {
+    TPERROR(TPESYSTEM, "Malformed import buffer");
+    return -1;
+  }
+  if (tptype->reinit != nullptr) {
+    tptype->reinit(omem->data, omem->size);
+  }
+  if (tptype->to_host != nullptr) {
+    tptype->to_host(omem->data);
+  }
+
+  if (olen != nullptr) {
+    *olen = ilen;
+  }
+  fux::atmi::reset_tperrno();
+  return 1;
 }
 
 void setowner(char *ptr, char **owner) { memptr(ptr)->owner = owner; }

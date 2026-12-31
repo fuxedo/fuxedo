@@ -466,6 +466,8 @@ tests/compat/view16test.h tests/compat/view16test.V: $(top_srcdir)/tests/compat/
 tests/compat/fml32-fml32.$(OBJEXT): tests/compat/view32test.h
 tests/compat/view32-view32.$(OBJEXT): tests/compat/view32test.h
 tests/compat/view16-view16.$(OBJEXT): tests/compat/view16test.h
+tests_compat_impexp-impexp.$(OBJEXT): tests/compat/view32test.h \
+                                      tests/compat/view16test.h
 
 tests_impl_userlog_SOURCES = tests/impl/userlog.cpp $(catchmain_source)
 tests_impl_userlog_CPPFLAGS = $(catchmain_cppflags)
@@ -706,7 +708,19 @@ tests/compat/testdata/tpexport/fml32-empty.bin.121.hex \
 	tests/compat/testdata/tpexport/carray-odd.bin.121.hex \
 	tests/compat/testdata/tpexport/carray-odd.str.121.hex \
 tests/compat/testdata/tpexport/carray-bytes.bin.121.hex \
-	tests/compat/testdata/tpexport/carray-bytes.str.121.hex
+	tests/compat/testdata/tpexport/carray-bytes.str.121.hex \
+	tests/compat/testdata/tpexport/fml16-types.bin.121.hex \
+	tests/compat/testdata/tpexport/fml16-types.str.121.hex \
+	tests/compat/testdata/tpexport/view32-simple.bin.121.hex \
+	tests/compat/testdata/tpexport/view32-simple.str.121.hex \
+	tests/compat/testdata/tpexport/view32-pad.bin.121.hex \
+	tests/compat/testdata/tpexport/view32-pad.str.121.hex \
+	tests/compat/testdata/tpexport/view16-simple.bin.121.hex \
+	tests/compat/testdata/tpexport/view16-simple.str.121.hex \
+	tests/compat/testdata/tpexport/x_octet-bytes.bin.121.hex \
+	tests/compat/testdata/tpexport/x_octet-bytes.str.121.hex \
+	tests/compat/testdata/tpexport/xml-doc.bin.121.hex \
+	tests/compat/testdata/tpexport/xml-doc.str.121.hex
 
 EXTRA_DIST += $(JOLT_DIST_FILES)
 

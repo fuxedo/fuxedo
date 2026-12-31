@@ -26,7 +26,7 @@ check: test-fml32 test-expr test-view32 test-client test-hardening test-flags te
 	VIEWDIR=. VIEWFILES=view16test.V ./test-view16 -r console
 	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-mt -r console
 	./test-atmiheader -r console
-	FLDTBLDIR32=../../tests FIELDTBLS32=fields ./test-impexp -r console
+	FLDTBLDIR32=../../tests FIELDTBLS32=fields VIEWDIR32=. VIEWFILES32=view32test.V VIEWDIR=. VIEWFILES=view16test.V FLDTBLDIR=../../tests:$(TUXDIR)/udataobj FIELDTBLS=fields,Usysflds ./test-impexp -r console
 
 # += keeps the arch flags the domain exports for AIX
 CFLAGS += -I../../third_party/catch/ -I../../tests -I$(TUXDIR)/include
@@ -51,8 +51,8 @@ view16test.h view16test.V: ../../tests/compat/view16test.v
 fml16.o: ../../tests/compat/fml16.cpp
 	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
 
-impexp.o: ../../tests/compat/impexp.cpp
-	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
+impexp.o: ../../tests/compat/impexp.cpp view32test.h view16test.h
+	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain) -I.
 fuzz.o: ../../tests/compat/fuzz.cpp
 	$(CXX) -c -o $@ $< $(CXXFLAGS) $(CFLAGS) $(catchmain)
 
@@ -87,6 +87,9 @@ atmiheader.o: ../../tests/compat/atmiheader.cpp
 
 test-atmiheader: atmiheader.o $(testmain)
 	CC="$(CXX)" buildclient -o $@ -f "atmiheader.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"
+
+test-impexp: impexp.o $(testmain)
+	CC="$(CXX)" buildclient -o $@ -f "impexp.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"
 
 test-view16: view16.o $(testmain)
 	CC="$(CXX)" buildclient -o $@ -f "view16.o $(testmain)" -v -f "$(CXXFLAGS) $(FUX_BEXPALL) $(FUX_NOASNEEDED) $(FUX_SSL_LIBS)"

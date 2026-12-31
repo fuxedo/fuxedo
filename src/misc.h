@@ -99,6 +99,11 @@ long bufsize(char *ptr, long used = -1);
 // implies; local IPC and /Q persistence keep full 64-bit longs
 int tpexport_raw(char *ibuf, long ilen, char *ostr, long *olen, long flags);
 
+// the reader for tpexport_raw images; the public tpimport speaks the
+// platform DER wire format instead
+int import_raw(const char *istr, long ilen, char **obuf, long *olen,
+               long flags);
+
 // Size of the typed-buffer bookkeeping prefix that bufsize() includes;
 // data-only length is bufsize(ptr, -1) - headersize().
 long headersize();

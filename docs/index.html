@@ -133,8 +133,10 @@ system needed.</p>
 <p><strong>FML32, familiar down to the field ids.</strong> The API matches
 Tuxedo, field numbers and types follow the same tables, and what crosses
 process or system boundaries stays compatible: tpimport/tpexport payloads
-and compiled boolean expressions (Fboolco32 trees, memory prefixes and
-all) work on both sides. Nested sub-buffers included.</p>
+are the platform's portable wire format, byte-exact for FML32 (nested
+sub-buffers included), FML16, VIEW16/VIEW32, STRING, CARRAY and XML, and
+compiled boolean expressions (Fboolco32 trees, memory prefixes and all)
+work on both sides.</p>
 
 <p><strong>Queues you can ls.</strong> The /Q component stores a queue
 device as a directory, queues as folders, and messages as files, committed

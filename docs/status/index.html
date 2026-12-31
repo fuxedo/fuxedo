@@ -130,8 +130,9 @@ late-reply draining.</td></tr>
 FML16 (the classic 16-bit flavor with Fadd/Fchg/Fvall and the
 F16to32/F32to16 converters), VIEW32 with viewc32/viewdis32 and the
 Fv* family, VIEW16 with viewc, XML buffers with tpxmltofml32 and
-BUFTYPECONV, STRING, CARRAY, X_OCTET, X_COMMON, tpimport/tpexport,
-cross-checked against Oracle 12.2.2 at the return-value level.</td></tr>
+BUFTYPECONV, STRING, CARRAY, X_OCTET, X_COMMON, and tpimport/tpexport
+in the platform's portable wire format, byte-exact against 12.2.2 goldens
+for every exportable type.</td></tr>
 <tr><td>Administration</td>
 <td>tmloadcf, tmunloadcf, tmboot, tmshutdown, tmadmin, qmadmin,
 ud32/ud (32-bit and 16-bit Fprint drivers), wud32 (workstation ud32

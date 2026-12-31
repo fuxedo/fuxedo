@@ -188,8 +188,8 @@ int exec_dequeue(const char *qspace, const char *qname, TPQCTL *ctl,
     }
 
     if (!result.m.payload.empty()) {
-      if (tpimport(&result.m.payload[0], result.m.payload.size(), data, 0,
-                   0) == -1) {
+      if (fux::mem::import_raw(&result.m.payload[0], result.m.payload.size(),
+                               data, 0, 0) == -1) {
         return -1;
       }
     }
@@ -473,7 +473,8 @@ static int tpdequeue_once(const std::string &svc, const char *qspace,
       return -1;
     }
     if (!payload.empty()) {
-      if (tpimport(&payload[0], payload.size(), data, 0, 0) == -1) {
+      if (fux::mem::import_raw(&payload[0], payload.size(), data, 0, 0) ==
+          -1) {
         return -1;
       }
     }

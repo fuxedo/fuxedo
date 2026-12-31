@@ -51,54 +51,68 @@ constexpr uint32_t f32id(int type, long num) {
   return (static_cast<uint32_t>(type) << 25) | static_cast<uint32_t>(num);
 }
 
-// tpmem wire prefix: type[16] + subtype[16]
-void wire_prefix(be &w, const char *type) {
-  char t[16] = {};
-  char st[16] = {};
-  strncpy(t, type, sizeof(t) - 1);
-  w.raw(t, sizeof(t));
-  w.raw(st, sizeof(st));
+// DER envelope helpers: the platform envelope is assembled with
+// explicit big-endian writers, independent of the production encoder,
+// so the tests anchor the wire bytes rather than the implementation
+std::string tlv(uint8_t tag, const std::string &v) {
+  std::string out(1, static_cast<char>(tag));
+  if (v.size() < 0x80) {
+    out += static_cast<char>(v.size());
+  } else {
+    out += static_cast<char>(0x81);
+    out += static_cast<char>(v.size());
+  }
+  out += v;
+  return out;
+}
+
+std::string der_wrap(const std::string &type, const std::string &img) {
+  const char oid[] = "\x06\x0a\x2b\x06\x01\x04\x01\xa3\x7a\x01\x07\x01";
+  std::string inner =
+      tlv(0x02, std::string(1, '\0')) + tlv(0x13, type) + tlv(0x04, img);
+  std::string seq = tlv(0x30, std::string(oid, sizeof(oid) - 1) +
+                                 tlv(0xa0, tlv(0x30, inner)));
+  seq.append((8 - seq.size() % 8) % 8, '\0');
+  return seq;
 }
 
 }  // namespace
 
-TEST_CASE("tpimport converts a big-endian FML32 buffer", "[endian]") {
+TEST_CASE("tpimport converts a big-endian FML32 image", "[endian]") {
+  // the platform wire is big-endian: magic, lengths, and every record
+  // below is assembled BE; the long is carried in 32 bits (12.x rules)
   be w;
-  wire_prefix(w, "FML32");
-
-  // big-endian FML32: magic "FUX2" as a BE uint32, then len/buflen,
-  // a long field (id, 8-byte value) and a string field (id, flen,
-  // data padded to 4)
-  size_t hdr = w.b.size();
-  w.u32(0x46555832u);  // MAGIC in big-endian order
+  w.u32(0xffffd8f0u);
   size_t len_at = w.b.size();
-  w.u32(0);            // len, patched below
-  w.u32(1024);         // buflen
+  w.u32(0);     // image length, patched below
+  w.u32(1024);  // allocation class
+  w.u32(2);     // field count
+  w.u32(0);
+  w.u32(16);
   w.u32(f32id(1, 7));  // FLD_LONG num 7
-  w.u64(0x1122334455667788ull);
+  w.u32(0x11223344u);
   w.u32(f32id(5, 9));  // FLD_STRING num 9
-  w.u32(8);            // flen: "be-data" + NUL
+  w.u32(8 + 8);        // record length: len word + 8 data bytes
+  w.u32(8);            // "be-data" + NUL
   w.raw("be-data", 8);
-  size_t end = w.b.size();
-  uint32_t len = static_cast<uint32_t>(end - hdr);
-  memcpy(&w.b[len_at], "\0\0\0\0", 4);
+  uint32_t len = static_cast<uint32_t>(w.b.size());
   w.b[len_at] = static_cast<char>(len >> 24);
   w.b[len_at + 1] = static_cast<char>((len >> 16) & 0xff);
   w.b[len_at + 2] = static_cast<char>((len >> 8) & 0xff);
   w.b[len_at + 3] = static_cast<char>(len & 0xff);
 
-  char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
-                      static_cast<long>(w.b.size()) + 1024);
-  REQUIRE(buf != nullptr);
+  std::string der = der_wrap("FML32", std::string(w.b.data(), w.b.size()));
+  char *buf = nullptr;
   long olen = 0;
-  REQUIRE(tpimport(w.b.data(), static_cast<long>(w.b.size()), &buf, &olen,
-                   0) != -1);
+  REQUIRE(tpimport(der.data(), static_cast<long>(der.size()), &buf, &olen,
+                   0) == 1);
+  REQUIRE(buf != nullptr);
 
   FLDID32 fl = Fmkfldid32(FLD_LONG, 7);
   long lv = 0;
   REQUIRE(CFget32(reinterpret_cast<FBFR32 *>(buf), fl, 0,
                   reinterpret_cast<char *>(&lv), nullptr, FLD_LONG) != -1);
-  REQUIRE(lv == 0x1122334455667788L);
+  REQUIRE(lv == 0x11223344L);
 
   FLDID32 fs = Fmkfldid32(FLD_STRING, 9);
   char sv[16] = {};
@@ -110,38 +124,39 @@ TEST_CASE("tpimport converts a big-endian FML32 buffer", "[endian]") {
   tpfree(buf);
 }
 
-TEST_CASE("tpimport converts a big-endian FML16 buffer", "[endian]") {
+TEST_CASE("tpimport converts a big-endian FML16 image", "[endian]") {
+  // the 16-bit image shares the shape with a different magic and
+  // 4-byte value words; ids keep the 16-bit packing
   be w;
-  wire_prefix(w, "FML");
-
-  size_t hdr = w.b.size();
-  w.u16(0xd8f1 ^ 0x0000);  // placeholder, patched below to swapped magic
-  // fbfr16 magic is 0x5846 ("FX"); big-endian memory holds 58 46
-  w.b[hdr] = 0x58;
-  w.b[hdr + 1] = 0x46;
+  w.u32(0xffffd8f1u);
   size_t len_at = w.b.size();
-  w.u16(0);     // len, patched below
-  w.u16(512);   // buflen
-  w.u16(static_cast<uint16_t>((1 << 13) | 5));  // FLD_LONG num 5
-  w.u64(0x0102030405060708ull);
-  w.u16(static_cast<uint16_t>((5 << 13) | 6));  // FLD_STRING num 6
-  w.u16(4 + 3);                                 // totalsize: "be" + NUL
+  w.u32(0);     // image length, patched below
+  w.u32(512);   // allocation class
+  w.u32(2);     // field count
+  w.u32(0);
+  w.u32(16);
+  w.u32((1 << 13) | 5);  // FLD_LONG num 5
+  w.u32(0x01020304u);
+  w.u32((5 << 13) | 6);  // FLD_STRING num 6
+  w.u32(3 + 4);          // record length: len word + 3 data bytes
+  w.u32(3);              // "be" + NUL
   w.raw("be", 3);
-  w.pad2(hdr);
-  uint16_t len = static_cast<uint16_t>(w.b.size() - hdr);
-  w.b[len_at] = static_cast<char>(len >> 8);
-  w.b[len_at + 1] = static_cast<char>(len & 0xff);
+  w.pad4(len_at);
+  uint32_t len = static_cast<uint32_t>(w.b.size());
+  w.b[len_at] = static_cast<char>(len >> 24);
+  w.b[len_at + 1] = static_cast<char>((len >> 16) & 0xff);
+  w.b[len_at + 2] = static_cast<char>((len >> 8) & 0xff);
+  w.b[len_at + 3] = static_cast<char>(len & 0xff);
 
-  char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
-                      static_cast<long>(w.b.size()) + 1024);
-  REQUIRE(buf != nullptr);
+  std::string der = der_wrap("FML", std::string(w.b.data(), w.b.size()));
+  char *buf = nullptr;
   long olen = 0;
-  REQUIRE(tpimport(w.b.data(), static_cast<long>(w.b.size()), &buf, &olen,
-                   0) != -1);
+  REQUIRE(tpimport(der.data(), static_cast<long>(der.size()), &buf, &olen,
+                   0) == 1);
+  REQUIRE(buf != nullptr);
 
-  long lv = Fvall(reinterpret_cast<FBFR *>(buf),
-                  Fmkfldid(FLD_LONG, 5), 0);
-  REQUIRE(lv == 0x0102030405060708L);
+  long lv = Fvall(reinterpret_cast<FBFR *>(buf), Fmkfldid(FLD_LONG, 5), 0);
+  REQUIRE(lv == 0x01020304L);
   char *sv = Ffind(reinterpret_cast<FBFR *>(buf), Fmkfldid(FLD_STRING, 6),
                    0, nullptr);
   REQUIRE(sv != nullptr);
@@ -185,17 +200,19 @@ TEST_CASE("host-order import is untouched and nested converts", "[endian]") {
 }
 
 TEST_CASE("big-endian nested FML32 converts recursively", "[endian]") {
-  // outer: one embedded FML32 field whose inner buffer holds a long;
-  // every multi-byte value is big-endian on the wire
+  // embedded buffers are self-delimiting: id + raw child image, every
+  // multi-byte value big-endian on the wire
   be inner;
-  size_t ih = inner.b.size();
-  inner.u32(0x46555832u);
+  inner.u32(0xffffd8f0u);
   size_t ilen_at = inner.b.size();
   inner.u32(0);
   inner.u32(0);  // embedded buflen == len (flat storage)
+  inner.u32(1);  // field count
+  inner.u32(0);
+  inner.u32(16);
   inner.u32(f32id(1, 4));
-  inner.u64(0x0a0b0c0d0e0f1011ull);
-  uint32_t ilen = static_cast<uint32_t>(inner.b.size() - ih);
+  inner.u32(0x0a0b0c0du);
+  uint32_t ilen = static_cast<uint32_t>(inner.b.size());
   inner.b[ilen_at] = static_cast<char>(ilen >> 24);
   inner.b[ilen_at + 1] = static_cast<char>((ilen >> 16) & 0xff);
   inner.b[ilen_at + 2] = static_cast<char>((ilen >> 8) & 0xff);
@@ -207,27 +224,27 @@ TEST_CASE("big-endian nested FML32 converts recursively", "[endian]") {
   inner.b[ilen_at + 7] = inner.b[ilen_at + 3];
 
   be w;
-  wire_prefix(w, "FML32");
-  size_t hdr = w.b.size();
-  w.u32(0x46555832u);
+  w.u32(0xffffd8f0u);
   size_t len_at = w.b.size();
   w.u32(0);
   w.u32(4096);
+  w.u32(1);  // field count
+  w.u32(0);
+  w.u32(16);
   w.u32(f32id(10, 3));  // FLD_FML32 num 3
-  w.u32(static_cast<uint32_t>(inner.b.size() - ih));
   w.raw(inner.b.data(), inner.b.size());
-  uint32_t len = static_cast<uint32_t>(w.b.size() - hdr);
+  uint32_t len = static_cast<uint32_t>(w.b.size());
   w.b[len_at] = static_cast<char>(len >> 24);
   w.b[len_at + 1] = static_cast<char>((len >> 16) & 0xff);
   w.b[len_at + 2] = static_cast<char>((len >> 8) & 0xff);
   w.b[len_at + 3] = static_cast<char>(len & 0xff);
 
-  char *buf = tpalloc(const_cast<char *>("CARRAY"), nullptr,
-                      static_cast<long>(w.b.size()) + 1024);
-  REQUIRE(buf != nullptr);
+  std::string der = der_wrap("FML32", std::string(w.b.data(), w.b.size()));
+  char *buf = nullptr;
   long olen = 0;
-  REQUIRE(tpimport(w.b.data(), static_cast<long>(w.b.size()), &buf, &olen,
-                   0) != -1);
+  REQUIRE(tpimport(der.data(), static_cast<long>(der.size()), &buf, &olen,
+                   0) == 1);
+  REQUIRE(buf != nullptr);
 
   FBFR32 *sub = reinterpret_cast<FBFR32 *>(Ffind32(
       reinterpret_cast<FBFR32 *>(buf), Fmkfldid32(FLD_FML32, 3), 0, nullptr));
@@ -235,7 +252,7 @@ TEST_CASE("big-endian nested FML32 converts recursively", "[endian]") {
   long lv = 0;
   REQUIRE(CFget32(sub, Fmkfldid32(FLD_LONG, 4), 0,
                   reinterpret_cast<char *>(&lv), nullptr, FLD_LONG) != -1);
-  REQUIRE(lv == 0x0a0b0c0d0e0f1011L);
+  REQUIRE(lv == 0x0a0b0c0dL);
 
   tpfree(buf);
 }

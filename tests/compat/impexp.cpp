@@ -22,6 +22,9 @@
 
 #include <atmi.h>
 #include <fml32.h>
+#include <fml.h>
+#include <view32test.h>
+#include <view16test.h>
 
 // 22.x flag, absent from 12.x headers; the generation probe below
 // relies on the library, not the header, refusing it there
@@ -101,6 +104,19 @@ struct sample {
   // Fsizeof32, STRING's strlen). CARRAY has no length API, so the
   // caller must hand the exact length on both platforms
   long used = 0;
+  // the type an import comes back as when the platform converts it
+  // (X_OCTET wire images are anonymous and import as CARRAY)
+  std::string import_type;
+
+  sample(std::string n, std::string t, std::function<char *()> b,
+         std::function<int(char *, char *)> s, long u = 0,
+         std::string it = {})
+      : name(std::move(n)),
+        type(std::move(t)),
+        build(std::move(b)),
+        same(std::move(s)),
+        used(u),
+        import_type(std::move(it)) {}
 };
 
 static int same_fml32(char *a, char *b) { return Fcmp32((FBFR32 *)a, (FBFR32 *)b); }
@@ -267,6 +283,103 @@ static std::vector<sample> &samples() {
                },
                same_fml32});
 
+  s.push_back({"fml16-types", "FML",
+               [] {
+                 FBFR *f = (FBFR *)tpalloc((char *)"FML", nullptr, 1024);
+                 short sh = -12345;
+                 Fadd(f, Fldid((char *)"AGE"), (char *)&sh, 0);
+                 long l = 0x11223344L;
+                 Fadd(f, Fldid((char *)"DEPT"), (char *)&l, 0);
+                 Fadd(f, Fldid((char *)"NAME"), (char *)"Hello", 0);
+                 char c = 'Z';
+                 Fadd(f, Fldid((char *)"SEX"), &c, 0);
+                 float fl = 3.5f;
+                 Fadd(f, Fldid((char *)"SALARY"), (char *)&fl, 0);
+                 double d = 2.25;
+                 Fadd(f, Fldid((char *)"fld_double"), (char *)&d, 0);
+                 return (char *)f;
+               },
+               [](char *a, char *b) { return Fcmp((FBFR *)a, (FBFR *)b); }});
+
+  s.push_back({"view32-simple", "VIEW32",
+               [] {
+                 auto *v = (struct v_all *)tpalloc((char *)"VIEW32",
+                                                   (char *)"v_all",
+                                                   sizeof(struct v_all));
+                 memset(v, 0, sizeof(*v));
+                 v->vs = -12345;
+                 v->vl = 0x11223344L;
+                 v->vc = 'Z';
+                 v->vf = 3.5f;
+                 v->vd = 2.25;
+                 strcpy(v->vstr, "Hello view");
+                 v->vca[0] = 1;
+                 v->vca[1] = 2;
+                 v->vca[2] = 3;
+                 v->vca[3] = 4;
+                 return (char *)v;
+               },
+               [](char *a, char *b) {
+                 auto *va = (struct v_all *)a;
+                 auto *vb = (struct v_all *)b;
+                 return va->vs != vb->vs || va->vl != vb->vl ||
+                        va->vc != vb->vc ||
+                        memcmp(&va->vf, &vb->vf, sizeof(float)) != 0 ||
+                        memcmp(&va->vd, &vb->vd, sizeof(double)) != 0 ||
+                        strcmp(va->vstr, vb->vstr) != 0 ||
+                        memcmp(va->vca, vb->vca, sizeof(va->vca)) != 0;
+               }});
+
+  s.push_back({"view32-pad", "VIEW32",
+               [] {
+                 auto *v = (struct v_pad *)tpalloc((char *)"VIEW32",
+                                                   (char *)"v_pad",
+                                                   sizeof(struct v_pad));
+                 memset(v, 0, sizeof(*v));
+                 v->d = 2.25;
+                 v->c[0] = 1;
+                 v->c[1] = 2;
+                 v->c[2] = 3;
+                 v->c[3] = 4;
+                 v->c[4] = 5;
+                 return (char *)v;
+               },
+               [](char *a, char *b) {
+                 auto *va = (struct v_pad *)a;
+                 auto *vb = (struct v_pad *)b;
+                 return memcmp(&va->d, &vb->d, sizeof(double)) != 0 ||
+                        memcmp(va->c, vb->c, sizeof(va->c)) != 0;
+               }});
+
+  s.push_back({"view16-simple", "VIEW",
+               [] {
+                 auto *v = (struct v16_all *)tpalloc((char *)"VIEW",
+                                                     (char *)"v16_all",
+                                                     sizeof(struct v16_all));
+                 memset(v, 0, sizeof(*v));
+                 v->vs = -12345;
+                 v->vl = 0x11223344L;
+                 v->vc = 'Z';
+                 v->vf = 3.5f;
+                 v->vd = 2.25;
+                 strcpy(v->str, "Hello view");
+                 v->ca[0] = 1;
+                 v->ca[1] = 2;
+                 v->ca[2] = 3;
+                 v->ca[3] = 4;
+                 return (char *)v;
+               },
+               [](char *a, char *b) {
+                 auto *va = (struct v16_all *)a;
+                 auto *vb = (struct v16_all *)b;
+                 return va->vs != vb->vs || va->vl != vb->vl ||
+                        va->vc != vb->vc ||
+                        memcmp(&va->vf, &vb->vf, sizeof(float)) != 0 ||
+                        memcmp(&va->vd, &vb->vd, sizeof(double)) != 0 ||
+                        strcmp(va->str, vb->str) != 0 ||
+                        memcmp(va->ca, vb->ca, sizeof(va->ca)) != 0;
+               }});
+
   s.push_back({"fml32-p-str4", "FML32",
                [] {
                  FBFR32 *f = (FBFR32 *)tpalloc((char *)"FML32", nullptr, 256);
@@ -365,6 +478,27 @@ static std::vector<sample> &samples() {
                },
                same_carray, 256});
 
+  // X_OCTET exports like CARRAY (anonymous OCTET STRING under the
+  // pkcs7-data OID) and imports back as CARRAY, pinned on 12.2.2
+  s.push_back({"x_octet-bytes", "X_OCTET",
+               [] {
+                 char *b = tpalloc((char *)"X_OCTET", nullptr, 16);
+                 char v[5] = {(char)0xaa, 0, 1, 2, (char)0xbb};
+                 memcpy(b, v, sizeof(v));
+                 return b;
+               },
+               same_carray, 5, "CARRAY"});
+
+  // XML carries its type tag but the raw ilen bytes as payload; the
+  // platform wants an explicit length (ilen 0 is TPESYSTEM)
+  s.push_back({"xml-doc", "XML",
+               [] {
+                 char *b = tpalloc((char *)"XML", nullptr, 256);
+                 strcpy(b, "<doc><a>1</a></doc>");
+                 return b;
+               },
+               same_mem, 20});
+
   return s;
 }
 
@@ -451,15 +585,19 @@ TEST_CASE("tpexport matches the platform wire format", "[impexp]") {
 
         } else {
           // TPEX_STRING has no length on import: the text round-trips
-          // through strlen, so only the type name is compared
+          // through strlen, so the type name and the sample's own
+          // comparator carry the content check
           char ta[9] = {}, tb[9] = {};
           tptypes(buf, ta, nullptr);
           tptypes(imp, tb, nullptr);
-          REQUIRE(std::string(ta) == tb);
-          if (s.type == "CARRAY") {
+          const std::string &want =
+              s.import_type.empty() ? s.type : s.import_type;
+          REQUIRE(std::string(ta) == s.type);
+          REQUIRE(std::string(tb) == want);
+          if (s.type == "CARRAY" || s.type == "X_OCTET") {
             REQUIRE(std::memcmp(imp, buf, static_cast<size_t>(s.used)) == 0);
           } else {
-            REQUIRE(std::strcmp(imp, buf) == 0);
+            REQUIRE(s.same(imp, buf) == 0);
           }
         }
         tpfree(imp);
@@ -467,4 +605,77 @@ TEST_CASE("tpexport matches the platform wire format", "[impexp]") {
       tpfree(buf);
     }
   }
+}
+
+#ifndef ATMI_H
+#include "../../src/misc.h"
+// exports are always the platform format, but the import falls back to
+// the private pre-DER fuxedo image: database rows written by earlier
+// fuxedo builds must keep loading (the customer stores tpexport
+// strings in tables). On the platform this test does not exist.
+TEST_CASE("the pre-DER fuxedo format still imports", "[impexp]") {
+  char *b = tpalloc((char *)"STRING", nullptr, 64);
+  REQUIRE(b != nullptr);
+  strcpy(b, "legacy payload");
+  char wire[512];
+  long wlen = sizeof(wire);
+  REQUIRE(fux::mem::tpexport_raw(b, 0, wire, &wlen, 0) == 1);
+  tpfree(b);
+
+  char *imp = nullptr;
+  long ilen = 0;
+  REQUIRE(tpimport(wire, wlen, &imp, &ilen, 0) == 1);
+  REQUIRE(imp != nullptr);
+  REQUIRE(strcmp(imp, "legacy payload") == 0);
+  tpfree(imp);
+
+  // the text flavor too
+  char text[1024];
+  long tlen = sizeof(text);
+  b = tpalloc((char *)"STRING", nullptr, 64);
+  strcpy(b, "legacy text");
+  REQUIRE(fux::mem::tpexport_raw(b, 0, text, &tlen, TPEX_STRING) == 1);
+  tpfree(b);
+  imp = nullptr;
+  REQUIRE(tpimport(text, 0, &imp, &ilen, TPEX_STRING) == 1);
+  REQUIRE(imp != nullptr);
+  REQUIRE(strcmp(imp, "legacy text") == 0);
+  tpfree(imp);
+}
+#endif
+
+// The platform refuses its unmanaged types: X_COMMON is not even
+// tpalloc-able (12.x answers TPEOS), and X_OCTET/XML exports demand
+// an explicit length (ilen 0 is TPESYSTEM; pinned on 12.2.2). 22.x
+// expectations are unrecorded; the CI record pass will tell.
+TEST_CASE("the platform's unmanaged types fail the pinned way",
+          "[impexp]") {
+  const std::string gen = generation();
+  if (gen != "121") {
+    WARN("rejection pins recorded on 12.x only so far");
+    return;
+  }
+
+  char *b = tpalloc((char *)"X_COMMON", nullptr, 1024);
+  CHECK(b == nullptr);
+  CHECK(tperrno == TPEOS);
+  b = tpalloc((char *)"X_COMMON", (char *)"*", 1024);
+  CHECK(b == nullptr);
+  CHECK(tperrno == TPEOS);
+
+  char *o = tpalloc((char *)"X_OCTET", nullptr, 16);
+  REQUIRE(o != nullptr);
+  char out[64];
+  long olen = sizeof(out);
+  CHECK(tpexport(o, 0, out, &olen, 0) == -1);
+  CHECK(tperrno == TPESYSTEM);
+  tpfree(o);
+
+  char *x = tpalloc((char *)"XML", nullptr, 256);
+  REQUIRE(x != nullptr);
+  strcpy(x, "<doc/>");
+  olen = sizeof(out);
+  CHECK(tpexport(x, 0, out, &olen, 0) == -1);
+  CHECK(tperrno == TPESYSTEM);
+  tpfree(x);
 }

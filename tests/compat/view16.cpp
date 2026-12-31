@@ -87,6 +87,9 @@ TEST_CASE("VIEW16 export/import roundtrips the struct bytes", "[view16]") {
                       0);
   REQUIRE(buf != nullptr);
   auto *v = reinterpret_cast<struct v16_all *>(buf);
+  // the export narrows FLD_LONG to 32 bits and rejects out-of-range
+  // garbage, so every member starts defined
+  memset(v, 0, sizeof(*v));
   v->vs = 42;
   strcpy(v->str, "wire");
 

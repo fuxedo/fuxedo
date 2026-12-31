@@ -24,21 +24,39 @@ All notable changes to Fuxedo are documented here. The format follows
   overwrites past the end instead) while STRING and CARRAY targets
   grow as before. The duplicate-fields test no longer holds a dangling
   getenv pointer across setenv
-- tpexport/tpimport speak the platform's portable wire format
-  (pinned byte-exact against 12.2.2 goldens, tests/compat/impexp):
-  FML32 images are big-endian records sorted by field id with nested
-  FML32 as self-delimiting images; STRING carries a big-endian length
-  word (empty strings carry no data bytes); CARRAY is raw bytes under
-  the PKCS#7-data OID; everything DER-wrapped, TPEX_STRING base64 over
-  the DER including the platform's trailer-pad rule (boundary zeros
-  plus 4 whenever the payload held a STRING, DOUBLE or FML32 field).
-  tpimport sniffs the DER shape and also reads the legacy fuxedo
-  format, so data written by either generation loads. A NULL import
-  target now allocates the buffer - pinned live on 12.2.2, the
-  previous pin (requiring a caller-supplied buffer) was backwards.
-  This unblocks the customer's database-stored serialized messages
-  and legacy crash dumps on fuxedo, and makes GWTDOMAIN/WSL buffer
-  transfer platform-readable going forward
+- tpexport always speaks the platform's portable wire format; tpimport
+  parses it first and falls back to the private pre-DER fuxedo image
+  only when the parse fails (the customer's databases hold tpexport
+  strings written by earlier fuxedo builds, and their servers abort on
+  a failed import - the fallback keeps those rows loadable while
+  exports and all platform-written data stay on the wire format; the
+  old sniff-first dispatch is gone). Every tpalloc'd type either
+  exports the platform way or fails the platform's way (pinned
+  byte-exact and error-exact against 12.2.2 goldens,
+  tests/compat/impexp): FML32 images are big-endian records
+  sorted by field id with nested FML32 as self-delimiting images;
+  FML16 joins with magic ffffd8f1 and 4-byte value words (len+4 record
+  words); VIEW16/VIEW32 images carry the type, a second PrintableString
+  with the view name, and big-endian member words (short sign-extended,
+  char zero-extended, long narrowed, string/carray as a length word
+  plus the declared-size bytes; counted C/L members have no recorded
+  wire format and fail TPESYSTEM); STRING keeps its length word (empty
+  strings carry no data bytes); XML joins with its type tag and the
+  raw bytes but wants an explicit length (ilen 0 is TPESYSTEM, pinned);
+  CARRAY and X_OCTET are raw bytes under the PKCS#7-data OID, X_OCTET
+  wants an explicit length too and its anonymous image imports back as
+  CARRAY; X_COMMON is not tpalloc-able at all (TPEOS, pinned). The
+  export pads to a multiple of 8 - the earlier "trailer plus 4 when
+  the payload holds STRING/DOUBLE" reading was the mod-4 cases of
+  that single rule. TPEX_STRING stays base64 over the DER; malformed
+  base64 answers TPEPROTO on 12.x and TPESYSTEM on 22.x. A NULL import
+  target allocates (pinned live on both generations), a caller-supplied
+  FML32/FML16 target is never grown where STRING/CARRAY/XML grow.
+  This unblocks the customer's database-stored serialized messages on
+  fuxedo, and makes GWTDOMAIN/WSL buffer transfer platform-readable;
+  fuxedo's own /Q and IPC persistence keep their full-64-bit-long
+  private format via the internal tpexport_raw/import_raw pair, which
+  is also the fallback reader
 - T_SVCGRP GET honors the TA_SERVICENAME filter key (pinned on a
   booted 12.2.2 domain: only the matching service's rows come back,
   TA_SVCRNAM carries the routine name): the key was accepted and

@@ -3,16 +3,20 @@
 
 // tpimport/tpexport in the platform's portable wire format.
 //
-// Exported bytes are a DER wrapper (pinned against 12.2.2):
-//   FML32, STRING: SEQUENCE { OID 1.3.6.1.4.1...7.1,
+// Exported bytes are a DER wrapper (pinned against 12.2.2 goldens):
+//   FML32, FML, STRING, XML, views:
+//                  SEQUENCE { OID 1.3.6.1.4.1...7.1,
 //                    [0] { SEQUENCE { INTEGER 0, PrintableString type,
-//                                     OCTET STRING image } } }
-//   CARRAY:        SEQUENCE { OID 1.2.840.113549.1.7.1,
-//                    [0] { OCTET STRING raw } }, whole DER zero-padded
-//                    to a 4-byte boundary
-// TPEX_STRING base64-encodes the DER. FML32 images are big-endian
-// records sorted by field id; STRING images carry a big-endian length
-// word; CARRAY carries raw bytes with an explicit export length.
+//                       PrintableString view name (views only),
+//                       OCTET STRING image } } }
+//   CARRAY, X_OCTET:
+//                  SEQUENCE { OID 1.2.840.113549.1.7.1,
+//                    [0] { OCTET STRING raw } }
+// The whole export is zero-padded to a multiple of 8. TPEX_STRING
+// base64-encodes the DER. FML32/FML images are big-endian record
+// streams sorted by field id; view images hold big-endian member
+// words; STRING images carry a big-endian length word; CARRAY and
+// X_OCTET carry raw bytes with an explicit export length.
 
 #include "impexp.h"
 
@@ -22,8 +26,12 @@
 #include <vector>
 #include <algorithm>
 
+#include <fml.h>
+
 #include "misc.h"
 #include "fbfr32.h"
+#include "fbfr16.h"
+#include "view32.h"
 #include "errors.h"
 #include "tpmem.h"
 
@@ -114,7 +122,7 @@ bool narrow_long(long v, bool is221, uint32_t &out, long &err) {
 // outer buffer from embedded copies (the 6th header word is written
 // host-order in embedded copies, pinned on 12.2.2)
 bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
-                std::string &img, bool &padded) {
+                std::string &img) {
   std::vector<wire_rec> recs;
   bool has_nested = false;
   char *p = f->wire_data();
@@ -145,9 +153,6 @@ bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
       auto fd = reinterpret_cast<field16b *>(p);
       put_be32(r.bytes, id);
       if (t == FLD_DOUBLE) {
-        // the trailer carries 4 extra zero bytes for a DOUBLE field
-        // (host record size differs from the wire; pinned)
-        padded = true;
         double dv = fd->d();
         uint64_t bits;
         memcpy(&bits, &dv, sizeof(bits));
@@ -168,21 +173,14 @@ bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
       uint32_t flen = fd->flen;
       if (t == FLD_FML32) {
         has_nested = true;
-        // the trailer carries 4 extra zero bytes when the buffer holds
-        // a STRING, DOUBLE or FML32 field (their host record size
-        // differs from the wire; pinned against 12.2.2 goldens)
-        padded = true;
         // embedded buffers are self-delimiting: id + raw child image,
         // no length words (pinned)
         put_be32(r.bytes, id);
         if (!fml32_wire(reinterpret_cast<Fbfr32 *>(fd->data), narrow, is221,
-                        false, r.bytes, padded)) {
+                        false, r.bytes)) {
           return false;
         }
       } else {
-        if (t == FLD_STRING || t == FLD_DOUBLE) {
-          padded = true;
-        }
         std::string rec;
         var_rec(rec, id, std::string(fd->data, flen));
         r.bytes = std::move(rec);
@@ -211,20 +209,223 @@ bool fml32_wire(Fbfr32 *f, bool narrow, bool is221, bool top,
   return true;
 }
 
+// the 16-bit FML image (pinned on 12.2.2): the FML32 shape with magic
+// ffffd8f1, 4-byte ids keeping the 16-bit packing (type in bits 13-15)
+// and 4-byte value words for every fixed type but double (8)
+bool fml16_wire(fbfr16 *h, bool is221, std::string &img) {
+  std::vector<wire_rec> recs;
+  char *p = reinterpret_cast<char *>(h + 1);
+  char *end = reinterpret_cast<char *>(h) + h->len;
+  while (p + 4 <= end) {
+    uint16_t id;
+    memcpy(&id, p, 2);
+    auto t = (id >> 13) & 7;
+    wire_rec r;
+    r.id = id;
+    put_be32(r.bytes, id);
+    if (t == 0) {  // short
+      short sv;
+      memcpy(&sv, p + 2, 2);
+      put_be32(r.bytes, static_cast<uint32_t>(static_cast<int32_t>(sv)));
+      p += 4;
+    } else if (t == 2) {  // char
+      put_be32(r.bytes, static_cast<unsigned char>(p[2]));
+      p += 4;
+    } else if (t == 3) {  // float
+      float fv;
+      memcpy(&fv, p + 2, 4);
+      uint32_t bits;
+      memcpy(&bits, &fv, sizeof(bits));
+      put_be32(r.bytes, bits);
+      p += 6;
+    } else if (t == 1) {  // long
+      long lv;
+      memcpy(&lv, p + 2, 8);
+      uint32_t nv;
+      long err = 0;
+      if (!narrow_long(lv, is221, nv, err)) {
+        TPERROR(static_cast<int>(err), "FLD_LONG value does not fit 32 bits");
+        return false;
+      }
+      put_be32(r.bytes, nv);
+      p += 10;
+    } else if (t == 4) {  // double
+      double dv;
+      memcpy(&dv, p + 2, 8);
+      uint64_t bits;
+      memcpy(&bits, &dv, sizeof(bits));
+      put_be64(r.bytes, bits);
+      p += 10;
+    } else {  // string/carray
+      uint16_t total;
+      memcpy(&total, p + 2, 2);
+      uint32_t len = total >= 4 ? total - 4 : 0;
+      // the 16-bit wire counts one length word: len + 4 (pinned)
+      put_be32(r.bytes, len + 4);
+      put_be32(r.bytes, len);
+      r.bytes.append(p + 4, len);
+      pad4(r.bytes);
+      p += 4 + (len & 1 ? len + 1 : len);
+    }
+    recs.push_back(std::move(r));
+  }
+  std::stable_sort(recs.begin(), recs.end(),
+                   [](auto &a, auto &b) { return a.id < b.id; });
+
+  std::string body;
+  for (auto &r : recs) {
+    body += r.bytes;
+  }
+  put_be32(img, 0xffffd8f1u);
+  put_be32(img, static_cast<uint32_t>(24 + body.size()));
+  put_be32(img, static_cast<uint32_t>(oracle_buflen(h->buflen)));
+  put_be32(img, static_cast<uint32_t>(recs.size()));
+  put_be32(img, 0);
+  put_be32(img, 16);
+  img += body;
+  return true;
+}
+
+namespace {
+
+// the platform's machine-independent view image (pinned on 12.2.2):
+// fixed members are big-endian words (short sign-extended and char
+// zero-extended into 4 bytes, long 4 bytes, float 4, double 8),
+// string/carray members are a 4-byte length word (the declared element
+// size) followed by the raw element bytes; every member block pads to
+// 4, doubles align to 8. Counted (C/L flag) members have no recorded
+// wire format and are rejected.
+struct wireview {
+  std::vector<int32_t> offs;
+  int32_t size = 0;
+};
+
+bool view_wire_layout(const fux::view::viewdef &v, wireview &w) {
+  int32_t off = 0;
+  for (const auto &m : v.members) {
+    if ((m.flags & (F_COUNT | F_LENGTH)) != 0) {
+      TPERROR(TPESYSTEM, "counted view members have no wire format");
+      return false;
+    }
+    int align = m.type == FLD_DOUBLE ? 8 : 4;
+    off = (off + align - 1) & ~(align - 1);
+    w.offs.push_back(off);
+    int32_t span;
+    switch (m.type) {
+      case FLD_SHORT:
+      case FLD_CHAR:
+      case FLD_LONG:
+      case FLD_FLOAT:
+        span = 4 * m.count;
+        break;
+      case FLD_DOUBLE:
+        span = 8 * m.count;
+        break;
+      default:
+        span = m.count * (4 + m.elsize);
+    }
+    off += span;
+    off = (off + 3) & ~3;
+  }
+  w.size = off;
+  return true;
+}
+
+void put_be32_at(std::string &s, size_t at, uint32_t v) {
+  s[at] = static_cast<char>(v >> 24);
+  s[at + 1] = static_cast<char>(v >> 16);
+  s[at + 2] = static_cast<char>(v >> 8);
+  s[at + 3] = static_cast<char>(v);
+}
+
+void put_be64_at(std::string &s, size_t at, uint64_t v) {
+  for (int i = 7; i >= 0; i--) {
+    s[at + (7 - i)] = static_cast<char>(v >> (i * 8));
+  }
+}
+
+bool view_wire(const fux::view::viewdef &v, const char *data, bool is221,
+               std::string &img) {
+  wireview w;
+  if (!view_wire_layout(v, w)) {
+    return false;
+  }
+  img.assign(static_cast<size_t>(w.size), '\0');
+  for (size_t i = 0; i < v.members.size(); i++) {
+    const auto &m = v.members[i];
+    size_t at = static_cast<size_t>(w.offs[i]);
+    const char *base = data + m.off;
+    for (int32_t k = 0; k < m.count; k++) {
+      switch (m.type) {
+        case FLD_SHORT: {
+          short sv;
+          memcpy(&sv, base + k * m.elsize, 2);
+          put_be32_at(img, at + 4 * static_cast<size_t>(k),
+                      static_cast<uint32_t>(static_cast<int32_t>(sv)));
+          break;
+        }
+        case FLD_CHAR:
+          img[at + 4 * static_cast<size_t>(k) + 3] = base[k * m.elsize];
+          break;
+        case FLD_FLOAT: {
+          float fv;
+          memcpy(&fv, base + k * m.elsize, 4);
+          uint32_t bits;
+          memcpy(&bits, &fv, sizeof(bits));
+          put_be32_at(img, at + 4 * static_cast<size_t>(k), bits);
+          break;
+        }
+        case FLD_DOUBLE: {
+          double dv;
+          memcpy(&dv, base + k * m.elsize, 8);
+          uint64_t bits;
+          memcpy(&bits, &dv, sizeof(bits));
+          put_be64_at(img, at + 8 * static_cast<size_t>(k), bits);
+          break;
+        }
+        case FLD_LONG: {
+          long lv;
+          memcpy(&lv, base + k * m.elsize, 8);
+          uint32_t nv;
+          long err = 0;
+          if (!narrow_long(lv, is221, nv, err)) {
+            TPERROR(static_cast<int>(err),
+                    "FLD_LONG value does not fit 32 bits");
+            return false;
+          }
+          put_be32_at(img, at + 4 * static_cast<size_t>(k), nv);
+          break;
+        }
+        default: {  // string/carray
+          size_t b = at + static_cast<size_t>(k) * (4 + m.elsize);
+          put_be32_at(img, b, static_cast<uint32_t>(m.elsize));
+          img.replace(b + 4, m.elsize, base + k * m.elsize, m.elsize);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 // wrap payload in the DER envelope. `physical` is emitted in the
 // OCTET STRING position while `declared` feeds every length field
-// (they differ for an empty STRING, pinned); `payload_pad` records
-// whether the payload needed 4-byte alignment inside, which adds 4
-// bytes to the trailer (pinned against the 12.2.2 goldens)
+// (they differ for an empty STRING, pinned); `name` is the second
+// PrintableString views carry. The export zero-pads to a multiple of
+// 8 (pinned on the 12.2.2 goldens)
 std::string wrap_der(const char *oid, const std::string &type,
-                     const std::string &physical, size_t declared,
-                     bool payload_pad) {
+                     const std::string &name, const std::string &physical,
+                     size_t declared) {
   std::string inner;
   // INTEGER 0 (the flags word: tpexport flag bits are transport
   // hints, the stored value is always 0)
   inner += std::string("\x02\x01", 2);
   inner += '\x00';
   put_tlv(inner, '\x13', type);
+  if (!name.empty()) {
+    put_tlv(inner, '\x13', name);
+  }
   inner += '\x04';
   put_len(inner, declared);
   inner += physical;
@@ -234,19 +435,11 @@ std::string wrap_der(const char *oid, const std::string &type,
   put_tlv(out, '\xa0', a0);
   std::string seq;
   put_tlv(seq, '\x30', out);
-  // trailing zeros: to the 4-byte boundary, plus 4 whenever the
-  // payload carried internal padding
-  size_t pad = (4 - seq.size() % 4) % 4;
-  seq.append(pad + (payload_pad ? 4 : 0), '\x00');
+  seq.append((8 - seq.size() % 8) % 8, '\0');
   return seq;
 }
 
 }  // namespace
-
-bool der_type(const char *type) {
-  return strncmp(type, "FML32", 6) == 0 || strncmp(type, "STRING", 7) == 0 ||
-         strncmp(type, "CARRAY", 7) == 0;
-}
 
 int export_buffer(char *ibuf, long ilen, char *ostr, long *olen, long flags,
                   bool narrow, bool is221) {
@@ -255,11 +448,17 @@ int export_buffer(char *ibuf, long ilen, char *ostr, long *olen, long flags,
 
   std::string payload;
   std::string oid;
+  std::string name;
   size_t declared = 0;
-  bool payload_pad = false;
   if (strncmp(type, "FML32", 6) == 0) {
     if (!fml32_wire(reinterpret_cast<Fbfr32 *>(mem->data), narrow, is221, true,
-                    payload, payload_pad)) {
+                    payload)) {
+      return -1;
+    }
+    declared = payload.size();
+    oid.assign(oid_fml, sizeof(oid_fml) - 1);
+  } else if (strncmp(type, "FML", 4) == 0) {
+    if (!fml16_wire(reinterpret_cast<fbfr16 *>(mem->data), is221, payload)) {
       return -1;
     }
     declared = payload.size();
@@ -275,26 +474,60 @@ int export_buffer(char *ibuf, long ilen, char *ostr, long *olen, long flags,
     }
     // declared covers the data only for non-empty strings (pinned)
     declared = 4 + (slen > 0 ? (slen + 1 + 3) / 4 * 4 : 0);
-    payload_pad = ((slen + 1) % 4) != 0;
     oid.assign(oid_fml, sizeof(oid_fml) - 1);
-  } else {  // CARRAY
+  } else if (strncmp(type, "VIEW32", 7) == 0 || strncmp(type, "VIEW", 5) == 0) {
+    const bool is32 = strncmp(type, "VIEW32", 7) == 0;
+    auto v = is32 ? fux::view::get(mem->subtype)
+                  : fux::view::get16(mem->subtype);
+    if (v == nullptr) {
+      TPERROR(TPESYSTEM, "unknown VIEW %.16s", mem->subtype);
+      return -1;
+    }
+    if (!view_wire(*v, mem->data, is221, payload)) {
+      return -1;
+    }
+    name = v->name;
+    declared = payload.size();
+    oid.assign(oid_fml, sizeof(oid_fml) - 1);
+  } else if (strncmp(type, "XML", 4) == 0) {
+    // the platform wants an explicit length for XML (ilen 0 answers
+    // TPESYSTEM) and stores the raw bytes (pinned on 12.2.2)
+    if (ilen == 0) {
+      TPERROR(TPESYSTEM, "XML export requires a length");
+      return -1;
+    }
+    payload.assign(mem->data, static_cast<size_t>(ilen));
+    declared = payload.size();
+    oid.assign(oid_fml, sizeof(oid_fml) - 1);
+  } else if (strncmp(type, "CARRAY", 7) == 0 ||
+             strncmp(type, "X_OCTET", 8) == 0) {
+    const bool octet = strncmp(type, "X_OCTET", 8) == 0;
+    if (octet && ilen == 0) {
+      // X_OCTET has no used-length function (pinned on 12.2.2)
+      TPERROR(TPESYSTEM, "X_OCTET export requires a length");
+      return -1;
+    }
     long used = ilen != 0 ? ilen : fux::mem::bufsize(ibuf, 0);
     payload.assign(mem->data, static_cast<size_t>(used));
     declared = payload.size();
     oid.assign(oid_carray, sizeof(oid_carray) - 1);
+  } else {
+    // X_COMMON and anything else the platform does not export
+    TPERROR(TPESYSTEM, "type %.8s does not export", type);
+    return -1;
   }
 
   std::string der;
-  if (strncmp(type, "CARRAY", 7) == 0) {
-    // bare [0] { OCTET STRING }, trailer pads the DER to 4
+  if (oid == std::string(oid_carray, sizeof(oid_carray) - 1)) {
+    // bare [0] { OCTET STRING }, the export pads to 8
     std::string a0;
     put_tlv(a0, '\x04', payload);
     std::string out(oid.data(), oid[1] + 2);
     put_tlv(out, '\xa0', a0);
     put_tlv(der, '\x30', out);
-    der.append((4 - der.size() % 4) % 4, '\x00');
+    der.append((8 - der.size() % 8) % 8, '\0');
   } else {
-    der = wrap_der(oid.data(), type, payload, declared, payload_pad);
+    der = wrap_der(oid.data(), type, name, payload, declared);
   }
 
   if (flags & TPEX_STRING) {
@@ -508,29 +741,202 @@ bool fml32_from_wire(const std::string &img, bool narrow, bool is221,
   return true;
 }
 
-}  // namespace
-
-bool looks_like_der(const char *data, long len, bool text) {
-  if (len < 4) {
+// parse a 16-bit FML image (big-endian records) into a fresh buffer
+bool fml16_from_wire(const std::string &img, bool narrow, bool is221,
+                     char **obuf) {
+  if (img.size() < 24 ||
+      (static_cast<uint32_t>(static_cast<uint8_t>(img[0])) << 24 |
+       static_cast<uint32_t>(static_cast<uint8_t>(img[1])) << 16 |
+       static_cast<uint32_t>(static_cast<uint8_t>(img[2])) << 8 |
+       static_cast<uint32_t>(static_cast<uint8_t>(img[3]))) != 0xffffd8f1u) {
+    TPERROR(TPESYSTEM, "Malformed FML import buffer");
     return false;
   }
-  if (text) {
-    // one block group is enough for the signature; decoding the whole
-    // string would need the full output capacity (base64decode throws
-    // otherwise)
-    char probe[24] = {};
-    size_t chars = static_cast<size_t>(len);
-    if (chars > sizeof(probe) / 3 * 4) {
-      chars = sizeof(probe) / 3 * 4;
+  uint32_t count = static_cast<uint32_t>(static_cast<uint8_t>(img[12])) << 24 |
+                   static_cast<uint32_t>(static_cast<uint8_t>(img[13])) << 16 |
+                   static_cast<uint32_t>(static_cast<uint8_t>(img[14])) << 8 |
+                   static_cast<uint32_t>(static_cast<uint8_t>(img[15]));
+  if (*obuf == nullptr) {
+    *obuf = ::tpalloc((char *)"FML", nullptr,
+                      oracle_buflen(static_cast<long>(img.size())));
+    if (*obuf == nullptr) {
+      return false;
     }
-    base64decode(data, chars, probe, sizeof(probe));
-    return static_cast<uint8_t>(probe[0]) == 0x30;
+  } else if (static_cast<size_t>(memhdr(*obuf)->size) < img.size()) {
+    TPERROR(TPESYSTEM, "import target buffer too small");
+    return false;
+  } else {
+    fml16init(memhdr(*obuf)->data, memhdr(*obuf)->size);
   }
-  return static_cast<uint8_t>(data[0]) == 0x30 &&
-         (static_cast<uint8_t>(data[1]) == 0x81 ||
-          static_cast<uint8_t>(data[1]) == 0x82 ||
-          static_cast<uint8_t>(data[1]) < 0x80);
+
+  auto be32 = [&img](size_t off) {
+    return static_cast<uint32_t>(static_cast<uint8_t>(img[off])) << 24 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 1])) << 16 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 2])) << 8 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 3]));
+  };
+
+  size_t off = 24;
+  for (uint32_t i = 0; i < count && off + 8 <= img.size(); i++) {
+    uint32_t id = be32(off);
+    off += 4;
+    auto t = (id >> 13) & 7;
+    if (t == 0) {  // short
+      short sv = static_cast<short>(static_cast<int16_t>(be32(off)));
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id), reinterpret_cast<char *>(&sv), 0);
+      off += 4;
+    } else if (t == 2) {  // char
+      char cv = static_cast<char>(be32(off));
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id), &cv, 0);
+      off += 4;
+    } else if (t == 3) {  // float
+      uint32_t v = be32(off);
+      float fv;
+      memcpy(&fv, &v, sizeof(fv));
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id), reinterpret_cast<char *>(&fv), 0);
+      off += 4;
+    } else if (t == 1) {  // long
+      long v;
+      if (narrow) {
+        uint32_t nv = be32(off);
+        off += 4;
+        if (is221) {
+          v = static_cast<long>(nv);  // zero-extend (pinned 22.x)
+        } else {
+          v = static_cast<long>(static_cast<int32_t>(nv));  // sign-extend
+        }
+      } else {
+        uint64_t bits = 0;
+        for (int j = 0; j < 8; j++) {
+          bits = (bits << 8) | static_cast<uint8_t>(img[off + j]);
+        }
+        v = static_cast<long>(bits);
+        off += 8;
+      }
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id), reinterpret_cast<char *>(&v), 0);
+    } else if (t == 4) {  // double
+      uint64_t bits = 0;
+      for (int j = 0; j < 8; j++) {
+        bits = (bits << 8) | static_cast<uint8_t>(img[off + j]);
+      }
+      double dv;
+      memcpy(&dv, &bits, sizeof(dv));
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id), reinterpret_cast<char *>(&dv), 0);
+      off += 8;
+    } else {  // string/carray
+      uint32_t datalen = be32(off + 4);
+      off += 8;
+      if (off + datalen > img.size()) {
+        tpfree(*obuf);
+        *obuf = nullptr;
+        TPERROR(TPESYSTEM, "Malformed FML import buffer");
+        return false;
+      }
+      Fadd(reinterpret_cast<FBFR *>(memhdr(*obuf)->data),
+           static_cast<FLDID>(id),
+           const_cast<char *>(img.data()) + off, static_cast<FLDLEN>(datalen));
+      off += datalen;
+      off = (off + 3) & ~size_t(3);
+    }
+  }
+  fux::atmi::reset_tperrno();
+  return true;
 }
+
+// parse a view image into a fresh view-typed buffer
+bool view_from_wire(const std::string &img, fux::view::viewdef &v, bool is16,
+                    bool narrow, bool is221, char **obuf) {
+  wireview w;
+  if (!view_wire_layout(v, w)) {
+    return false;
+  }
+  if (img.size() < static_cast<size_t>(w.size)) {
+    TPERROR(TPESYSTEM, "Malformed view import buffer");
+    return false;
+  }
+  if (*obuf == nullptr) {
+    *obuf = ::tpalloc(const_cast<char *>(is16 ? "VIEW" : "VIEW32"),
+                      const_cast<char *>(v.name.c_str()), v.vsize);
+    if (*obuf == nullptr) {
+      return false;
+    }
+  }
+  char *data = memhdr(*obuf)->data;
+
+  auto be32 = [&img](size_t off) {
+    return static_cast<uint32_t>(static_cast<uint8_t>(img[off])) << 24 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 1])) << 16 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 2])) << 8 |
+           static_cast<uint32_t>(static_cast<uint8_t>(img[off + 3]));
+  };
+
+  memset(data, 0, static_cast<size_t>(v.vsize));
+  for (size_t i = 0; i < v.members.size(); i++) {
+    const auto &m = v.members[i];
+    size_t at = static_cast<size_t>(w.offs[i]);
+    for (int32_t k = 0; k < m.count; k++) {
+      char *dst = data + m.off + k * m.elsize;
+      switch (m.type) {
+        case FLD_SHORT: {
+          short sv = static_cast<short>(
+              static_cast<int16_t>(be32(at + 4 * static_cast<size_t>(k))));
+          memcpy(dst, &sv, 2);
+          break;
+        }
+        case FLD_CHAR:
+          dst[0] = img[at + 4 * static_cast<size_t>(k) + 3];
+          break;
+        case FLD_FLOAT: {
+          uint32_t v32 = be32(at + 4 * static_cast<size_t>(k));
+          memcpy(dst, &v32, 4);
+          break;
+        }
+        case FLD_DOUBLE: {
+          uint64_t bits = 0;
+          for (int j = 0; j < 8; j++) {
+            bits = (bits << 8) |
+                   static_cast<uint8_t>(img[at + 8 * static_cast<size_t>(k) + j]);
+          }
+          memcpy(dst, &bits, 8);
+          break;
+        }
+        case FLD_LONG: {
+          long lv;
+          if (narrow) {
+            uint32_t nv = be32(at + 4 * static_cast<size_t>(k));
+            if (is221) {
+              lv = static_cast<long>(nv);  // zero-extend (pinned 22.x)
+            } else {
+              lv = static_cast<long>(static_cast<int32_t>(nv));  // sign-extend
+            }
+          } else {
+            uint64_t bits = 0;
+            for (int j = 0; j < 8; j++) {
+              bits = (bits << 8) |
+                     static_cast<uint8_t>(img[at + 8 * static_cast<size_t>(k) + j]);
+            }
+            lv = static_cast<long>(bits);
+          }
+          memcpy(dst, &lv, 8);
+          break;
+        }
+        default: {  // string/carray
+          size_t b = at + static_cast<size_t>(k) * (4 + m.elsize);
+          memcpy(dst, img.data() + b + 4, m.elsize);
+        }
+      }
+    }
+  }
+  fux::atmi::reset_tperrno();
+  return true;
+}
+
+}  // namespace
 
 int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
                   bool text, bool narrow, bool is221) {
@@ -577,6 +983,8 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
       TPERROR(TPESYSTEM, "Malformed import buffer");
       return -1;
     }
+    // X_OCTET exports are anonymous and import as CARRAY (pinned on
+    // 12.2.2)
     long size = fux::impexp::oracle_buflen(static_cast<long>(payload.size()));
     if (*obuf == nullptr) {
       *obuf = ::tpalloc((char *)"CARRAY", nullptr, size);
@@ -622,7 +1030,15 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
   }
   auto tlen = c.len();
   std::string type = c.take(tlen);
-  if (c.byte() != 0x04) {
+  std::string name;
+  uint8_t tag = c.byte();
+  if (tag == 0x13) {
+    // views carry a second PrintableString with the view name
+    auto nlen = c.len();
+    name = c.take(nlen);
+    tag = c.byte();
+  }
+  if (tag != 0x04) {
     TPERROR(TPESYSTEM, "Malformed import buffer");
     return -1;
   }
@@ -636,6 +1052,21 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     char *buf = nullptr;
     char **target = *obuf == nullptr ? &buf : obuf;
     if (!fml32_from_wire(payload, narrow, is221, target)) {
+      return -1;
+    }
+    if (*obuf == nullptr) {
+      *obuf = buf;
+    }
+    if (olen != nullptr) {
+      *olen = static_cast<long>(payload.size());
+    }
+    fux::atmi::reset_tperrno();
+    return 1;
+  }
+  if (type == "FML") {
+    char *buf = nullptr;
+    char **target = *obuf == nullptr ? &buf : obuf;
+    if (!fml16_from_wire(payload, narrow, is221, target)) {
       return -1;
     }
     if (*obuf == nullptr) {
@@ -668,9 +1099,8 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
         return -1;
       }
     } else if (static_cast<size_t>(memhdr(*obuf)->size) < copy + 1) {
-      // STRING targets grow like the legacy path (pinned: 12.2 grows
-      // a too-small STRING buffer on import, where an FML32 target
-      // fails)
+      // STRING targets grow on import where an FML32 target fails
+      // (pinned on 12.2.2)
       *obuf = ::tprealloc(*obuf, static_cast<long>(copy + 1));
       if (*obuf == nullptr) {
         return -1;
@@ -680,6 +1110,45 @@ int import_buffer(const char *wire, long wlen, char **obuf, long *olen,
     memhdr(*obuf)->data[copy] = '\0';
     if (olen != nullptr) {
       *olen = static_cast<long>(copy);
+    }
+    fux::atmi::reset_tperrno();
+    return 1;
+  }
+  if (type == "VIEW32" || type == "VIEW") {
+    const bool is16 = type == "VIEW";
+    auto v = is16 ? fux::view::get16(name) : fux::view::get(name);
+    if (v == nullptr) {
+      // the registry answered Ferror32; tpimport reports TPESYSTEM
+      // for an unknown view (the platform answer is unprobed)
+      TPERROR(TPESYSTEM, "unknown VIEW %s", name.c_str());
+      return -1;
+    }
+    if (!view_from_wire(payload, *v, is16, narrow, is221, obuf)) {
+      return -1;
+    }
+    if (olen != nullptr) {
+      *olen = static_cast<long>(payload.size());
+    }
+    fux::atmi::reset_tperrno();
+    return 1;
+  }
+  if (type == "XML") {
+    if (*obuf == nullptr) {
+      *obuf = ::tpalloc((char *)"XML", nullptr,
+                        oracle_buflen(static_cast<long>(payload.size())));
+      if (*obuf == nullptr) {
+        return -1;
+      }
+    } else if (static_cast<size_t>(memhdr(*obuf)->size) < payload.size() + 1) {
+      *obuf = ::tprealloc(*obuf, static_cast<long>(payload.size()) + 1);
+      if (*obuf == nullptr) {
+        return -1;
+      }
+    }
+    memcpy(memhdr(*obuf)->data, payload.data(), payload.size());
+    memhdr(*obuf)->data[payload.size()] = '\0';
+    if (olen != nullptr) {
+      *olen = static_cast<long>(payload.size());
     }
     fux::atmi::reset_tperrno();
     return 1;

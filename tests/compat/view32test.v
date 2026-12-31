@@ -34,3 +34,8 @@ long    salary VSALARY 1     -    -    0
 string  desc   VDESC   1     -    30   -
 long    total  VTOTAL  1     -    -    NONE
 END
+VIEW v_pad
+# trailing odd-size carray pins the image tail padding against Oracle
+double d     fld_double 1    -    -    -
+carray c     EMPID       1    -    5    -
+END
