@@ -34,6 +34,12 @@ All notable changes to Fuxedo are documented here. The format follows
   generation-specific behavior without build-time flags
 
 ### Fixed
+- the CF* family the FmlWrapper-style bindings drive exclusively:
+  CFget32 with a NULL buffer and NULL length is the presence-check
+  form (1 present, -1/FNOTPRES absent; fuxedo copied into the NULL
+  buffer and segfaulted), and an unknown conversion type answers
+  FTYPERR, not FEBADOP. Both re-probed on Oracle 12.2.2 and pinned in
+  tests/compat/hardening.cpp alongside the FML16 block
 - the FML16 layer answers the classic presence/delete contracts the
   32-bit layer already pinned: Fget with a NULL value and NULL length
   is a presence check (1 when the field occurrence exists, -1/FNOTPRES

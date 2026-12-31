@@ -786,7 +786,7 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
     toval = numtostr(from);                                  \
     *tolen = toval.size();                                   \
   } else {                                                   \
-    FERROR(FEBADOP, "");                                     \
+    FERROR(FTYPERR, "");                                     \
     return nullptr;                                          \
   }
 
@@ -809,7 +809,7 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
     toval = from;                                            \
     *tolen = from.size();                                    \
   } else {                                                   \
-    FERROR(FEBADOP, "");                                     \
+    FERROR(FTYPERR, "");                                     \
     return nullptr;                                          \
   }
 
@@ -842,7 +842,9 @@ char *Ftypcvt32(FLDLEN32 *tolen, int totype, char *fromval, int fromtype,
           auto from = std::string(fromval, fromlen);
           TYPCVTS;
         } else {
-          FERROR(FEBADOP, "");
+          // pinned on Oracle 12.2.2: an unknown source or target
+          // type in a CF* call is FTYPERR, not FEBADOP
+          FERROR(FTYPERR, "");
           return nullptr;
         }
         return &toval[0];
@@ -936,6 +938,11 @@ int CFget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf,
 
   FLDLEN32 rlen = 0;
   FLDLEN32 local_flen;
+  // pinned on Oracle 12.2.2: a NULL buffer with a NULL length is the
+  // presence-check form (1 when the field occurrence exists, -1 with
+  // FNOTPRES when it does not); a NULL buffer with a real length is
+  // FNOSPACE. Without the guard fuxedo copied into NULL (segfault)
+  bool presence_only = buf == nullptr && len == nullptr;
   if (len == nullptr) {
     len = &local_flen;
   } else {
@@ -945,7 +952,10 @@ int CFget32(FBFR32 *fbfr, FLDID32 fieldid, FLDOCC32 oc, char *buf,
   if (res == nullptr) {
     return -1;
   }
-  if (rlen != 0 && *len > rlen) {
+  if (presence_only) {
+    return 1;
+  }
+  if (buf == nullptr || (rlen != 0 && *len > rlen)) {
     FERROR(FNOSPACE, "");
     return -1;
   }

@@ -87,6 +87,22 @@ TEST_CASE("FML32 argument validation", "[hardening]") {
   REQUIRE(Fget32(fresh, NAME, 0, nullptr, nullptr) == -1);
   Ffree32(fresh);
 
+  // the CF* family the FmlWrapper-style bindings drive answers the
+  // same contracts (pinned on Oracle 12.2.2; fuxedo's CFget32 used to
+  // copy into a NULL buffer and segfault, and an unknown conversion
+  // type used to answer FEBADOP where the platform answers FTYPERR)
+  {
+    auto id = Fmkfldid32(FLD_STRING, 160);
+    auto *c = mkfbfr();
+    REQUIRE(CFadd32(c, id, DECONST("v"), 0, FLD_STRING) == 1);
+    REQUIRE(CFget32(c, id, 0, nullptr, nullptr, FLD_STRING) == 1);
+    REQUIRE(CFget32(c, Fmkfldid32(FLD_STRING, 161), 0, nullptr, nullptr,
+                    FLD_STRING) == -1);
+    REQUIRE(CFget32(c, id, 0, nullptr, nullptr, 99) == -1);
+    REQUIRE(Ferror32 == FTYPERR);
+    Ffree32(c);
+  }
+
   // the FML16 layer answers the same contracts (pinned on Oracle
   // 12.2.2; a customer's FinalizeOfeFee broke because the 16-bit
   // Fget presence probe returned -1/FNOSPACE there while the field
