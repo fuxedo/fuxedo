@@ -19,9 +19,12 @@ All notable changes to Fuxedo are documented here. The format follows
   (the shape of the customer's tooling) gets the admin SET through
   from the tpsysadm context and a permission violation (TA_ERROR=-5
   plus the administrator status) from the other, whichever joined
-  first; the file fails on the old pid-scan lookup, where the
-  customer saw "SET requires an administrator client" on queue-server
-  stops and a phantom "Duplicate server" on the next boot
+  first; the companion test pins the C tpadmcall side - runtime SETs
+  stay refused with TPEPROTO even from the admitted context, the
+  usrname takes no part in the gate, and reads stay open; the files
+  fail on the old pid-scan lookup, where the customer saw "SET
+  requires an administrator client" on queue-server stops and a
+  phantom "Duplicate server" on the next boot
 - pytests/test_buffers.py gains an Ffprint32 canonical-text
   before/after equality over an export/import cycle, multi-occurrences
   included: dict-equality round trips cannot see a field-order change,

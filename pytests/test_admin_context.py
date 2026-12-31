@@ -161,5 +161,80 @@ def test_admin_gate_uses_the_calling_context():
             assert proc.returncode == 0, proc.stderr
 
 
+def test_tpadmcall_vs_tmib_contracts():
+    """The C tpadmcall never applies runtime SETs; the .TMIB service
+    applies them from an admin context. The tpinit usrname takes no
+    part in the gate: the owner uid and the calling context's cltname
+    decide, so a tpsysadm context under an unrelated usrname is
+    admitted (the shape of the customer's tooling, which joins with a
+    user identity and the admin client name in the same call)."""
+    with scratch("admintpc") as dir:
+        ubb = UBB.format(ipckey=47711 + os.getpid() % 500,
+                         host=socket.gethostname(), dir=dir,
+                         tuxdir=os.environ["TUXDIR"])
+        (dir / "ubbconfig").write_text(ubb)
+        (dir / "ctxsvr.py").write_text(SERVER)
+        os.chmod(dir / "ctxsvr.py", 0o755)
+        env = load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                              "FIELDTBLS32": "tpadm",
+                              "PYTHONPATH": os.pathsep.join(
+                                  os.path.abspath(p)
+                                  for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+                                  if p)}, boot=False)
+        run(["tmboot", "-y"], env=env, cwd=dir)
+
+        # the monitoring identity joins first, under an unrelated
+        # usrname, so neither context matches the owner by name
+        t.tpinit("anyuser", "monagent", None, None, 0)
+        assert mib_state() == "ACTIVE"
+
+        done = threading.Event()
+        outcome = {}
+
+        def admin_work():
+            try:
+                t.tpinit("anyuser", "tpsysadm", None, None, 0)
+                r = mib_set("INA")
+                outcome["ina"] = (r.rval, dict(r.data))
+                # the C tpadmcall refuses runtime SETs with TPEPROTO
+                # even from the tpsysadm context: only the .TMIB
+                # service path applies them (pinned on 12.2.2)
+                try:
+                    t.tpadmcall({
+                        "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
+                        "TA_SRVGRP": "G1", "TA_SRVID": 1,
+                        "TA_STATE": "ACT",
+                    })
+                    outcome["c_set"] = "unexpected success"
+                except t.XatmiException as e:
+                    outcome["c_set"] = e.code
+                # reads stay open to any context
+                outcome["read"] = mib_state()
+            except Exception as e:  # noqa: BLE001 - reported in main
+                outcome["error"] = repr(e)
+            finally:
+                done.set()
+
+        w = threading.Thread(target=admin_work)
+        w.start()
+        assert done.wait(60), "admin thread hung"
+        w.join()
+
+        try:
+            assert "error" not in outcome, outcome["error"]
+            # the usrname does not gate the admin context
+            assert outcome["ina"][0] == 0, outcome
+            assert outcome["ina"][1]["TA_ERROR"] == [1], outcome
+            # the C tpadmcall SET is refused from the same context that
+            # the .TMIB service just admitted
+            assert outcome["c_set"] == t.TPEPROTO, outcome
+            # the refused C SET left the state the .TMIB INA produced
+            assert outcome["read"] == "INACTIVE", outcome
+            assert mib_state() == "INACTIVE"
+        finally:
+            proc = run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+            assert proc.returncode == 0, proc.stderr
+
+
 if __name__ == "__main__":
     main(globals())
