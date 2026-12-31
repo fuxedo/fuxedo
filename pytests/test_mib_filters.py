@@ -34,6 +34,7 @@ import tuxedo as t
 class Server:
     def tpsvrinit(self, args):
         t.tpadvertise("PING")
+        t.tpadvertise("PONG2")
         return 0
     def PING(self, args):
         return t.tpreturn(t.TPSUCCESS, 0, "PONG")
@@ -143,6 +144,38 @@ def test_serverctxt_and_currservice():
             ctxt = mib_get("T_SERVERCTXT")
             assert ctxt["TA_ERROR"] == [0], ctxt
             assert occurs(ctxt) == 0, ctxt
+        finally:
+            run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+            try:
+                t.tpterm()
+            except t.XatmiException:
+                pass
+
+
+def test_svcgrp_servicename_filter():
+    # pinned on a booted 12.2.2 domain: T_SVCGRP GET honors
+    # TA_SERVICENAME, narrowing to the rows of that advertisement; a
+    # name nobody advertises answers zero rows, not an error. Guards
+    # the CACHEMGM_NOTIFY provider-count walk (an unfiltered answer
+    # there listed the BBL and looped restarting server 0 group 0)
+    with scratch("mib-svcgrp-filter") as dir:
+        env = boot_domain(dir)
+        try:
+            all_rows = mib_get("T_SVCGRP")
+            # the platform's unfiltered answer carries only application
+            # services; fuxedo also lists its admin advertisements
+            assert occurs(all_rows) >= 4, all_rows
+
+            for name in ("PING", "PONG2"):
+                selected = mib_get("T_SVCGRP", TA_SERVICENAME=name)
+                assert occurs(selected) == 2, (name, selected)
+                assert all(n == name for n in selected["TA_SERVICENAME"])
+                assert set(selected["TA_SRVID"]) == {1, 7}, selected
+                assert set(selected["TA_SRVGRP"]) == {"G1", "G2"}, selected
+
+            none = mib_get("T_SVCGRP", TA_SERVICENAME="NO_SUCH_SVC")
+            assert occurs(none) == 0, none
+            assert none["TA_ERROR"] == [0], none
         finally:
             run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
             try:

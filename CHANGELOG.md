@@ -6,6 +6,12 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- pytests/test_mib_filters.py gains test_svcgrp_servicename_filter, a
+  direct pin (on fuxedo and Oracle 12.2.2) that T_SVCGRP GET honors
+  the TA_SERVICENAME filter - the fix came from the container (an
+  unfiltered answer listed the BBL as a second provider of a callback
+  service and CACHEMGM_NOTIFY looped restarting server 0 group 0), and
+  only the customer's pytest caught it
 - tpimport pin corrections from the live format work: a NULL
   target allocates on both generations (12.2 allocates too, probed
   unattached; the old fuxedo-only TPEINVAL pin was wrong), and a
