@@ -11,6 +11,7 @@ lands inside that window.
 """
 
 import os
+import pathlib
 import socket
 import time
 
@@ -108,8 +109,13 @@ mtsvr SRVGRP=G1 SRVID=1 MIN=1 MAX=1 MINDISPATCHTHREADS=2 MAXDISPATCHTHREADS=2
 """
 
 MT_SVR = """#include <atmi.h>
+#include <stdio.h>
 void PING(TPSVCINFO *svcinfo) { (void)svcinfo; tpreturn(TPSUCCESS, 0, NULL, 0, 0); }
 int tpsvrinit(int argc, char **argv) { (void)argc; (void)argv; tpadvertisex("PING", PING, 0); return 0; }
+void tpsvrdone(void) {
+  FILE *f = fopen("svrdone.txt", "w");
+  if (f != NULL) { fputs("done\\n", f); fclose(f); }
+}
 """
 
 
@@ -152,6 +158,18 @@ def test_multithreaded_stop_reaches_the_main_thread():
                     assert time.time() < deadline, \
                         f"round {round_no}: server still {st}"
                     time.sleep(0.2)
+                # the shutdown must run the server's own done path: a
+                # server killed on its way out (a signal landing where
+                # no handler is installed, a join abandoned) leaves no
+                # tpsvrdone - the shape the install-tests mtserver row
+                # pins, reproducible here through the marker file
+                marker = pathlib.Path(dir) / "svrdone.txt"
+                deadline = time.time() + 10
+                while not marker.exists():
+                    assert time.time() < deadline, \
+                        f"round {round_no}: tpsvrdone marker missing"
+                    time.sleep(0.1)
+                marker.unlink()
                 proc = run(["tmboot", "-s", "mtsvr"], env=env, cwd=dir,
                            expect=None)
                 assert "1 process started." in proc.stderr, \

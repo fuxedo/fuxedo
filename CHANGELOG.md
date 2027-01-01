@@ -40,7 +40,14 @@ All notable changes to Fuxedo are documented here. The format follows
   wakes the main thread from its queue wait with the handover signal:
   the stop flag is checked at the dispatch loop head, so a parked
   main thread never saw it and the process outlived its shutdown
-  (pinned on a customer server with MINDISPATCHTHREADS=2)
+  (pinned on a customer server with MINDISPATCHTHREADS=2). The
+  no-op SIGALRM handler the wake relies on now installs for every
+  server, not only SECONDARYRQ ones: a multithreaded server without
+  a secondary queue took the signal's default action and died in
+  its join without tpsvrdone (install-tests mtserver row)
+- pytests/test_admin_stop.py's multithreaded leg now also pins the
+  orderly exit: the stopped server must run its tpsvrdone before the
+  next boot, observed through a marker file the server writes
 
 ### Added
 - tools/name-check.sh scans staged changes, untracked files, and the

@@ -1021,13 +1021,19 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
     main_ptr->secondary_msqid =
         m.queues().at(main_ptr->mib_queue).secondary_msqid;
 
+    main_ptr->secondary_thread = std::thread(secondary_listen);
+    main_ptr->secondary_thread.detach();
+  }
+  // no-op SIGALRM for every server, not only SECONDARYRQ ones: a
+  // dispatch thread that wins the .stop wakes the main thread with
+  // this signal, and a server without the handler installed would be
+  // killed by the default action mid-join instead of finishing its
+  // shutdown (install-tests mtserver stopped logging tpsvrdone)
+  {
     struct sigaction sa = {};
     sa.sa_handler = +[](int) {};
     sigemptyset(&sa.sa_mask);
     sigaction(SIGALRM, &sa, nullptr);
-
-    main_ptr->secondary_thread = std::thread(secondary_listen);
-    main_ptr->secondary_thread.detach();
   }
   main_ptr->argc = argc;
   main_ptr->argv = argv;
