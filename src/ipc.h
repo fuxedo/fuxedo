@@ -174,6 +174,9 @@ bool qrecv_intr(int msqid, msg &data, long msgtype);
 // retries. This is how the platform surfaces caught signals that arrive
 // mid-wait (pinned against Oracle 12.2.2).
 bool qrecv_wait(int msqid, msg &data, long msgtype, int flags);
+// nonblocking best-effort receive: true when a message was taken,
+// false when the queue is empty or the receive fails
+bool qrecv_nb(int msqid, msg &data);
 void qdelete(int msqid);
 
 }  // namespace ipc

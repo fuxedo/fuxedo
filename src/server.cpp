@@ -830,6 +830,7 @@ static void dispatch() {
           fux::fml32buf buf(&tpsvcinfo);
 
           userlog("Received admin message");
+          bool already_stopping = main_ptr->stop;
           if (main_ptr->handle(thread_ptr->req->mtype, buf)) {
             if (thread_ptr.get() != main_thread_ptr) {
               main_thread_ptr->req = thread_ptr->req;
@@ -843,6 +844,21 @@ static void dispatch() {
               pthread_kill(main_ptr->main_pthread, SIGALRM);
             }
             main_thread_ptr->reply_to_shutdown = true;
+            if (!already_stopping) {
+              // the sibling dispatch threads are parked in the same
+              // queue wait; every thread of this server treats the
+              // .stop as its own (handle matches srvid/grpno), so
+              // replaying one copy per extra thread wakes each of
+              // them to observe the stop flag. Without the broadcast
+              // the shutdown hangs on whichever threads lost the draw
+              // (or, under a bounded tmshutdown pass, ends in SIGKILL
+              // before tpsvrdone)
+              long extra = main_ptr->threads_ready.load() - 1;
+              for (long i = 0; i < extra; i++) {
+                fux::ipc::qsend(main_ptr->request_queue, thread_ptr->req, 0,
+                                fux::ipc::flags::notime);
+              }
+            }
             continue;
           }
           // return for processing by other MSSQ servers; the re-type
@@ -1013,6 +1029,19 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
 
   auto thread_count = m.servers().at(main_ptr->mib_server).mindispatchthreads;
   main_ptr->request_queue = m.make_service_rqaddr(main_ptr->mib_server);
+  // a previous instance's shutdown replayed .stop copies into this
+  // queue to wake its sibling dispatch threads; whatever outlived the
+  // instance must not act on the fresh one, so pre-boot admin
+  // messages are drained (anything else is put back)
+  {
+    fux::ipc::msg stale;
+    while (fux::ipc::qrecv_nb(main_ptr->request_queue, stale)) {
+      if (strcmp(stale->servicename, ".stop") != 0) {
+        fux::ipc::qsend(main_ptr->request_queue, stale, stale->mtype,
+                        fux::ipc::flags::notime);
+      }
+    }
+  }
   // REPLYQ queues are created lazily on first use, like the platform
   main_ptr->main_pthread = pthread_self();
   main_ptr->mib_queue = m.servers().at(main_ptr->mib_server).rqaddr;

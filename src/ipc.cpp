@@ -401,6 +401,18 @@ bool qrecv_wait(int msqid, msg &data, long msgtype, int flags) {
   return true;
 }
 
+bool qrecv_nb(int msqid, msg &data) {
+  data.resize(queue_msgmax());
+  ssize_t n =
+      msgrcv(msqid, data.buf(), queue_msgmax(), 0, IPC_NOWAIT | MSG_NOERROR);
+  if (n == -1) {
+    return false;
+  }
+  data.resize(n + sizeof(long));
+  load_from_file(data, n);
+  return true;
+}
+
 void qdelete(int msqid) { msgctl(msqid, IPC_RMID, NULL); }
 
 void msg::set_data(char *data, long len) {
