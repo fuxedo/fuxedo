@@ -834,6 +834,13 @@ static void dispatch() {
             if (thread_ptr.get() != main_thread_ptr) {
               main_thread_ptr->req = thread_ptr->req;
               main_thread_ptr->load_request();
+              // the main thread may be parked in its own receive: wake
+              // it so it sees the stop flag, the same signal the
+              // secondary listener uses for handovers. Without the
+              // wake a multithreaded server whose dispatch thread won
+              // the .stop never finishes: main sleeps in msgrcv past
+              // the stop flag and the process outlives its shutdown
+              pthread_kill(main_ptr->main_pthread, SIGALRM);
             }
             main_thread_ptr->reply_to_shutdown = true;
             continue;

@@ -29,6 +29,7 @@ class wsconn {
   int login(const char *cltname, const char *usrname, const char *grpname,
             const char *passwd);
   void logout();
+  bool connected() const { return fd_ != -1; }
 
   int tpacall(const char *svc, char *data, long len, long flags);
   int tpgetrply(int *cd, char **data, long *len, long flags);

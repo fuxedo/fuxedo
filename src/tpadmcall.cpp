@@ -1025,7 +1025,14 @@ static void t_server_set_live(mib &m, fml32buf &in, fml32buf &out) {
         }
         bool stopped = false;
         for (long t = 0; t < timeout * 10; t++) {
-          if (srv.is_inactive() || !alive(srv.pid)) {
+          // the process death, not the state flag, ends the wait: the
+          // server sets INActive at the top of its exit path and can
+          // run destructors for seconds afterwards, and a boot racing
+          // that window meets the still-alive pid with a duplicate
+          // refusal (pinned on 12.2.2: the INA reply lands late
+          // enough for an immediate tmboot of the same server to
+          // succeed)
+          if (!alive(srv.pid)) {
             stopped = true;
             break;
           }

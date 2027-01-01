@@ -19,7 +19,9 @@ context through.
 
 import os
 import socket
+import sys
 import threading
+import time
 
 os.environ.setdefault("FLDTBLDIR32",
                       os.path.join(os.environ["TUXDIR"], "udataobj"))
@@ -231,6 +233,72 @@ def test_tpadmcall_vs_tmib_contracts():
             # the refused C SET left the state the .TMIB INA produced
             assert outcome["read"] == "INACTIVE", outcome
             assert mib_state() == "INACTIVE"
+        finally:
+            proc = run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
+            assert proc.returncode == 0, proc.stderr
+
+
+IMPLICIT_JOIN_CLIENT = """#!/usr/bin/env python3
+import sys
+
+import tuxedo as t
+
+# no tpinit at all: the bindings probe tpgetctxt and run their own
+# join with the administrator client name when the thread has none
+r = t.tpcall(".TMIB", {
+    "TA_CLASS": "T_SERVER", "TA_OPERATION": "SET",
+    "TA_SRVGRP": "G1", "TA_SRVID": 1, "TA_STATE": sys.argv[1]})
+print("rval=%d TA_ERROR=%s TA_STATUS=%s" % (
+    r.rval, r.data.get("TA_ERROR"), r.data.get("TA_STATUS")))
+"""
+
+
+def test_implicit_join_admin_client():
+    """A process that never calls tpinit still administers servers.
+
+    The customer's pytest fixtures stop and boot servers through the
+    bindings without any explicit join: the bindings ask tpgetctxt
+    whether the thread has a context and, when it does not, run their
+    own tpinit with the "tpsysadm" client name. A tpgetctxt that
+    reports a context on a thread that never joined silences that
+    join, and the platform's lazy empty-name join then meets the
+    LIBTMIB_CAT:147 admin gate - the customer's server stops failed
+    with "SET requires an administrator client" exactly this way.
+    """
+    with scratch("implicitjoin") as dir:
+        ubb = UBB.format(ipckey=47711 + os.getpid() % 500,
+                         host=socket.gethostname(), dir=dir,
+                         tuxdir=os.environ["TUXDIR"])
+        (dir / "ubbconfig").write_text(ubb)
+        (dir / "ctxsvr.py").write_text(SERVER)
+        os.chmod(dir / "ctxsvr.py", 0o755)
+        (dir / "mibclient.py").write_text(IMPLICIT_JOIN_CLIENT)
+        os.chmod(dir / "mibclient.py", 0o755)
+        env = load_boot(dir, {"FLDTBLDIR32": os.path.join(os.environ["TUXDIR"], "udataobj"),
+                              "FIELDTBLS32": "tpadm",
+                              "PYTHONPATH": os.pathsep.join(
+                                  os.path.abspath(p)
+                                  for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+                                  if p)}, boot=False)
+        run(["tmboot", "-y"], env=env, cwd=dir)
+
+        try:
+            # a fresh interpreter, first call in the process, no
+            # tpinit: the implicit join must carry the admin name
+            proc = run([sys.executable, "mibclient.py", "INA"],
+                       env=env, cwd=dir, expect=None)
+            assert proc.returncode == 0, proc.stderr
+            assert "TA_ERROR=[1]" in proc.stdout, proc.stdout
+            assert mib_state() == "INACTIVE"
+
+            proc = run([sys.executable, "mibclient.py", "ACT"],
+                       env=env, cwd=dir, expect=None)
+            assert proc.returncode == 0, proc.stderr
+            assert "TA_ERROR=[1]" in proc.stdout, proc.stdout
+            deadline = time.time() + 20
+            while mib_state() != "ACTIVE":
+                assert time.time() < deadline, "server did not boot again"
+                time.sleep(0.2)
         finally:
             proc = run(["tmshutdown", "-y"], env=env, cwd=dir, expect=None)
             assert proc.returncode == 0, proc.stderr

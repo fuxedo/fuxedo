@@ -6,6 +6,43 @@ All notable changes to Fuxedo are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- pytests/test_admin_stop.py pins two stop contracts: the .TMIB
+  T_SERVER INACTIVE reply lands only after the target process is gone
+  (so an immediate `tmboot -s` of the same server starts it instead
+  of answering "Duplicate server"), and a .stop received by a
+  dispatch thread of a multithreaded server still brings the whole
+  server down, repeatedly, whichever thread wins the race
+- pytests/test_admin_context.py gains the implicit-join leg: a
+  process that never calls tpinit administers servers through the
+  bindings because their context probe now sees "no context" and
+  their own join carries the administrator client name
+
+### Fixed
+- tpgetctxt failed no thread that never joined: the unconditional
+  success told language-binding context probes a context existed, so
+  they skipped their own tpinit with the administrator client name
+  and the lazy empty-name join met the .TMIB admin gate - customer
+  server stops answered "SET requires an administrator client"; the
+  call now returns TPEPROTO until the thread joins (a server process
+  and a connected workstation client keep their context)
+- the .TMIB T_SERVER INACTIVE wait ended on the bulletin-board state
+  flag, which the server flips at the top of its exit path: teardown
+  can run for seconds afterwards, and a stop reply landing in that
+  window met a still-alive pid on the next boot and answered
+  "Duplicate server" (pinned on 12.2.2: the reply is late enough for
+  an immediate re-boot to succeed); the wait now ends on the process
+  death, and tmshutdown's polite wait takes the same gate
+- tmshutdown's unbounded polite wait no longer trusts the .stop
+  reply alone: a server that exits without answering (reply lost mid-
+  teardown) releases the wait through the death watch instead of
+  holding the shutdown forever
+- a .stop won by a dispatch thread of a multithreaded server now
+  wakes the main thread from its queue wait with the handover signal:
+  the stop flag is checked at the dispatch loop head, so a parked
+  main thread never saw it and the process outlived its shutdown
+  (pinned on a customer server with MINDISPATCHTHREADS=2)
+
+### Added
 - tools/name-check.sh scans staged changes, untracked files, and the
   commit message against the private customer-name blocklist, and the
   pre-commit/commit-msg hooks now run it, so new content stays

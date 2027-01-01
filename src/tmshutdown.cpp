@@ -277,16 +277,19 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
                << std::endl;
         any_failed = true;
       } else if (wdelay >= 0) {
-        // bounded wait, then force: SIGTERM, another delay, SIGKILL
+        // bounded wait, then force: SIGTERM, another delay, SIGKILL.
+        // the state flag is not the end of the wait: the server flips
+        // it at the top of its exit path and can run teardown for
+        // seconds afterwards (same contract as the MIB INA wait)
         auto deadline = [&](long secs) {
           for (long t = 0; t < secs * 10; t++) {
-            if (server.is_inactive() || !alive(server.pid)) {
+            if (!alive(server.pid)) {
               return true;
             }
             struct timespec req = {0, 100000000};
             nanosleep(&req, nullptr);
           }
-          return server.is_inactive() || !alive(server.pid);
+          return !alive(server.pid);
         };
         if (deadline(wdelay)) {
           m.cleanup_server_advertisements(oi);
@@ -327,23 +330,37 @@ extern "C" int _tmshutdown_main(int argc, char *argv[]) {
         // pinned on Oracle 12.2.2: the polite shutdown wait is
         // unbounded - tmshutdown sits in the reply wait until the
         // server finishes tpsvrdone and exits, however long that
-        // takes (a 120s freeze kept it waiting the full 2m03s)
-        int reply_rc = tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()), 0,
-                                 TPNOTIME);
-        for (int i = 0; i < 50 && !server.is_inactive() && alive(server.pid);
-             i++) {
+        // takes (a 120s freeze kept it waiting the full 2m03s).
+        // the wait doubles as a death watch: a server that exits
+        // without answering (reply lost mid-teardown) releases the
+        // wait instead of holding the shutdown forever
+        int reply_rc = -1;
+        for (;;) {
+          reply_rc = tpgetrply(&cd, reinterpret_cast<char **>(buf.ptrptr()),
+                               0, TPNOBLOCK);
+          if (reply_rc != -1) {
+            break;
+          }
+          if (tperrno != TPEBLOCK || !alive(server.pid)) {
+            break;
+          }
+          struct timespec req = {0, 100000000};
+          nanosleep(&req, nullptr);
+        }
+        for (int i = 0; i < 50 && alive(server.pid); i++) {
           struct timespec req = {0, 100000000};
           nanosleep(&req, nullptr);
         }
 
-        if (reply_rc == -1) {
-          report << ":  reply failed (" << tpstrerror(tperrno) << ")"
-                 << std::endl;
-          any_failed = true;
-        } else if (server.is_inactive() || !alive(server.pid)) {
+        if (!alive(server.pid)) {
+          // gone with or without the reply: the shutdown completed
           m.cleanup_server_advertisements(oi);
           report << ":  shutdown succeeded" << std::endl;
           stopped++;
+        } else if (reply_rc == -1) {
+          report << ":  reply failed (" << tpstrerror(tperrno) << ")"
+                 << std::endl;
+          any_failed = true;
         } else {
           report << ":  shutdown failed (?)" << std::endl;
           any_failed = true;

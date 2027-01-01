@@ -1402,8 +1402,19 @@ void set_dispatch_prio(long prio) { g_prio = prio; }
 queue_entry get_queue(const char *svc) { return getclient().get_queue(svc); }
 
 int tpgetctxt(TPCONTEXT_T *context, long /*flags*/) {
-  // Single-context implementation: a process always has the initial
-  // context, like Oracle Tuxedo without TPMULTICONTEXTS.
+  // Single-context implementation: the context is always 0, but a
+  // thread that never joined has no context at all, like Oracle Tuxedo
+  // without TPMULTICONTEXTS. Language bindings probe tpgetctxt to
+  // decide whether to run their own tpinit with a client name; an
+  // unconditional success leaves them without one.
+  bool attached = fux::is_server() || fux::fux_client_attached();
+  if (!attached && fux::ws::ws_naddr() != nullptr) {
+    attached = fux::ws::get_wsconn().connected();
+  }
+  if (!attached) {
+    TPERROR(TPEPROTO, "no current context");
+    return -1;
+  }
   if (context != nullptr) {
     *context = 0;
   }
