@@ -185,7 +185,11 @@ jobs:
         # preserve pytests scratch trees on failure so the artifact upload
         # below can capture ULOGs and queue state
         FUXTEST_KEEP: "1"
-      run: ./tests/clean-build.sh --all
+      run: |
+        # core dumps land in the crashing test's working directory and
+        # ride along in the failure artifact below
+        ulimit -c unlimited
+        ./tests/clean-build.sh --all
       timeout-minutes: 30
     - name: Upload test logs on failure
       if: failure()
@@ -198,4 +202,8 @@ jobs:
           tmp/clean-build.*/build/**/ULOG.*
           tmp/clean-build.*/build/**/ubbconfig
           tmp/clean-build.*/build/**/DMCONFIG
+          tmp/clean-build.*/build/**/core
+          tmp/clean-build.*/build/**/core.*
+          tmp/clean-build.*/source/pytests/scratch/**/core
+          tmp/clean-build.*/source/pytests/scratch/**/core.*
         if-no-files-found: ignore

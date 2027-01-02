@@ -18,6 +18,11 @@ All notable changes to Fuxedo are documented here. The format follows
   their own join carries the administrator client name
 
 ### Fixed
+- the pre-boot .stop drain requeued non-admin messages back into the
+  queue it was draining, so a restarted server with any pending
+  request span in the receive loop at boot and never registered (the
+  crash-restart suite hung; messages are held aside now and requeued
+  once the queue is empty)
 - tpgetctxt failed no thread that never joined: the unconditional
   success told language-binding context probes a context existed, so
   they skipped their own tpinit with the administrator client name

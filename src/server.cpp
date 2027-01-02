@@ -1032,14 +1032,20 @@ int _tmstartserver(int argc, char **argv, struct tmsvrargs_t *tmsvrargs) {
   // a previous instance's shutdown replayed .stop copies into this
   // queue to wake its sibling dispatch threads; whatever outlived the
   // instance must not act on the fresh one, so pre-boot admin
-  // messages are drained (anything else is put back)
+  // messages are dropped and everything else is requeued once the
+  // queue is empty (requeueing while draining would loop forever:
+  // the resent message is the next one received)
   {
+    std::vector<fux::ipc::msg> keep;
     fux::ipc::msg stale;
     while (fux::ipc::qrecv_nb(main_ptr->request_queue, stale)) {
       if (strcmp(stale->servicename, ".stop") != 0) {
-        fux::ipc::qsend(main_ptr->request_queue, stale, stale->mtype,
-                        fux::ipc::flags::notime);
+        keep.push_back(stale);
       }
+    }
+    for (auto &m : keep) {
+      fux::ipc::qsend(main_ptr->request_queue, m, m->mtype,
+                      fux::ipc::flags::notime);
     }
   }
   // REPLYQ queues are created lazily on first use, like the platform
