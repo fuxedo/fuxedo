@@ -186,9 +186,13 @@ jobs:
         # below can capture ULOGs and queue state
         FUXTEST_KEEP: "1"
       run: |
-        # core dumps land in the crashing test's working directory and
-        # ride along in the failure artifact below
+        # core dumps land next to the crashing test and ride along in
+        # the failure artifact below (the runner pipes cores to apport
+        # otherwise, out of the workspace)
+        sudo sysctl -w kernel.core_pattern=core
         ulimit -c unlimited
+        # a native crash in a pytest prints its python stack at least
+        export PYTHONFAULTHANDLER=1
         ./tests/clean-build.sh --all
       timeout-minutes: 30
     - name: Upload test logs on failure
@@ -204,6 +208,8 @@ jobs:
           tmp/clean-build.*/build/**/DMCONFIG
           tmp/clean-build.*/build/**/core
           tmp/clean-build.*/build/**/core.*
+          tmp/clean-build.*/source/pytests/core
+          tmp/clean-build.*/source/pytests/core.*
           tmp/clean-build.*/source/pytests/scratch/**/core
           tmp/clean-build.*/source/pytests/scratch/**/core.*
         if-no-files-found: ignore
